@@ -134,7 +134,7 @@ export async function resolveConfiguredCentralWarehouse(
   client: PoolClient,
 ): Promise<number> {
   const { rows } = await client.query(
-    `SELECT c.central_warehouse_id, w.active,
+    `SELECT c.central_warehouse_id, w.name, w.active,
             COALESCE(w.location_type,'general') AS location_type, w.purpose
        FROM distribution.topmart_config c
        LEFT JOIN public.warehouses w ON w.id=c.central_warehouse_id
@@ -148,11 +148,12 @@ export async function resolveConfiguredCentralWarehouse(
   const row = rows[0];
   if (
     row.active !== true ||
+    String(row.name).trim().toUpperCase() !== "C-03" ||
     String(row.location_type) === "vehicle" ||
     String(row.purpose) !== "finished"
   ) {
     throw new HandoffValidationError(
-      "Configured central warehouse must exist, be active, non-vehicle and purpose=finished",
+      "configured central warehouse must be the active non-vehicle C-03 with purpose=finished",
     );
   }
   return Number(row.central_warehouse_id);
@@ -903,7 +904,7 @@ export async function createHandoffInTx(
     `INSERT INTO distribution.vehicle_handoffs
        (vehicle_id, delivery_agent_id, source_warehouse_id, vehicle_warehouse_id,
          handoff_date, status, operation_key, request_fingerprint, prepared_actor_type, prepared_actor_ref, label_mode, notes)
-     VALUES ($1, $2, $3, $4, CURRENT_DATE, 'prepared', $5, $6, $7, $8, 'existing', $9)
+     VALUES ($1, $2, $3, $4, CURRENT_DATE, 'prepared', $5, $6, $7, $8, 'generated', $9)
      RETURNING ${HANDOFF_COLUMNS}`,
     [
       pilot.vehicleId,

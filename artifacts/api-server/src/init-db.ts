@@ -391,8 +391,9 @@ export async function initDb(): Promise<void> {
   // Central Top Mart is selected explicitly by an admin. Never seed or infer
   // either side: existing public customer/warehouse rows are validated on PUT.
   await pool.query(`CREATE SCHEMA IF NOT EXISTS distribution`);
-  // Existing rows predate C-3 label reuse and therefore retain generated mode;
-  // all new API-created C-3 handoffs explicitly persist existing mode.
+  // Preserve every stored row's historical mode. Older releases may already
+  // contain generated or existing handoffs; new API-created handoffs explicitly
+  // persist their mode and must never be blanket-backfilled.
   await pool.query(`
     ALTER TABLE IF EXISTS distribution.vehicle_handoffs
       ADD COLUMN IF NOT EXISTS label_mode TEXT NOT NULL DEFAULT 'generated'

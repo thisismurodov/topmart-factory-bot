@@ -236,8 +236,10 @@ router.post("/distribution/products/sync-to-erp", async (req, res): Promise<void
     const sku = await uniqueProductSku(String(m.nomi));
     const unit = m.birlik === "kg" ? "kg" : "dona";
     const ins = await pool.query(
-      `INSERT INTO public.products (name, sku, unit_type, rate_type, currency_type, default_sale_price, active, in_sales)
-       VALUES ($1, $2, $3, $3, 'UZS', $4, TRUE, TRUE)
+      `INSERT INTO public.products
+         (name, sku, unit_type, rate_type, currency_type, default_sale_price,
+          active, in_sales, in_production)
+       VALUES ($1, $2, $3, $3, 'UZS', $4, TRUE, TRUE, FALSE)
        ON CONFLICT (name) DO NOTHING RETURNING name, sku`,
       [String(m.nomi), sku, unit, Number(m.narx ?? 0)]
     );

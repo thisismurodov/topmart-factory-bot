@@ -2434,12 +2434,12 @@ def get_warehouses() -> list[dict]:
 
 
 def get_vehicle_handoff_source_warehouses() -> list[dict]:
-    """ALL active non-vehicle warehouses, flagged for handoff eligibility.
+    """The canonical C-03 warehouse, flagged for handoff eligibility.
 
     Eligible = purpose 'finished' AND at least one piece-stock product whose
     SKU maps 1:1 to an active savdo-bot mahsulot (the exact acceptance rule of
-    the handoff API). Ineligible rows carry an operator-readable `reason` so
-    the selector can SHOW them instead of silently hiding them.
+    the handoff API). Other warehouses are intentionally excluded because new
+    Top Mart vehicle handoffs can only originate from C-03.
     Returns [{id, name, eligible, reason}] ordered by name."""
     with get_conn() as (conn, cur):
         cur.execute(
@@ -2463,6 +2463,7 @@ def get_vehicle_handoff_source_warehouses() -> list[dict]:
                  FROM warehouses w
                 WHERE w.active=TRUE
                   AND COALESCE(w.location_type, 'general') <> 'vehicle'
+                  AND UPPER(TRIM(w.name))='C-03'
                 ORDER BY w.name"""
         )
         rows = cur.fetchall()
@@ -2488,7 +2489,8 @@ def get_vehicle_handoff_products(warehouse_id: int) -> list[dict]:
             """SELECT d.id AS mahsulot_id, p.name, p.sku,
                       i.quantity AS available_quantity,
                       COALESCE(i.weight_kg, 0) AS available_weight_kg,
-                      p.weight AS unit_weight_kg
+                       p.weight AS unit_weight_kg,
+                       p.pieces_per_box
                  FROM inventory i
                  JOIN products p ON p.name=i.product AND p.active=TRUE
                  JOIN distribution.mahsulotlar d ON d.sku=p.sku

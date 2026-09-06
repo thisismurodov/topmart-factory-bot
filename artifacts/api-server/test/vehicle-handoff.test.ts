@@ -412,8 +412,8 @@ async function prepareLabels(
   } = { token: adminToken },
 ): Promise<Resp> {
   const { labelMode = "generated", ...auth } = opts;
-  // Existing F4 scenarios are historical fixtures. New C-3 scenarios pass
-  // labelMode=existing and assert that this route is rejected.
+  // Existing-label scenarios are historical fixtures. New handoffs are
+  // generated, while existing fixtures continue to exercise claim compatibility.
   if (labelMode === "generated") {
     await client.query(
       `UPDATE distribution.vehicle_handoffs SET label_mode='generated' WHERE id=$1`,
@@ -482,7 +482,7 @@ beforeAll(async () => {
 
   const erp = await client.query(
     `INSERT INTO warehouses (name, active, location_type, purpose)
-     VALUES ('ERP Manba', TRUE, 'general', 'finished') RETURNING id`,
+     VALUES ('C-03', TRUE, 'general', 'finished') RETURNING id`,
   );
   erpWarehouseId = Number(erp.rows[0].id);
   await client.query(
@@ -1159,6 +1159,19 @@ describe("F4 confirm: first print + reprint", () => {
 // Create validation + idempotent replay
 // ─────────────────────────────────────────────────────────────────────────────
 describe("create prepared handoff", () => {
+  it("creates new handoffs in generated-label mode", async () => {
+    const r = await call("POST", "/vehicle-distribution/handoffs", {
+      token: adminToken,
+      body: {
+        sourceWarehouseId: erpWarehouseId,
+        items: [{ mahsulotId: prodA.mahsulotId, quantity: 2 }],
+        operationKey: opKey(),
+      },
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.labelMode).toBe("generated");
+  });
+
   it("rejects unknown body properties (400)", async () => {
     const r = await call("POST", "/vehicle-distribution/handoffs", {
       token: adminToken,
@@ -1718,14 +1731,11 @@ async function makePrepared(
   expect(r.status).toBe(200);
   const handoffId = r.body.id as number;
   const itemId = r.body.items[0].id as number;
-  // The API correctly stamps every newly created configured-C-3 handoff as
-  // existing. Most pre-existing F3/F4 tests model rows created before that
-  // policy existed, whose additive-DDL default is generated.
-  if (labelMode === "generated") {
-    await client.query(
-      `UPDATE distribution.vehicle_handoffs SET label_mode='generated' WHERE id=$1`,
-      [handoffId],
-    );
+  // Existing-label paths remain supported only for historical handoffs.
+  if (labelMode === "existing") {
+    await client.query(`UPDATE distribution.vehicle_handoffs SET label_mode='existing' WHERE id=$1`, [
+      handoffId,
+    ]);
   }
   return { handoffId, itemId };
 }
@@ -2079,7 +2089,7 @@ describe("C-3 existing production-label claims", () => {
     expect(vehicle.rows[0]).toEqual({ quantity: 1, weight_kg: 7 });
   });
 
-  it("uses the sale's historical warehouse after Top Mart is reconfigured", async () => {
+  it("keeps the sale's historical warehouse but rejects new non-C-03 handoffs", async () => {
     const historical = await makePrepared(1, "existing");
     const barcode = await seedPrintedProductionLabel(prodA.sku, 1, 2.5);
     const sale = await client.query(
@@ -2140,9 +2150,8 @@ describe("C-3 existing production-label claims", () => {
         operationKey: opKey(),
       },
     });
-    expect(current.status).toBe(200);
-    expect(current.body.sourceWarehouseId).toBe(warehouseBId);
-    expect(current.body.labelMode).toBe("existing");
+    expect(current.status).toBe(400);
+    expect(String(current.body.error)).toContain("C-03");
   });
 
   it("rejects same operation key with a different barcode payload", async () => {

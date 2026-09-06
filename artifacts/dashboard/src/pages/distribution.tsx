@@ -23,6 +23,7 @@ import VehicleStockTab from "@/components/distribution/VehicleStockTab";
 import BadCoordPanel from "@/components/distribution/BadCoordPanel";
 import ShopLocationEditor from "@/components/distribution/ShopLocationEditor";
 import TopMartOverviewTab from "@/components/distribution/TopMartOverviewTab";
+import TopMartProductsTab from "@/components/distribution/TopMartProductsTab";
 import { downloadCsv, toCsv } from "@/lib/csv";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
@@ -1495,6 +1496,7 @@ export default function Distribution() {
               <TabsTrigger value="map">Xarita</TabsTrigger>
               <TabsTrigger value="analytics">Tahlil</TabsTrigger>
               <TabsTrigger value="vehicle-stock">Avto zaxira</TabsTrigger>
+              <TabsTrigger value="products">Mahsulotlar</TabsTrigger>
             </TabsList>
             <TabsContent value="overview" className="border rounded-md mt-4">
               <TopMartOverviewTab active={f.tab === "overview"} />
@@ -1533,6 +1535,9 @@ export default function Distribution() {
             </TabsContent>
             <TabsContent value="vehicle-stock" className="mt-4">
               <VehicleStockTab active={f.tab === "vehicle-stock"} />
+            </TabsContent>
+            <TabsContent value="products" className="mt-4 p-4 bg-background rounded-md border">
+              {f.tab === "products" && <TopMartProductsTab />}
             </TabsContent>
           </Tabs>
         </CardContent>

@@ -35,6 +35,7 @@
 - [Distribution data restore paths](distribution-data-restore.md) — bot agent-delete cascades wipe shops/sales; recover from attached_assets/topmart_*.db SQLite snapshots; role='blok' shows name without access.
 - [Audit-log writes must be transactional](audit-log-writes.md) — read→UPDATE→audit INSERT need one txn + FOR UPDATE or parallel edits corrupt the chain; `??` swallows explicit null in PATCH bodies.
 - [Two product catalogs (ERP vs savdo bot)](two-product-catalogs.md) — public.products ≠ distribution.mahsulotlar (by design); bridge = dashboard section + sync-to-erp; normalize apostrophe variants when matching names.
+- [Diyor ERP / Top Mart boundary](diyor-topmart-boundary.md) — Top Mart is a fixed Diyor customer at C-03; omborchi creates new package labels; stock moves only at final transfer.
 - [Last-write-wins sync needs server-side versioning](lww-sync-versioning.md) — client seq guards alone fail review; use op_seq conditional upsert + tombstone (no DELETE) so late PUTs can't resurrect resets.
 - [Canonical item-master migration](canonical-item-master.md) — v2 reset + legacy purge EXECUTED 2026-08-17 on prod; baseline-9=physical count; archives legacy.*_pre_reset_20260817 (no-touch, recovery path); never re-run GO.
 - [Catalog cleanup & ombor products](catalog-cleanup.md) — 08-17 bot-names reset; 08-18 +84 ombor-only products (in_sales=f,in_production=f) from container stock; bot kirim 'store' cat filters on those flags.

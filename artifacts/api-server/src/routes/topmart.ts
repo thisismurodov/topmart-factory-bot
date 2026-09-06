@@ -62,7 +62,11 @@ router.put("/topmart/config", async (req, res): Promise<void> => {
     try {
       await client.query("BEGIN");
       const customer = await client.query(
-        "SELECT id, name FROM customers WHERE id=$1 AND deleted_at IS NULL FOR SHARE",
+        `SELECT id, name FROM customers
+          WHERE id=$1
+            AND deleted_at IS NULL
+            AND UPPER(REPLACE(REPLACE(TRIM(name), ' ', ''), '-', ''))='TOPMART'
+          FOR SHARE`,
         [customerId],
       );
       const warehouse = await client.query(
@@ -76,7 +80,7 @@ router.put("/topmart/config", async (req, res): Promise<void> => {
       );
       if (!customer.rows.length) {
         await client.query("ROLLBACK");
-        res.status(404).json({ error: "Customer not found" });
+        res.status(404).json({ error: "Active canonical Top Mart customer not found" });
         return;
       }
       if (!warehouse.rows.length) {

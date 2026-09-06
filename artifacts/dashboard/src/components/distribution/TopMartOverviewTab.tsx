@@ -159,6 +159,13 @@ export default function TopMartOverviewTab({ active }: { active: boolean }) {
 
   const [draftCustomer, setDraftCustomer] = useState<string>("");
   const [draftWarehouse, setDraftWarehouse] = useState<string>("");
+  const availableWarehouses = warehouses?.filter(
+    (warehouse) =>
+      warehouse.active &&
+      warehouse.locationType !== "vehicle" &&
+      warehouse.purpose === "finished" &&
+      warehouse.name.trim().toUpperCase() === "C-03",
+  ) ?? [];
 
   useEffect(() => {
     if (config?.configured) {
@@ -166,6 +173,12 @@ export default function TopMartOverviewTab({ active }: { active: boolean }) {
       if (config.centralWarehouseId) setDraftWarehouse(String(config.centralWarehouseId));
     }
   }, [config]);
+
+  useEffect(() => {
+    if (!draftWarehouse && availableWarehouses.length === 1) {
+      setDraftWarehouse(String(availableWarehouses[0].id));
+    }
+  }, [availableWarehouses, draftWarehouse]);
 
   const isConfigured = !!config?.configured;
   const { data: overview, isLoading: isLoadingOverview, error: overviewError } = useGetTopMartOverview(isConfigured);
@@ -328,13 +341,6 @@ export default function TopMartOverviewTab({ active }: { active: boolean }) {
       },
     );
   };
-
-  const availableWarehouses = warehouses?.filter(
-    (warehouse) =>
-      warehouse.active &&
-      warehouse.locationType !== "vehicle" &&
-      warehouse.purpose === "finished",
-  ) ?? [];
 
   return (
     <div className="p-4 space-y-6">

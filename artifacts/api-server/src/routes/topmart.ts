@@ -70,6 +70,7 @@ router.put("/topmart/config", async (req, res): Promise<void> => {
           WHERE id=$1 AND active=TRUE
             AND COALESCE(location_type,'general') <> 'vehicle'
             AND purpose='finished'
+            AND UPPER(TRIM(name))='C-03'
           FOR SHARE`,
         [centralWarehouseId],
       );
@@ -80,7 +81,7 @@ router.put("/topmart/config", async (req, res): Promise<void> => {
       }
       if (!warehouse.rows.length) {
         await client.query("ROLLBACK");
-        res.status(404).json({ error: "Active non-vehicle finished-goods warehouse not found" });
+        res.status(404).json({ error: "Active C-03 finished-goods warehouse not found" });
         return;
       }
       await client.query(

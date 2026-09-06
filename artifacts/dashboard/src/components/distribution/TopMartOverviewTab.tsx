@@ -32,7 +32,8 @@ export type WarehouseSimple = {
   id: number;
   name: string;
   active: boolean;
-  locationType?: string;
+  locationType: string;
+  purpose: string;
 };
 
 export type TopMartOverviewResponse = {
@@ -328,8 +329,12 @@ export default function TopMartOverviewTab({ active }: { active: boolean }) {
     );
   };
 
-  // Exclude vehicle warehouses from the dropdown if metadata is present
-  const availableWarehouses = warehouses?.filter(w => !w.locationType || w.locationType !== 'vehicle') || [];
+  const availableWarehouses = warehouses?.filter(
+    (warehouse) =>
+      warehouse.active &&
+      warehouse.locationType !== "vehicle" &&
+      warehouse.purpose === "finished",
+  ) ?? [];
 
   return (
     <div className="p-4 space-y-6">

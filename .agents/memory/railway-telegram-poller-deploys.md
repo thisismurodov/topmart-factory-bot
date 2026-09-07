@@ -1,10 +1,10 @@
 ---
 name: Railway Telegram poller deploys
-description: Why Telegram long-polling workers on Railway must not overlap during deployments
+description: Railway health, overlap, and logging rules for Telegram long-polling workers
 ---
 
-Set `overlapSeconds` to `0` for Railway services that run Telegram long polling.
+Railway Telegram workers must open the assigned `PORT` immediately, expose a lightweight `/healthz`, and use that path as the service health check. Keep `overlapSeconds` at `0`.
 
-**Why:** A rolling deploy can briefly run the old and new containers with the same bot token. The second `getUpdates` poller conflicts after roughly one read-timeout window, making an otherwise healthy deployment fail.
+**Why:** A long-running bot can poll Telegram successfully yet Railway will terminate it after roughly 90 seconds if a web-configured service never opens a port. Rolling overlap can also run two `getUpdates` pollers with one token.
 
-**How to apply:** Keep zero overlap in every Railway config that can control the bot service. After each deploy, wait beyond the Telegram read timeout before treating the worker as stable.
+**How to apply:** Start the health server before database initialization, configure `/healthz`, keep zero overlap in every Railway config, and wait beyond the platform timeout before declaring success. Keep `httpx`/`httpcore` below INFO because Bot API request URLs contain the token.

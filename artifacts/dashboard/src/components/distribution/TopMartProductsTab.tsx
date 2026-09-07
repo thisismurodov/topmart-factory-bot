@@ -125,7 +125,7 @@ function CreateExternalProductDialog({ open, onClose }: { open: boolean; onClose
   const [currencyType, setCurrencyType] = useState("UZS");
   const [defaultSalePrice, setDefaultSalePrice] = useState("");
   const [piecesPerBox, setPiecesPerBox] = useState("1");
-  
+
   const { toast } = useToast();
   const qc = useQueryClient();
 

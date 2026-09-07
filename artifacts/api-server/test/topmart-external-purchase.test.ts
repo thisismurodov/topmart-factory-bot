@@ -190,21 +190,26 @@ describe("Top Mart external purchase receipts", () => {
 
   it("returns read-only receipt history joined to its stock movement and applies filters", async () => {
     const historyProduct = await pool.query(
-      `INSERT INTO products(name,active,in_sales,in_production)
-       VALUES ('History Product',TRUE,TRUE,FALSE) RETURNING id`,
+      `INSERT INTO products(name,sku,active,in_sales,in_production)
+       VALUES ('History Product','HISTORY-1',TRUE,TRUE,FALSE) RETURNING id`,
     );
     const historyProductId = Number(historyProduct.rows[0].id);
-    await request("/topmart/external-purchases", "POST", {
+    await pool.query(
+      `INSERT INTO distribution.mahsulotlar(nomi,narx,birlik,faol,sku)
+       VALUES ('History Product',100000,'dona',1,'HISTORY-1')`,
+    );
+    const created = await request("/topmart/external-purchases", "POST", {
       ...payload("INV-HISTORY"),
       productId: historyProductId,
     }, {
-      "x-telegram-chat-id": "100",
+      ...warehouseHeaders,
     });
+    expect(created.status).toBe(201);
     const history = await request(
       "/topmart/external-purchases?supplier=Import&product=History&reference=history",
       "GET",
       undefined,
-      { "x-test-admin-id": "1" },
+      { authorization: "Bearer admin-token" },
     );
     expect(history.status).toBe(200);
     expect(history.json).toHaveLength(1);
@@ -214,8 +219,8 @@ describe("Top Mart external purchase receipts", () => {
       productName: "History Product",
       supplier: "Import LLC",
       quantity: 7,
-      totalWeightKg: "12.25",
-      totalCost: "400000",
+      totalWeightKg: "12.250",
+      totalCost: "400000.00",
       receivedBy: "Canonical Omborchi",
       stockMovement: {
         type: "IN",
@@ -227,13 +232,13 @@ describe("Top Mart external purchase receipts", () => {
       "/topmart/external-purchases?from=2999-01-01",
       "GET",
       undefined,
-      { "x-test-admin-id": "1" },
+      { authorization: "Bearer admin-token" },
     )).json).toEqual([]);
     expect((await request(
       "/topmart/external-purchases?from=2026-02-31",
       "GET",
       undefined,
-      { "x-test-admin-id": "1" },
+      { authorization: "Bearer admin-token" },
     )).status).toBe(400);
   });
 

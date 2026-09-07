@@ -188,6 +188,55 @@ describe("Top Mart external purchase receipts", () => {
     expect(movements.rows[0].created_by).toBe("Canonical Omborchi");
   });
 
+  it("returns read-only receipt history joined to its stock movement and applies filters", async () => {
+    const historyProduct = await pool.query(
+      `INSERT INTO products(name,active,in_sales,in_production)
+       VALUES ('History Product',TRUE,TRUE,FALSE) RETURNING id`,
+    );
+    const historyProductId = Number(historyProduct.rows[0].id);
+    await request("/topmart/external-purchases", "POST", {
+      ...payload("INV-HISTORY"),
+      productId: historyProductId,
+    }, {
+      "x-telegram-chat-id": "100",
+    });
+    const history = await request(
+      "/topmart/external-purchases?supplier=Import&product=History&reference=history",
+      "GET",
+      undefined,
+      { "x-test-admin-id": "1" },
+    );
+    expect(history.status).toBe(200);
+    expect(history.json).toHaveLength(1);
+    expect(history.json[0]).toMatchObject({
+      reference: "INV-HISTORY",
+      productId: historyProductId,
+      productName: "History Product",
+      supplier: "Import LLC",
+      quantity: 7,
+      totalWeightKg: "12.25",
+      totalCost: "400000",
+      receivedBy: "Canonical Omborchi",
+      stockMovement: {
+        type: "IN",
+        reference: "topmart-external:inv-history",
+      },
+    });
+    expect(history.json[0].stockMovement.id).toEqual(expect.any(Number));
+    expect((await request(
+      "/topmart/external-purchases?from=2999-01-01",
+      "GET",
+      undefined,
+      { "x-test-admin-id": "1" },
+    )).json).toEqual([]);
+    expect((await request(
+      "/topmart/external-purchases?from=2026-02-31",
+      "GET",
+      undefined,
+      { "x-test-admin-id": "1" },
+    )).status).toBe(400);
+  });
+
   it("replays the same payload, conflicts on different payload, and never mutates twice", async () => {
     const replay = await request("/topmart/external-purchases", "POST", payload(" inv-1 "), {
       ...warehouseHeaders,

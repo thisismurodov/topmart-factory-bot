@@ -14,6 +14,18 @@ type ExternalPurchasePayload = {
   receiptReference: string;
 };
 
+function parseHistoryDate(value: unknown, endOfDay: boolean): Date | null | string {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return "Date filters must use YYYY-MM-DD";
+  }
+  const validationDate = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(validationDate.getTime()) || validationDate.toISOString().slice(0, 10) !== value) {
+    return "Date filters must be valid calendar dates";
+  }
+  return new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}+05:00`);
+}
+
 function parseDecimal(value: unknown, scale: number, positive: boolean, label: string): string | string {
   if ((typeof value !== "string" && typeof value !== "number") ||
       (typeof value === "number" && !Number.isFinite(value))) return `${label} must be a decimal number`;
@@ -116,6 +128,71 @@ topmartExternalPurchaseRouter.get(
     } catch (error) {
       req.log?.error?.({ err: error }, "external purchase product list failed");
       res.status(500).json({ error: "External purchase product list failed" });
+    }
+  },
+);
+
+topmartExternalPurchaseRouter.get(
+  "/topmart/external-purchases",
+  async (req, res): Promise<void> => {
+    try {
+      if (!(await requireExternalPurchaseActor(req, res))) return;
+      const from = parseHistoryDate(req.query.from, false);
+      const to = parseHistoryDate(req.query.to, true);
+      if (typeof from === "string" || typeof to === "string") {
+        res.status(400).json({ error: typeof from === "string" ? from : to });
+        return;
+      }
+      if (from && to && from > to) {
+        res.status(400).json({ error: "From date must not be after to date" });
+        return;
+      }
+      const supplier = typeof req.query.supplier === "string" ? req.query.supplier.trim() : "";
+      const product = typeof req.query.product === "string" ? req.query.product.trim() : "";
+      const reference = typeof req.query.reference === "string" ? req.query.reference.trim() : "";
+      if (supplier.length > 200 || product.length > 200 || reference.length > 200) {
+        res.status(400).json({ error: "Text filters may not exceed 200 characters" });
+        return;
+      }
+      const result = await pool.query(
+        `SELECT r.id, r.reference, r.product_id, r.product_name, r.supplier,
+                r.quantity, r.total_weight_kg, r.total_cost, r.c03_warehouse_id,
+                r.stock_movement_id, r.received_by, r.received_at,
+                sm.movement_type, sm.reference AS movement_reference,
+                sm.created_at AS movement_created_at
+           FROM distribution.topmart_external_purchase_receipts r
+           JOIN stock_movements sm ON sm.id=r.stock_movement_id
+          WHERE ($1::timestamptz IS NULL OR r.received_at >= $1)
+            AND ($2::timestamptz IS NULL OR r.received_at <= $2)
+            AND ($3::text = '' OR r.supplier ILIKE '%' || $3 || '%')
+            AND ($4::text = '' OR r.product_name ILIKE '%' || $4 || '%')
+            AND ($5::text = '' OR r.reference ILIKE '%' || $5 || '%')
+          ORDER BY r.received_at DESC, r.id DESC
+          LIMIT 500`,
+        [from, to, supplier, product, reference],
+      );
+      res.json(result.rows.map((row) => ({
+        id: Number(row.id),
+        reference: row.reference,
+        productId: Number(row.product_id),
+        productName: row.product_name,
+        supplier: row.supplier,
+        quantity: Number(row.quantity),
+        totalWeightKg: String(row.total_weight_kg),
+        totalCost: String(row.total_cost),
+        warehouseId: Number(row.c03_warehouse_id),
+        receivedBy: row.received_by,
+        receivedAt: row.received_at,
+        stockMovement: {
+          id: Number(row.stock_movement_id),
+          type: row.movement_type,
+          reference: row.movement_reference,
+          createdAt: row.movement_created_at,
+        },
+      })));
+    } catch (error) {
+      req.log?.error?.({ err: error }, "external purchase receipt history failed");
+      res.status(500).json({ error: "External purchase receipt history failed" });
     }
   },
 );

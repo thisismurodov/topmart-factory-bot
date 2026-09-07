@@ -13,7 +13,7 @@ import salaryRouter from "./salary";
 import payrollRouter from "./payroll";
 import customersRouter from "./customers";
 import salesRouter from "./sales";
-import topmartRouter from "./topmart";
+import topmartRouter, { topmartExternalPurchaseRouter } from "./topmart";
 import inventoryRouter from "./inventory";
 import inventoryV2Router from "./inventory-v2";
 import warehousesRouter from "./warehouses";
@@ -67,6 +67,7 @@ router.use(requireAuthOrInternalKey, aiRouter);
 // ── Ombor routes — Bearer session (dashboard) OR x-internal-key (bot) ─────────
 // Bot needs container correction (POST /ombor/adjust); dashboard still uses session.
 router.use(requireAuthOrInternalKey, omborRouter);
+router.use(requireAuthOrInternalKey, topmartExternalPurchaseRouter);
 
 // ── Savdo tavsiyalari — Bearer session (dashboard) OR x-internal-key (savdo bot)
 // Savdo bot agentlarga kun boshida AI tavsiyalarni ko'rsatadi (?ai=1&agentId=...).

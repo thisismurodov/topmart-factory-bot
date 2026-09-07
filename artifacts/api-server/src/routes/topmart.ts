@@ -1,7 +1,268 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { pool } from "@workspace/db";
+import { createHash } from "node:crypto";
 
 const router: IRouter = Router();
+export const topmartExternalPurchaseRouter: IRouter = Router();
+
+type ExternalPurchasePayload = {
+  productId: number;
+  supplier: string;
+  quantity: number;
+  totalWeightKg: string;
+  totalCost: string;
+  receiptReference: string;
+};
+
+function parseDecimal(value: unknown, scale: number, positive: boolean, label: string): string | string {
+  if ((typeof value !== "string" && typeof value !== "number") ||
+      (typeof value === "number" && !Number.isFinite(value))) return `${label} must be a decimal number`;
+  const raw = String(value);
+  const match = new RegExp(`^(\\d+)(?:\\.(\\d{1,${scale}}))?$`).exec(raw);
+  if (!match) return `${label} must have at most ${scale} decimal places`;
+  const integer = match[1].replace(/^0+(?=\d)/, "");
+  const fraction = (match[2] ?? "").replace(/0+$/, "");
+  const canonical = fraction ? `${integer}.${fraction}` : integer;
+  if ((positive && canonical === "0") || (!positive && canonical.startsWith("-"))) {
+    return `${label} must be ${positive ? "positive" : "nonnegative"}`;
+  }
+  // NUMERIC(precision, scale): remaining integral digits are precision - scale.
+  if (integer.length > (scale === 3 ? 9 : 12)) return `${label} is too large`;
+  return canonical;
+}
+
+function parseExternalPurchase(body: any): ExternalPurchasePayload | string {
+  const productId = Number(body?.productId);
+  const supplier = typeof body?.supplier === "string" ? body.supplier.trim() : "";
+  const quantity = Number(body?.quantity);
+  const totalWeightKg = parseDecimal(body?.totalWeightKg, 3, true, "Total weight");
+  const totalCost = parseDecimal(body?.totalCost, 2, false, "Total cost");
+  const receiptReference =
+    typeof body?.receiptReference === "string" ? body.receiptReference.trim() : "";
+  if (!Number.isSafeInteger(productId) || productId <= 0) return "Valid productId is required";
+  if (!supplier || supplier.length > 200) return "Supplier is required (maximum 200 characters)";
+  if (!Number.isSafeInteger(quantity) || quantity <= 0 || quantity > 2_147_483_647) {
+    return "Quantity must be a positive integer";
+  }
+  // parseDecimal returns an error string too; valid canonical values are only
+  // decimal-shaped strings, so distinguish them before writes/fingerprints.
+  if (!/^\d+(?:\.\d+)?$/.test(totalWeightKg)) return totalWeightKg;
+  if (!/^\d+(?:\.\d+)?$/.test(totalCost)) return totalCost;
+  if (!receiptReference || receiptReference.length > 200) {
+    return "Receipt reference is required (maximum 200 characters)";
+  }
+  return { productId, supplier, quantity, totalWeightKg, totalCost, receiptReference };
+}
+
+async function externalPurchaseActor(req: Request): Promise<string | null> {
+  if (req.userId != null) {
+    const result = await pool.query(
+      "SELECT username FROM admin_users WHERE id=$1 AND role='admin'",
+      [req.userId],
+    );
+    return result.rows[0]?.username ?? null;
+  }
+  const rawChatId = req.headers["x-telegram-chat-id"];
+  if (typeof rawChatId !== "string" || !/^[1-9]\d{0,18}$/.test(rawChatId)) return null;
+  const result = await pool.query(
+    `SELECT worker_name FROM user_roles
+      WHERE chat_id=$1 AND role IN ('admin','omborchi')`,
+    [rawChatId],
+  );
+  return result.rows[0]?.worker_name ?? null;
+}
+
+async function requireExternalPurchaseActor(req: Request, res: Response): Promise<string | null> {
+  const actor = await externalPurchaseActor(req);
+  if (actor == null) {
+    res.status(403).json({ error: "Admin session or authorized Telegram warehouse operator required" });
+    return null;
+  }
+  return actor;
+}
+
+function purchaseFingerprint(payload: ExternalPurchasePayload): string {
+  return createHash("sha256").update(JSON.stringify({
+    productId: payload.productId,
+    supplier: payload.supplier,
+    quantity: payload.quantity,
+    totalWeightKg: payload.totalWeightKg,
+    totalCost: payload.totalCost,
+  })).digest("hex");
+}
+
+topmartExternalPurchaseRouter.get(
+  "/topmart/external-products",
+  async (req, res): Promise<void> => {
+    try {
+      if (!(await requireExternalPurchaseActor(req, res))) return;
+      const result = await pool.query(
+        `SELECT id, name, sku, unit_type
+           FROM products
+          WHERE active=TRUE AND in_sales=TRUE AND in_production=FALSE
+          ORDER BY name, id`,
+      );
+      res.json(result.rows.map((row) => ({
+        id: Number(row.id),
+        name: row.name,
+        sku: row.sku,
+        unitType: row.unit_type,
+      })));
+    } catch (error) {
+      req.log?.error?.({ err: error }, "external purchase product list failed");
+      res.status(500).json({ error: "External purchase product list failed" });
+    }
+  },
+);
+
+topmartExternalPurchaseRouter.post(
+  "/topmart/external-purchases",
+  async (req, res): Promise<void> => {
+    let actor: string | null;
+    try {
+      actor = await requireExternalPurchaseActor(req, res);
+    } catch (error) {
+      req.log?.error?.({ err: error }, "external purchase authorization failed");
+      res.status(500).json({ error: "External purchase authorization failed" });
+      return;
+    }
+    if (!actor) return;
+    const parsed = parseExternalPurchase(req.body);
+    if (typeof parsed === "string") {
+      res.status(400).json({ error: parsed });
+      return;
+    }
+    const referenceKey = parsed.receiptReference.toLocaleLowerCase("en-US");
+    const fingerprint = purchaseFingerprint(parsed);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      // One transaction at a time per human receipt reference. Unlike relying
+      // only on a unique violation, the loser can deterministically compare the
+      // committed payload and return a replay or a conflict.
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        [referenceKey],
+      );
+      const existing = await client.query(
+        `SELECT id, request_fingerprint, product_id, c03_warehouse_id,
+                quantity, total_weight_kg, total_cost, received_at
+           FROM distribution.topmart_external_purchase_receipts
+          WHERE reference_key=$1
+          FOR UPDATE`,
+        [referenceKey],
+      );
+      if (existing.rows.length) {
+        if (existing.rows[0].request_fingerprint !== fingerprint) {
+          await client.query("ROLLBACK");
+          res.status(409).json({ error: "Receipt reference already exists with a different payload" });
+          return;
+        }
+        await client.query("COMMIT");
+        const row = existing.rows[0];
+        res.json({
+          ok: true,
+          replayed: true,
+          receiptId: Number(row.id),
+          productId: Number(row.product_id),
+          warehouseId: Number(row.c03_warehouse_id),
+          quantity: Number(row.quantity),
+          totalWeightKg: String(row.total_weight_kg),
+          totalCost: String(row.total_cost),
+          receivedAt: row.received_at,
+        });
+        return;
+      }
+
+      const product = await client.query(
+        `SELECT id, name
+           FROM products
+          WHERE id=$1 AND active=TRUE AND in_sales=TRUE AND in_production=FALSE
+          FOR SHARE`,
+        [parsed.productId],
+      );
+      if (!product.rows.length) {
+        await client.query("ROLLBACK");
+        res.status(404).json({ error: "Eligible active Top Mart-only external product not found" });
+        return;
+      }
+      // Destination is never accepted from the caller or inferred from config:
+      // resolve the canonical active finished-goods C-03 on every receipt.
+      const warehouse = await client.query(
+        `SELECT id
+           FROM warehouses
+          WHERE active=TRUE
+            AND UPPER(TRIM(name))='C-03'
+            AND purpose='finished'
+            AND COALESCE(location_type,'general') <> 'vehicle'
+          FOR SHARE`,
+      );
+      if (warehouse.rows.length !== 1) {
+        await client.query("ROLLBACK");
+        res.status(409).json({ error: "Canonical active C-03 finished-goods warehouse is unavailable" });
+        return;
+      }
+      const warehouseId = Number(warehouse.rows[0].id);
+      const productName = String(product.rows[0].name);
+      await client.query(
+        `INSERT INTO inventory (warehouse_id, product, quantity, weight_kg, product_type)
+         VALUES ($1,$2,$3,$4,'finished')
+         ON CONFLICT (warehouse_id, product) DO UPDATE SET
+           quantity=inventory.quantity + EXCLUDED.quantity,
+           weight_kg=inventory.weight_kg + EXCLUDED.weight_kg,
+           updated_at=NOW()`,
+        [warehouseId, productName, parsed.quantity, parsed.totalWeightKg],
+      );
+      const movement = await client.query(
+        `INSERT INTO stock_movements
+           (product, quantity, movement_type, to_warehouse_id, note, created_by,
+            product_type, weight_kg, reference, reason)
+         VALUES ($1,$2,'IN',$3,$4,$5,'finished',$6,$7,'external_purchase')
+         RETURNING id`,
+        [
+          productName,
+          parsed.quantity,
+          warehouseId,
+          `Tashqi xarid: ${parsed.supplier}; hujjat: ${parsed.receiptReference}; jami xarajat: ${parsed.totalCost}`,
+          actor,
+          parsed.totalWeightKg,
+          `topmart-external:${referenceKey}`,
+        ],
+      );
+      const receipt = await client.query(
+        `INSERT INTO distribution.topmart_external_purchase_receipts
+           (reference, reference_key, request_fingerprint, product_id, product_name,
+            supplier, quantity, total_weight_kg, total_cost, c03_warehouse_id,
+            stock_movement_id, received_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+         RETURNING id, received_at`,
+        [
+          parsed.receiptReference, referenceKey, fingerprint, parsed.productId,
+          productName, parsed.supplier, parsed.quantity, parsed.totalWeightKg,
+          parsed.totalCost, warehouseId, movement.rows[0].id, actor,
+        ],
+      );
+      await client.query("COMMIT");
+      res.status(201).json({
+        ok: true,
+        replayed: false,
+        receiptId: Number(receipt.rows[0].id),
+        productId: parsed.productId,
+        warehouseId,
+        quantity: parsed.quantity,
+        totalWeightKg: parsed.totalWeightKg,
+        totalCost: parsed.totalCost,
+        receivedAt: receipt.rows[0].received_at,
+      });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      req.log?.error?.({ err: error }, "external purchase receipt failed");
+      res.status(500).json({ error: "External purchase receipt failed" });
+    } finally {
+      client.release();
+    }
+  },
+);
 
 async function requireAdmin(req: Request, res: Response): Promise<boolean> {
   const result = await pool.query(

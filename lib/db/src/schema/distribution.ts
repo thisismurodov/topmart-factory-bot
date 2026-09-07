@@ -2,6 +2,9 @@ import { pgSchema, serial, text, integer, bigint, boolean, doublePrecision, time
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { productsTable } from "./products";
+import { warehousesTable } from "./warehouses";
+import { stockMovementsTable } from "./stock_movements";
 
 // Distribution module lives in its own Postgres schema so its Uzbek-named tables
 // (dokonlar, savdolar, ...) never collide with the public ERP tables.
@@ -50,6 +53,34 @@ export const topmartLabelReceiptsTable = distribution.table(
     index("idx_topmart_label_receipts_warehouse").on(t.centralWarehouseId),
     check("topmart_label_receipts_pieces_check", sql`${t.piecesInLabel} > 0`),
     check("topmart_label_receipts_weight_check", sql`${t.weightKg} > 0`),
+  ],
+);
+
+export const topmartExternalPurchaseReceiptsTable = distribution.table(
+  "topmart_external_purchase_receipts",
+  {
+    id: serial("id").primaryKey(),
+    reference: text("reference").notNull(),
+    referenceKey: text("reference_key").notNull(),
+    requestFingerprint: text("request_fingerprint").notNull(),
+    productId: integer("product_id").notNull().references(() => productsTable.id),
+    productName: text("product_name").notNull(),
+    supplier: text("supplier").notNull(),
+    quantity: integer("quantity").notNull(),
+    totalWeightKg: numeric("total_weight_kg", { precision: 12, scale: 3 }).notNull(),
+    totalCost: numeric("total_cost", { precision: 14, scale: 2 }).notNull(),
+    c03WarehouseId: integer("c03_warehouse_id").notNull().references(() => warehousesTable.id),
+    stockMovementId: integer("stock_movement_id").notNull().references(() => stockMovementsTable.id),
+    receivedBy: text("received_by").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("uq_topmart_external_purchase_reference").on(t.referenceKey),
+    uniqueIndex("uq_topmart_external_purchase_movement").on(t.stockMovementId),
+    index("idx_topmart_external_purchase_product").on(t.productId, t.receivedAt),
+    check("topmart_external_purchase_quantity_check", sql`${t.quantity} > 0`),
+    check("topmart_external_purchase_weight_check", sql`${t.totalWeightKg} > 0`),
+    check("topmart_external_purchase_cost_check", sql`${t.totalCost} >= 0`),
   ],
 );
 

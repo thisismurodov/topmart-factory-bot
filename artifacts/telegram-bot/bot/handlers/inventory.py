@@ -20,7 +20,10 @@ from ..database import (
     get_raw_materials_full, get_raw_material_by_id,
     get_stock_locations, get_unit_for_item,
 )
-from ..api_client import adjust_inventory, adjust_raw_material
+from ..api_client import (
+    adjust_inventory, adjust_raw_material, list_external_purchase_products,
+    receive_external_purchase,
+)
 
 # ── States ─────────────────────────────────────────────────────────────────────
 (
@@ -30,7 +33,9 @@ from ..api_client import adjust_inventory, adjust_raw_material
     INV_TR_FROM, INV_TR_PRODUCT, INV_TR_QTY, INV_TR_TO, INV_TR_CONFIRM,
     INV_ADJ_CONTAINER, INV_ADJ_PRODUCT, INV_ADJ_QTY, INV_ADJ_WEIGHT, INV_ADJ_CONFIRM,
     INV_RADJ_MATERIAL, INV_RADJ_STOCK, INV_RADJ_CONFIRM,
-) = range(23)
+    INV_EXT_PRODUCT, INV_EXT_SUPPLIER, INV_EXT_QTY, INV_EXT_WEIGHT,
+    INV_EXT_COST, INV_EXT_REFERENCE, INV_EXT_CONFIRM,
+) = range(30)
 
 
 # ── Keyboards ──────────────────────────────────────────────────────────────────
@@ -39,6 +44,7 @@ def _inv_main_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         [
             ["➕ Kirim", "➖ Chiqim"],
+            ["🛒 Tashqi xarid kirimi"],
             ["🔄 Skladlararo o'tkazish"],
             ["✏️ Konteynerni to'g'rilash"],
             ["🧵 Xom ashyoni to'g'rilash"],
@@ -101,10 +107,22 @@ def _is_allowed(chat_id: int) -> bool:
     return row is not None and row["role"] in ("admin", "packer")
 
 
+def _is_external_purchase_allowed(chat_id: int) -> bool:
+    row = get_user_role(chat_id)
+    return row is not None and row["role"] in ("admin", "omborchi")
+
+
 def _fmt_amt(v) -> str:
     """837.7 → '837.7', 61080 → '61 080', 4572.25 → '4 572.3'."""
     s = f"{float(v):,.1f}".replace(",", " ")
     return s[:-2] if s.endswith(".0") else s
+
+
+def _fmt_exact_decimal(v: str) -> str:
+    """Canonical decimalni floatga aylantirmay, kasr aniqligini saqlab guruhlaydi."""
+    integer, dot, fraction = str(v).partition(".")
+    grouped = f"{int(integer):,}".replace(",", " ")
+    return f"{grouped}.{fraction}" if dot else grouped
 
 
 def _stock_line(r: dict) -> str:
@@ -132,9 +150,20 @@ def _stock_list_text(items: list[dict], key: str = "product", max_lines: int = 2
 # ── Entry ──────────────────────────────────────────────────────────────────────
 
 async def ombor_entry(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
-    if not _is_allowed(update.effective_chat.id):
+    if not (_is_allowed(update.effective_chat.id) or
+            _is_external_purchase_allowed(update.effective_chat.id)):
         await update.message.reply_text("❌ Ruxsat yo'q.")
         return ConversationHandler.END
+    if not _is_allowed(update.effective_chat.id):
+        await update.message.reply_text(
+            "🏬 *Ombor Boshqaruvi*\n\nAmalni tanlang:",
+            parse_mode="Markdown",
+            reply_markup=ReplyKeyboardMarkup(
+                [["🛒 Tashqi xarid kirimi"], ["🔙 Asosiy menyu"]],
+                resize_keyboard=True,
+            ),
+        )
+        return INV_MAIN
     await update.message.reply_text(
         "🏬 *Ombor Boshqaruvi*\n\nAmalni tanlang:",
         parse_mode="Markdown",
@@ -143,9 +172,203 @@ async def ombor_entry(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     return INV_MAIN
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+# 🛒 TOP MART TASHQI XARID KIRIMI — only server mutates canonical C-03
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _external_state(ctx: ContextTypes.DEFAULT_TYPE) -> dict:
+    return ctx.user_data.setdefault("external_purchase", {})
+
+
+async def external_purchase_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    if not _is_external_purchase_allowed(update.effective_chat.id):
+        await update.message.reply_text("❌ Faqat omborchi yoki admin uchun.")
+        return INV_MAIN
+    ok, data = list_external_purchase_products(update.effective_chat.id)
+    if not ok:
+        await update.message.reply_text(f"❌ Mahsulotlar olinmadi: {data}")
+        return INV_MAIN
+    products = data if isinstance(data, list) else []
+    if not products:
+        await update.message.reply_text(
+            "❌ Faol Top Mart-only tashqi mahsulot topilmadi."
+        )
+        return INV_MAIN
+    token = _new_plist_token()
+    state = {"token": token, "products": products}
+    ctx.user_data["external_purchase"] = state
+    rows = [
+        [InlineKeyboardButton(
+            str(product["name"]), callback_data=f"extp:{token}:{index}"
+        )]
+        for index, product in enumerate(products)
+    ]
+    rows.append([InlineKeyboardButton("❌ Bekor", callback_data=f"extp:{token}:cancel")])
+    await update.message.reply_text(
+        "🛒 *Tashqi xarid kirimi*\n\nMahsulotni tanlang:",
+        parse_mode="Markdown",
+        reply_markup=InlineKeyboardMarkup(rows),
+    )
+    return INV_EXT_PRODUCT
+
+
+async def external_product_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    q = update.callback_query
+    await q.answer()
+    if not _is_external_purchase_allowed(update.effective_chat.id):
+        await q.edit_message_text("❌ Ruxsat yo'q.")
+        return ConversationHandler.END
+    state = _external_state(ctx)
+    parts = (q.data or "").split(":")
+    if len(parts) != 3 or parts[1] != state.get("token"):
+        await q.edit_message_text("⚠️ Tugma eskirgan. Jarayonni qaytadan boshlang.")
+        return INV_MAIN
+    if parts[2] == "cancel":
+        await q.edit_message_text("❌ Bekor qilindi.")
+        return INV_MAIN
+    try:
+        product = state["products"][int(parts[2])]
+    except (ValueError, IndexError, KeyError, TypeError):
+        await q.edit_message_text("⚠️ Noto'g'ri mahsulot. Qaytadan boshlang.")
+        return INV_MAIN
+    state["product"] = product
+    await q.edit_message_text(
+        f"📦 *{_md(product['name'])}*\n\nYetkazib beruvchi nomini kiriting:",
+        parse_mode="Markdown",
+    )
+    return INV_EXT_SUPPLIER
+
+
+async def external_supplier(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    value = (update.message.text or "").strip()
+    if not value or len(value) > 200:
+        await update.message.reply_text("⚠️ Yetkazib beruvchi nomini kiriting (200 belgigacha):")
+        return INV_EXT_SUPPLIER
+    _external_state(ctx)["supplier"] = value
+    await update.message.reply_text("📊 Dona miqdorini kiriting (musbat butun son):")
+    return INV_EXT_QTY
+
+
+async def external_quantity(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    value = (update.message.text or "").strip()
+    try:
+        quantity = int(value)
+        if quantity <= 0 or str(quantity) != value:
+            raise ValueError
+    except ValueError:
+        await update.message.reply_text("⚠️ Musbat butun dona sonini kiriting:")
+        return INV_EXT_QTY
+    _external_state(ctx)["quantity"] = quantity
+    await update.message.reply_text("⚖️ Jami og'irlikni kiriting (kg, musbat son):")
+    return INV_EXT_WEIGHT
+
+
+def _parse_decimal(text: str, *, positive: bool, scale: int) -> str | None:
+    normalized = text.strip().replace(",", ".")
+    if not re.fullmatch(rf"\d+(?:\.\d{{1,{scale}}})?", normalized):
+        return None
+    integer, _, fraction = normalized.partition(".")
+    integer = integer.lstrip("0") or "0"
+    fraction = fraction.rstrip("0")
+    canonical = f"{integer}.{fraction}" if fraction else integer
+    if (positive and canonical == "0"):
+        return None
+    return canonical
+
+
+async def external_weight(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    weight = _parse_decimal(update.message.text or "", positive=True, scale=3)
+    if weight is None:
+        await update.message.reply_text("⚠️ Musbat kg kiriting (3 kasr xonasigacha):")
+        return INV_EXT_WEIGHT
+    _external_state(ctx)["total_weight_kg"] = weight
+    await update.message.reply_text("💰 Jami xarajatni kiriting (0 yoki musbat, so'm):")
+    return INV_EXT_COST
+
+
+async def external_cost(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    cost = _parse_decimal(update.message.text or "", positive=False, scale=2)
+    if cost is None:
+        await update.message.reply_text("⚠️ 0 yoki musbat jami xarajat kiriting:")
+        return INV_EXT_COST
+    _external_state(ctx)["total_cost"] = cost
+    await update.message.reply_text(
+        "🧾 Xarid hujjati raqamini kiriting (takrorlanmas reference):"
+    )
+    return INV_EXT_REFERENCE
+
+
+async def external_reference(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    reference = (update.message.text or "").strip()
+    if not reference or len(reference) > 200:
+        await update.message.reply_text("⚠️ Hujjat raqami majburiy (200 belgigacha):")
+        return INV_EXT_REFERENCE
+    state = _external_state(ctx)
+    state["receipt_reference"] = reference
+    await update.message.reply_text(
+        "✅ *Tasdiqlang:*\n\n"
+        f"📦 {_md(state['product']['name'])}\n"
+        f"🏭 Yetkazuvchi: {_md(state['supplier'])}\n"
+        f"📊 {state['quantity']} dona\n"
+        f"⚖️ {_fmt_exact_decimal(state['total_weight_kg'])} kg\n"
+        f"💰 {_fmt_exact_decimal(state['total_cost'])} so'm\n"
+        f"🧾 {_md(reference)}\n"
+        "🏬 Qabul qiluvchi: C-03",
+        parse_mode="Markdown",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("✅ Tasdiqlash", callback_data="extconfirm:yes"),
+            InlineKeyboardButton("❌ Bekor", callback_data="extconfirm:no"),
+        ]]),
+    )
+    return INV_EXT_CONFIRM
+
+
+async def external_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    q = update.callback_query
+    await q.answer()
+    if not _is_external_purchase_allowed(update.effective_chat.id):
+        await q.edit_message_text("❌ Ruxsat yo'q.")
+        return ConversationHandler.END
+    if q.data != "extconfirm:yes":
+        await q.edit_message_text("❌ Bekor qilindi.")
+        return INV_MAIN
+    state = _external_state(ctx)
+    ok, result = receive_external_purchase(
+        product_id=int(state["product"]["id"]),
+        supplier=state["supplier"],
+        quantity=state["quantity"],
+        total_weight_kg=state["total_weight_kg"],
+        total_cost=state["total_cost"],
+        receipt_reference=state["receipt_reference"],
+        chat_id=update.effective_chat.id,
+    )
+    if not ok:
+        await q.edit_message_text(f"❌ Kirim bajarilmadi: {result}")
+        return INV_MAIN
+    replayed = isinstance(result, dict) and result.get("replayed") is True
+    await q.edit_message_text(
+        ("✅ Bu hujjat avval qabul qilingan — zaxira qayta o'zgarmadi."
+         if replayed else
+         "✅ Tashqi xarid C-03 ga qabul qilindi.")
+    )
+    ctx.user_data.pop("external_purchase", None)
+    return INV_MAIN
+
+
 async def ombor_back(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
-    from ..keyboards import admin_reply_keyboard
-    await update.message.reply_text("Asosiy menyuga qaytdingiz.", reply_markup=admin_reply_keyboard())
+    from ..keyboards import (
+        admin_reply_keyboard, omborchi_reply_keyboard, packer_menu_keyboard,
+        main_menu_keyboard,
+    )
+    user = get_user_role(update.effective_chat.id)
+    role = user["role"] if user else ""
+    keyboard = (
+        omborchi_reply_keyboard() if role == "omborchi"
+        else packer_menu_keyboard() if role == "packer"
+        else admin_reply_keyboard() if role == "admin"
+        else main_menu_keyboard()
+    )
+    await update.message.reply_text("Asosiy menyuga qaytdingiz.", reply_markup=keyboard)
     return ConversationHandler.END
 
 
@@ -1054,6 +1277,7 @@ def build_inventory_handler() -> ConversationHandler:
         entry_points=[MessageHandler(OMBOR_TEXT, ombor_entry)],
         states={
             INV_MAIN: [
+                MessageHandler(f.Regex(r"^🛒 Tashqi xarid kirimi$"),    external_purchase_start),
                 MessageHandler(f.Regex(r"^➕ Kirim$"),                  kirim_start),
                 MessageHandler(f.Regex(r"^➖ Chiqim$"),                 chiqim_start),
                 MessageHandler(f.Regex(r"^🔄 Skladlararo o'tkazish$"), transfer_start),
@@ -1089,6 +1313,13 @@ def build_inventory_handler() -> ConversationHandler:
             INV_RADJ_MATERIAL: [CallbackQueryHandler(raw_adjust_material_cb, pattern=r"^rm:")],
             INV_RADJ_STOCK:    [MessageHandler(f.TEXT & ~f.COMMAND,         raw_adjust_stock)],
             INV_RADJ_CONFIRM:  [CallbackQueryHandler(raw_adjust_confirm_cb, pattern=r"^raconfirm:")],
+            INV_EXT_PRODUCT:   [CallbackQueryHandler(external_product_cb, pattern=r"^extp:")],
+            INV_EXT_SUPPLIER:  [MessageHandler(f.TEXT & ~f.COMMAND, external_supplier)],
+            INV_EXT_QTY:       [MessageHandler(f.TEXT & ~f.COMMAND, external_quantity)],
+            INV_EXT_WEIGHT:    [MessageHandler(f.TEXT & ~f.COMMAND, external_weight)],
+            INV_EXT_COST:      [MessageHandler(f.TEXT & ~f.COMMAND, external_cost)],
+            INV_EXT_REFERENCE: [MessageHandler(f.TEXT & ~f.COMMAND, external_reference)],
+            INV_EXT_CONFIRM:   [CallbackQueryHandler(external_confirm_cb, pattern=r"^extconfirm:")],
         },
         fallbacks=[
             MessageHandler(f.Regex(r"^🔙 Asosiy menyu$"), ombor_back),

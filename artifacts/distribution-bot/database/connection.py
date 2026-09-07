@@ -203,6 +203,32 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_topmart_config_customer
     ON distribution.topmart_config (customer_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_topmart_config_warehouse
     ON distribution.topmart_config (central_warehouse_id);
+
+CREATE TABLE IF NOT EXISTS distribution.topmart_external_purchase_receipts (
+    id                  SERIAL PRIMARY KEY,
+    reference           TEXT NOT NULL,
+    reference_key       TEXT NOT NULL,
+    request_fingerprint TEXT NOT NULL,
+    product_id          INTEGER NOT NULL REFERENCES products(id),
+    product_name        TEXT NOT NULL,
+    supplier            TEXT NOT NULL,
+    quantity            INTEGER NOT NULL,
+    total_weight_kg     NUMERIC(12,3) NOT NULL,
+    total_cost          NUMERIC(14,2) NOT NULL,
+    c03_warehouse_id    INTEGER NOT NULL REFERENCES warehouses(id),
+    stock_movement_id   INTEGER NOT NULL REFERENCES stock_movements(id),
+    received_by         TEXT NOT NULL,
+    received_at         TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT topmart_external_purchase_quantity_check CHECK (quantity > 0),
+    CONSTRAINT topmart_external_purchase_weight_check CHECK (total_weight_kg > 0),
+    CONSTRAINT topmart_external_purchase_cost_check CHECK (total_cost >= 0)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_topmart_external_purchase_reference
+    ON distribution.topmart_external_purchase_receipts(reference_key);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_topmart_external_purchase_movement
+    ON distribution.topmart_external_purchase_receipts(stock_movement_id);
+CREATE INDEX IF NOT EXISTS idx_topmart_external_purchase_product
+    ON distribution.topmart_external_purchase_receipts(product_id, received_at);
 CREATE TABLE IF NOT EXISTS distribution.users (
     id SERIAL PRIMARY KEY, telegram_id BIGINT UNIQUE, name TEXT,
     role TEXT DEFAULT 'agent', viloyat TEXT, created_at TEXT

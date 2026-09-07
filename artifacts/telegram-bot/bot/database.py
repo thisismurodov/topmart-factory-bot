@@ -410,6 +410,40 @@ def init_db() -> None:
                 reason            TEXT
             )
         """)
+        cur.execute("CREATE SCHEMA IF NOT EXISTS distribution")
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS distribution.topmart_external_purchase_receipts (
+                id                  SERIAL PRIMARY KEY,
+                reference           TEXT NOT NULL,
+                reference_key       TEXT NOT NULL,
+                request_fingerprint TEXT NOT NULL,
+                product_id          INTEGER NOT NULL REFERENCES products(id),
+                product_name        TEXT NOT NULL,
+                supplier            TEXT NOT NULL,
+                quantity            INTEGER NOT NULL,
+                total_weight_kg     NUMERIC(12,3) NOT NULL,
+                total_cost          NUMERIC(14,2) NOT NULL,
+                c03_warehouse_id    INTEGER NOT NULL REFERENCES warehouses(id),
+                stock_movement_id   INTEGER NOT NULL REFERENCES stock_movements(id),
+                received_by         TEXT NOT NULL,
+                received_at         TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+                CONSTRAINT topmart_external_purchase_quantity_check CHECK (quantity > 0),
+                CONSTRAINT topmart_external_purchase_weight_check CHECK (total_weight_kg > 0),
+                CONSTRAINT topmart_external_purchase_cost_check CHECK (total_cost >= 0)
+            )
+        """)
+        cur.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_topmart_external_purchase_reference
+              ON distribution.topmart_external_purchase_receipts(reference_key)
+        """)
+        cur.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_topmart_external_purchase_movement
+              ON distribution.topmart_external_purchase_receipts(stock_movement_id)
+        """)
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_topmart_external_purchase_product
+              ON distribution.topmart_external_purchase_receipts(product_id, received_at)
+        """)
         # product_type ustunini mavjud jadvallarga qo'shamiz (jadval bo'lmasa xato emas)
         cur.execute("""
             DO $$ BEGIN
@@ -431,6 +465,10 @@ def init_db() -> None:
                 ALTER TABLE inventory ADD COLUMN IF NOT EXISTS weight_kg NUMERIC NOT NULL DEFAULT 0;
               END IF;
             END $$;
+        """)
+        cur.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_stock_movements_topmart_external_reference
+              ON stock_movements(reference) WHERE reference LIKE 'topmart-external:%'
         """)
         # Drift-tuzatish (2026-08-15, egasi buyrug'i): movement_type CHECK jonli
         # bazada azaldan bor, lekin initializer'lar uni yaratmasdi — yangi baza

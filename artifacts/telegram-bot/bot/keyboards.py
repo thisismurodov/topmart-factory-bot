@@ -33,9 +33,12 @@ def admin_reply_keyboard() -> ReplyKeyboardMarkup:
 
 
 def omborchi_reply_keyboard() -> ReplyKeyboardMarkup:
-    """Warehouse operators may access only the vehicle-handoff workflow."""
+    """Warehouse operators can receive external purchases and fill vehicles."""
     return ReplyKeyboardMarkup(
-        [["🚚 Mashinani to‘ldirish"]],
+        [
+            ["🏬 Ombor"],
+            ["🚚 Mashinani to‘ldirish"],
+        ],
         resize_keyboard=True,
     )
 

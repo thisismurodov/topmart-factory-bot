@@ -50,6 +50,7 @@ import {
   topmartConfigTable,
   topmartLabelReceiptsTable,
   topmartExternalPurchaseReceiptsTable,
+  topmartExternalCostAllocationsTable,
 } from "@workspace/db";
 
 // Distribution sxemasi UCH joyda ta'riflangan va qo'lda sinxron saqlanadi:
@@ -89,6 +90,7 @@ const TABLES = {
   topmart_config: topmartConfigTable,
   topmart_label_receipts: topmartLabelReceiptsTable,
   topmart_external_purchase_receipts: topmartExternalPurchaseReceiptsTable,
+  topmart_external_cost_allocations: topmartExternalCostAllocationsTable,
   agent_locations: agentLocationsTable,
   ai_suggest_cache: aiSuggestCacheTable,
   agent_plans: agentPlansTable,
@@ -468,7 +470,8 @@ async function readActualChecks(pool: pg.Pool): Promise<Map<string, CheckSpec>> 
     WHERE n.nspname = 'distribution'
       AND con.contype = 'c'
       AND (c.relname LIKE 'vehicle%' OR c.relname IN (
-        'topmart_label_receipts', 'topmart_external_purchase_receipts'
+        'topmart_label_receipts', 'topmart_external_purchase_receipts',
+        'topmart_external_cost_allocations'
       ))
     ORDER BY c.relname, con.conname
   `);
@@ -528,6 +531,8 @@ const EXPECTED_CHECKS: CheckSpec[] = [
   { table: "topmart_external_purchase_receipts", name: "topmart_external_purchase_quantity_check", expr: normalizeExpr("quantity > 0") },
   { table: "topmart_external_purchase_receipts", name: "topmart_external_purchase_weight_check", expr: normalizeExpr("total_weight_kg > 0") },
   { table: "topmart_external_purchase_receipts", name: "topmart_external_purchase_cost_check", expr: normalizeExpr("total_cost >= 0") },
+  { table: "topmart_external_cost_allocations", name: "topmart_external_cost_quantity_check", expr: normalizeExpr("allocated_quantity > 0") },
+  { table: "topmart_external_cost_allocations", name: "topmart_external_cost_cost_check", expr: normalizeExpr("allocated_cost >= 0") },
   { table: "vehicle_handoff_items", name: "vehicle_handoff_items_qty_check",  expr: normalizeExpr("quantity_dispatched > 0") },
   { table: "vehicle_handoff_items", name: "vehicle_handoff_items_cost_check", expr: normalizeExpr("unit_cost >= 0") },
   { table: "vehicle_handoff_items", name: "vehicle_handoff_items_pieces_per_box_check", expr: normalizeExpr("pieces_per_box > 0") },
@@ -609,11 +614,9 @@ const EXPECTED_CHECKS: CheckSpec[] = [
   { table: "vehicle_return_items", name: "vehicle_return_items_identity_check", expr: normalizeExpr("btrim(barcode) <> '' AND btrim(product_name) <> '' AND btrim(sku) <> ''") },
 ];
 
-const EXPECTED_FOREIGN_KEYS: ForeignKeySpec[] = [
-  { table: "topmart_external_purchase_receipts", column: "product_id", foreignTable: "products", foreignColumn: "id" },
-  { table: "topmart_external_purchase_receipts", column: "c03_warehouse_id", foreignTable: "warehouses", foreignColumn: "id" },
-  { table: "topmart_external_purchase_receipts", column: "stock_movement_id", foreignTable: "stock_movements", foreignColumn: "id" },
-];
+// Distribution must initialize independently of the ERP public schema. These
+// IDs are logical references validated by the Top Mart API transaction.
+const EXPECTED_FOREIGN_KEYS: ForeignKeySpec[] = [];
 
 async function compareExternalPurchaseForeignKeys(label: string, pool: pg.Pool): Promise<boolean> {
   const { rows } = await pool.query<ForeignKeySpec>(`
@@ -828,19 +831,6 @@ async function main(): Promise<void> {
 
   const botUrl = withDatabase(adminUrl, BOT_DB);
   const tsUrl = withDatabase(adminUrl, TS_DB);
-  // External-purchase provenance references the public catalog, warehouse and
-  // movement ledger. These minimal parents are infrastructure prerequisites,
-  // not distribution tables under comparison.
-  for (const url of [botUrl, tsUrl]) {
-    const parentPool = new pg.Pool({ connectionString: url });
-    await parentPool.query(`
-      CREATE TABLE products (id SERIAL PRIMARY KEY);
-      CREATE TABLE warehouses (id SERIAL PRIMARY KEY);
-      CREATE TABLE stock_movements (id SERIAL PRIMARY KEY);
-    `);
-    await parentPool.end();
-  }
-
   // Bola jarayonlar throwaway bazaga ulanishi shart; lib/db va bot
   // RAILWAY_DATABASE_URL ni birinchi o'ringa qo'yadi — olib tashlaymiz.
   // Vehicle pilot: throwaway DBs always enable vehicle tables so drift

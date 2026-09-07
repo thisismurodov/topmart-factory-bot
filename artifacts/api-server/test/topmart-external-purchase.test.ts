@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { execFileSync } from "node:child_process";
 import pg from "pg";
 import {
   childDbUrl,
@@ -88,26 +89,29 @@ beforeAll(async () => {
     );
     CREATE TABLE admin_users (id SERIAL PRIMARY KEY, username TEXT NOT NULL, role TEXT NOT NULL);
     CREATE TABLE user_roles (chat_id BIGINT PRIMARY KEY, worker_name TEXT NOT NULL, role TEXT NOT NULL);
-    CREATE SCHEMA distribution;
-    CREATE TABLE distribution.topmart_external_purchase_receipts (
-      id SERIAL PRIMARY KEY, reference TEXT NOT NULL, reference_key TEXT UNIQUE NOT NULL,
-      request_fingerprint TEXT NOT NULL, product_id INTEGER NOT NULL, product_name TEXT NOT NULL,
-      supplier TEXT NOT NULL, quantity INTEGER NOT NULL, total_weight_kg NUMERIC NOT NULL,
-      total_cost NUMERIC NOT NULL, c03_warehouse_id INTEGER NOT NULL,
-      stock_movement_id INTEGER UNIQUE NOT NULL, received_by TEXT NOT NULL,
-      received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
   `);
+  execFileSync("pnpm", ["--filter", "@workspace/scripts", "run", "init-distribution"], {
+    env: {
+      ...process.env,
+      RAILWAY_DATABASE_URL: "",
+      DATABASE_URL: tmpUrl,
+    },
+    stdio: "pipe",
+  });
   await pool.query(`INSERT INTO user_roles(chat_id, worker_name, role) VALUES (100, 'Canonical Omborchi', 'omborchi'), (101, 'Denied Worker', 'worker')`);
   await pool.query(`INSERT INTO admin_users(username, role) VALUES ('admin-user', 'admin'), ('viewer', 'viewer')`);
   ({ rows: [{ id: eligibleId }] } = await pool.query(
-    `INSERT INTO products(name,active,in_sales,in_production)
-     VALUES ('External',TRUE,TRUE,FALSE) RETURNING id`,
+    `INSERT INTO products(name,sku,active,in_sales,in_production)
+     VALUES ('External','EXT-1',TRUE,TRUE,FALSE) RETURNING id`,
   ));
   ({ rows: [{ id: ineligibleId }] } = await pool.query(
-    `INSERT INTO products(name,active,in_sales,in_production)
-     VALUES ('Factory',TRUE,TRUE,TRUE) RETURNING id`,
+    `INSERT INTO products(name,sku,active,in_sales,in_production)
+     VALUES ('Factory','FACT-1',TRUE,TRUE,TRUE) RETURNING id`,
   ));
+  await pool.query(
+    `INSERT INTO distribution.mahsulotlar(nomi,narx,birlik,faol,sku)
+     VALUES ('External',100000,'dona',1,'EXT-1')`,
+  );
   ({ rows: [{ id: c03Id }] } = await pool.query(
     `INSERT INTO warehouses(name,active,purpose) VALUES ('C-03',TRUE,'finished') RETURNING id`,
   ));

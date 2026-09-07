@@ -28,6 +28,28 @@ export type TopMartOverviewResponse = {
       debtAmount: number;
     }[];
   };
+  externalProfit: {
+    method: "FIFO";
+    currency: "UZS";
+    revenue: number;
+    costedRevenue: number;
+    uncostedRevenue: number;
+    cogs: number;
+    profit: number;
+    products: {
+      productId: number;
+      productName: string;
+      unit: string;
+      soldQuantity: number;
+      costedQuantity: number;
+      uncostedQuantity: number;
+      revenue: number;
+      costedRevenue: number;
+      uncostedRevenue: number;
+      cogs: number;
+      profit: number;
+    }[];
+  };
 };
 
 function formatAmount(value: number, currency: string): string {
@@ -141,6 +163,41 @@ export default function TopMartOverviewTab({ active }: { active: boolean }) {
               </CardContent>
             </Card>
           </div>
+        )}
+
+        {overview && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg">Tashqi mahsulotlar foydasi</CardTitle>
+              <CardDescription>
+                Yetkazib beruvchi kirimlari FIFO usulida savdolarga biriktiriladi. Faqat Top Mart tashqi mahsulotlari; Diyor zavod hisobi o‘zgarmaydi.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-3 sm:grid-cols-3 mb-4">
+                <div className="rounded-md border p-3"><div className="text-xs text-muted-foreground">Savdo</div><div className="font-semibold">{formatAmount(overview.externalProfit.revenue, "UZS")}</div></div>
+                <div className="rounded-md border p-3"><div className="text-xs text-muted-foreground">Tannarx</div><div className="font-semibold">{formatAmount(overview.externalProfit.cogs, "UZS")}</div></div>
+                <div className="rounded-md border p-3"><div className="text-xs text-muted-foreground">Hisoblangan foyda</div><div className={overview.externalProfit.profit >= 0 ? "font-semibold text-emerald-700" : "font-semibold text-red-600"}>{formatAmount(overview.externalProfit.profit, "UZS")}</div>{overview.externalProfit.uncostedRevenue > 0 && <div className="text-xs text-amber-700 mt-1">{formatAmount(overview.externalProfit.uncostedRevenue, "UZS")} savdo tannarxi hali noma’lum</div>}</div>
+              </div>
+              {overview.externalProfit.products.length === 0 ? (
+                <div className="rounded-md border border-dashed p-5 text-center text-sm text-muted-foreground">Tashqi mahsulot savdosi hali yo‘q.</div>
+              ) : (
+                <div className="overflow-x-auto rounded-md border">
+                  <table className="w-full text-sm">
+                    <thead className="bg-muted/50 text-muted-foreground"><tr><th className="px-3 py-2 text-left">Mahsulot</th><th className="px-3 py-2 text-right">Sotildi</th><th className="px-3 py-2 text-right">Tannarx</th><th className="px-3 py-2 text-right">Foyda</th></tr></thead>
+                    <tbody className="divide-y">{overview.externalProfit.products.map((item) => (
+                      <tr key={item.productId}>
+                        <td className="px-3 py-2"><div className="font-medium">{item.productName}</div>{item.uncostedQuantity > 0 && <div className="text-xs text-amber-700">{item.uncostedQuantity.toLocaleString("uz-UZ")} {item.unit} uchun kirim tannarxi yetishmaydi</div>}</td>
+                        <td className="px-3 py-2 text-right">{item.soldQuantity.toLocaleString("uz-UZ")} {item.unit}</td>
+                        <td className="px-3 py-2 text-right">{formatAmount(item.cogs, "UZS")}</td>
+                        <td className={item.profit >= 0 ? "px-3 py-2 text-right font-medium text-emerald-700" : "px-3 py-2 text-right font-medium text-red-600"}>{formatAmount(item.profit, "UZS")}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         )}
 
         {overview && (

@@ -209,26 +209,49 @@ CREATE TABLE IF NOT EXISTS distribution.topmart_external_purchase_receipts (
     reference           TEXT NOT NULL,
     reference_key       TEXT NOT NULL,
     request_fingerprint TEXT NOT NULL,
-    product_id          INTEGER NOT NULL REFERENCES products(id),
+    product_id          INTEGER NOT NULL,
     product_name        TEXT NOT NULL,
     supplier            TEXT NOT NULL,
     quantity            INTEGER NOT NULL,
     total_weight_kg     NUMERIC(12,3) NOT NULL,
     total_cost          NUMERIC(14,2) NOT NULL,
-    c03_warehouse_id    INTEGER NOT NULL REFERENCES warehouses(id),
-    stock_movement_id   INTEGER NOT NULL REFERENCES stock_movements(id),
+    c03_warehouse_id    INTEGER NOT NULL,
+    stock_movement_id   INTEGER NOT NULL,
     received_by         TEXT NOT NULL,
     received_at         TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT topmart_external_purchase_quantity_check CHECK (quantity > 0),
     CONSTRAINT topmart_external_purchase_weight_check CHECK (total_weight_kg > 0),
     CONSTRAINT topmart_external_purchase_cost_check CHECK (total_cost >= 0)
 );
+ALTER TABLE distribution.topmart_external_purchase_receipts
+    DROP CONSTRAINT IF EXISTS topmart_external_purchase_receipts_product_id_fkey,
+    DROP CONSTRAINT IF EXISTS topmart_external_purchase_receipts_c03_warehouse_id_fkey,
+    DROP CONSTRAINT IF EXISTS topmart_external_purchase_receipts_stock_movement_id_fkey;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_topmart_external_purchase_reference
     ON distribution.topmart_external_purchase_receipts(reference_key);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_topmart_external_purchase_movement
     ON distribution.topmart_external_purchase_receipts(stock_movement_id);
 CREATE INDEX IF NOT EXISTS idx_topmart_external_purchase_product
     ON distribution.topmart_external_purchase_receipts(product_id, received_at);
+CREATE TABLE IF NOT EXISTS distribution.topmart_external_cost_allocations (
+    id SERIAL PRIMARY KEY,
+    receipt_id INTEGER NOT NULL REFERENCES distribution.topmart_external_purchase_receipts(id),
+    savdo_id BIGINT NOT NULL, savdo_tafsilot_id BIGINT NOT NULL,
+    product_id INTEGER NOT NULL,
+    allocated_quantity NUMERIC(14,3) NOT NULL,
+    allocated_cost NUMERIC(20,6) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT topmart_external_cost_quantity_check CHECK (allocated_quantity > 0),
+    CONSTRAINT topmart_external_cost_cost_check CHECK (allocated_cost >= 0)
+);
+ALTER TABLE distribution.topmart_external_cost_allocations
+    DROP CONSTRAINT IF EXISTS topmart_external_cost_allocations_product_id_fkey;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_topmart_external_cost_receipt_detail
+    ON distribution.topmart_external_cost_allocations(receipt_id,savdo_tafsilot_id);
+CREATE INDEX IF NOT EXISTS idx_topmart_external_cost_sale
+    ON distribution.topmart_external_cost_allocations(savdo_id);
+CREATE INDEX IF NOT EXISTS idx_topmart_external_cost_product
+    ON distribution.topmart_external_cost_allocations(product_id);
 CREATE TABLE IF NOT EXISTS distribution.users (
     id SERIAL PRIMARY KEY, telegram_id BIGINT UNIQUE, name TEXT,
     role TEXT DEFAULT 'agent', viloyat TEXT, created_at TEXT
@@ -261,6 +284,155 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_savdolar_operation_key
 CREATE TABLE IF NOT EXISTS distribution.savdo_tafsilot (
     id SERIAL PRIMARY KEY, savdo_id BIGINT, mahsulot_id BIGINT, miqdor DOUBLE PRECISION, narx BIGINT, summa BIGINT
 );
+CREATE OR REPLACE FUNCTION distribution.rebuild_topmart_external_cost(p_product_id INTEGER)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    v_needed NUMERIC(14,3); v_available NUMERIC(14,3);
+    v_take NUMERIC(14,3); v_basis NUMERIC(14,3); sale_line RECORD; lot RECORD;
+BEGIN
+    IF to_regclass('public.products') IS NULL THEN RETURN; END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('topmart-cogs:' || p_product_id::text,0));
+    DELETE FROM distribution.topmart_external_cost_allocations WHERE product_id=p_product_id;
+    FOR sale_line IN
+      SELECT st.id detail_id,st.savdo_id,st.miqdor::numeric(14,3) quantity,
+        lower(btrim(COALESCE(NULLIF(m.birlik,''),'dona'))) unit
+        FROM distribution.savdo_tafsilot st
+        JOIN distribution.savdolar s ON s.id=st.savdo_id
+        JOIN distribution.mahsulotlar m ON m.id=st.mahsulot_id
+        JOIN products p ON p.sku=m.sku AND p.active=TRUE
+       WHERE p.id=p_product_id AND p.in_sales=TRUE AND p.in_production=FALSE
+         AND m.faol=1 AND st.miqdor>0 AND COALESCE(s.status,'active')<>'cancelled'
+         AND (SELECT COUNT(*) FROM products px WHERE px.sku=m.sku AND px.active=TRUE)=1
+         AND (SELECT COUNT(*) FROM distribution.mahsulotlar mx
+               WHERE mx.sku=m.sku AND mx.faol=1)=1
+       ORDER BY s.created_at NULLS LAST,s.id,st.id
+    LOOP
+      v_needed:=sale_line.quantity;
+      FOR lot IN
+        SELECT r.id,r.total_cost,
+          CASE WHEN sale_line.unit='kg' THEN r.total_weight_kg ELSE r.quantity::numeric END basis,
+          COALESCE(SUM(a.allocated_quantity),0) used
+          FROM distribution.topmart_external_purchase_receipts r
+          LEFT JOIN distribution.topmart_external_cost_allocations a ON a.receipt_id=r.id
+         WHERE r.product_id=p_product_id
+         GROUP BY r.id,r.total_cost,r.total_weight_kg,r.quantity,r.received_at
+        HAVING CASE WHEN sale_line.unit='kg' THEN r.total_weight_kg ELSE r.quantity::numeric END
+          > COALESCE(SUM(a.allocated_quantity),0)
+         ORDER BY r.received_at,r.id
+      LOOP
+        v_basis:=lot.basis; v_available:=v_basis-lot.used; v_take:=LEAST(v_needed,v_available);
+        INSERT INTO distribution.topmart_external_cost_allocations
+          (receipt_id,savdo_id,savdo_tafsilot_id,product_id,allocated_quantity,allocated_cost)
+        VALUES (lot.id,sale_line.savdo_id,sale_line.detail_id,p_product_id,v_take,
+          ROUND((lot.total_cost::numeric*v_take/v_basis),6));
+        v_needed:=v_needed-v_take; EXIT WHEN v_needed<=0;
+      END LOOP;
+    END LOOP;
+END;
+$$;
+CREATE OR REPLACE FUNCTION distribution.allocate_topmart_external_cost()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    v_product_id INTEGER; v_old_product_id INTEGER;
+    v_product_ids INTEGER[]:=ARRAY[]::INTEGER[];
+BEGIN
+    IF to_regclass('public.products') IS NULL THEN
+      IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+      RETURN NEW;
+    END IF;
+    IF TG_OP IN ('UPDATE','DELETE') THEN
+      SELECT p.id INTO v_old_product_id
+        FROM distribution.mahsulotlar m JOIN products p ON p.sku=m.sku AND p.active=TRUE
+       WHERE m.id=OLD.mahsulot_id AND btrim(COALESCE(m.sku,''))<>''
+         AND p.in_sales=TRUE AND p.in_production=FALSE
+         AND (SELECT COUNT(*) FROM products px WHERE px.sku=m.sku AND px.active=TRUE)=1;
+      v_product_ids:=array_append(v_product_ids,v_old_product_id);
+    END IF;
+    IF TG_OP IN ('INSERT','UPDATE') THEN
+      SELECT p.id INTO v_product_id
+        FROM distribution.mahsulotlar m JOIN products p ON p.sku=m.sku AND p.active=TRUE
+       WHERE m.id=NEW.mahsulot_id AND btrim(COALESCE(m.sku,''))<>''
+         AND p.in_sales=TRUE AND p.in_production=FALSE
+         AND (SELECT COUNT(*) FROM products px WHERE px.sku=m.sku AND px.active=TRUE)=1;
+      v_product_ids:=array_append(v_product_ids,v_product_id);
+    END IF;
+    FOR v_product_id IN
+      SELECT DISTINCT x FROM unnest(v_product_ids) x WHERE x IS NOT NULL ORDER BY x
+    LOOP
+      PERFORM distribution.rebuild_topmart_external_cost(v_product_id);
+    END LOOP;
+    IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS topmart_external_cost_allocate ON distribution.savdo_tafsilot;
+CREATE TRIGGER topmart_external_cost_allocate
+AFTER INSERT OR UPDATE OF savdo_id,mahsulot_id,miqdor OR DELETE ON distribution.savdo_tafsilot
+FOR EACH ROW EXECUTE FUNCTION distribution.allocate_topmart_external_cost();
+CREATE OR REPLACE FUNCTION distribution.sync_topmart_external_cost_sale_status()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    v_product_id INTEGER;
+BEGIN
+    IF NEW.status IS NOT DISTINCT FROM OLD.status THEN RETURN NEW; END IF;
+    IF to_regclass('public.products') IS NULL THEN RETURN NEW; END IF;
+    FOR v_product_id IN
+      SELECT DISTINCT p.id
+        FROM distribution.savdo_tafsilot st
+        JOIN distribution.mahsulotlar m ON m.id=st.mahsulot_id
+        JOIN products p ON p.sku=m.sku AND p.active=TRUE
+       WHERE st.savdo_id=NEW.id AND p.in_sales=TRUE AND p.in_production=FALSE
+         AND (SELECT COUNT(*) FROM products px WHERE px.sku=m.sku AND px.active=TRUE)=1
+       ORDER BY p.id
+    LOOP
+      PERFORM distribution.rebuild_topmart_external_cost(v_product_id);
+    END LOOP;
+    RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS topmart_external_cost_sale_status ON distribution.savdolar;
+CREATE TRIGGER topmart_external_cost_sale_status
+AFTER UPDATE OF status ON distribution.savdolar
+FOR EACH ROW EXECUTE FUNCTION distribution.sync_topmart_external_cost_sale_status();
+CREATE OR REPLACE FUNCTION distribution.sync_topmart_external_cost_product_mapping()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    v_product_id INTEGER; v_skus TEXT[]:=ARRAY[]::TEXT[];
+BEGIN
+    IF to_regclass('public.products') IS NULL THEN
+      IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+      RETURN NEW;
+    END IF;
+    IF TG_OP IN ('UPDATE','DELETE') THEN v_skus:=array_append(v_skus,OLD.sku); END IF;
+    IF TG_OP IN ('INSERT','UPDATE') THEN v_skus:=array_append(v_skus,NEW.sku); END IF;
+    FOR v_product_id IN
+      SELECT DISTINCT p.id FROM products p
+      JOIN unnest(v_skus) sku_value ON sku_value=p.sku
+      WHERE p.active=TRUE AND p.in_sales=TRUE AND p.in_production=FALSE
+        AND btrim(COALESCE(p.sku,''))<>''
+        AND (SELECT COUNT(*) FROM products px WHERE px.sku=p.sku AND px.active=TRUE)=1
+      ORDER BY p.id
+    LOOP
+      PERFORM distribution.rebuild_topmart_external_cost(v_product_id);
+    END LOOP;
+    IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+    RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS topmart_external_cost_product_mapping ON distribution.mahsulotlar;
+CREATE TRIGGER topmart_external_cost_product_mapping
+AFTER INSERT OR UPDATE OF sku,faol,birlik OR DELETE ON distribution.mahsulotlar
+FOR EACH ROW EXECUTE FUNCTION distribution.sync_topmart_external_cost_product_mapping();
+DO $$
+DECLARE v_product_id INTEGER;
+BEGIN
+    FOR v_product_id IN
+      SELECT DISTINCT product_id FROM distribution.topmart_external_purchase_receipts ORDER BY product_id
+    LOOP
+      PERFORM distribution.rebuild_topmart_external_cost(v_product_id);
+    END LOOP;
+END;
+$$;
 CREATE TABLE IF NOT EXISTS distribution.olmagan_dokonlar (
     id SERIAL PRIMARY KEY, dokon_id BIGINT, agent_id BIGINT, sabab TEXT, sabab_text TEXT,
     latitude DOUBLE PRECISION, longitude DOUBLE PRECISION, qaytish_sanasi TEXT,

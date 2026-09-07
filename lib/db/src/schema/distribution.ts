@@ -2,9 +2,6 @@ import { pgSchema, serial, text, integer, bigint, boolean, doublePrecision, time
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
-import { productsTable } from "./products";
-import { warehousesTable } from "./warehouses";
-import { stockMovementsTable } from "./stock_movements";
 
 // Distribution module lives in its own Postgres schema so its Uzbek-named tables
 // (dokonlar, savdolar, ...) never collide with the public ERP tables.
@@ -63,14 +60,17 @@ export const topmartExternalPurchaseReceiptsTable = distribution.table(
     reference: text("reference").notNull(),
     referenceKey: text("reference_key").notNull(),
     requestFingerprint: text("request_fingerprint").notNull(),
-    productId: integer("product_id").notNull().references(() => productsTable.id),
+    /** Logical reference to public.products; distribution bot can boot independently. */
+    productId: integer("product_id").notNull(),
     productName: text("product_name").notNull(),
     supplier: text("supplier").notNull(),
     quantity: integer("quantity").notNull(),
     totalWeightKg: numeric("total_weight_kg", { precision: 12, scale: 3 }).notNull(),
     totalCost: numeric("total_cost", { precision: 14, scale: 2 }).notNull(),
-    c03WarehouseId: integer("c03_warehouse_id").notNull().references(() => warehousesTable.id),
-    stockMovementId: integer("stock_movement_id").notNull().references(() => stockMovementsTable.id),
+    /** Logical reference to public.warehouses, validated transactionally by the API. */
+    c03WarehouseId: integer("c03_warehouse_id").notNull(),
+    /** Logical reference to public.stock_movements, created in the same API transaction. */
+    stockMovementId: integer("stock_movement_id").notNull(),
     receivedBy: text("received_by").notNull(),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -161,6 +161,33 @@ export const savdoTafsilotTable = distribution.table("savdo_tafsilot", {
   narx: bigint("narx", { mode: "number" }),
   summa: bigint("summa", { mode: "number" }),
 });
+
+/**
+ * FIFO receipt-lot COGS for Top Mart-only external products.
+ * allocatedQuantity uses the sale/catalog unit (pieces for dona, kg for kg);
+ * allocatedCost is UZS and keeps sub-tiyin precision so partial lots reconcile.
+ */
+export const topmartExternalCostAllocationsTable = distribution.table(
+  "topmart_external_cost_allocations",
+  {
+    id: serial("id").primaryKey(),
+    receiptId: integer("receipt_id").notNull().references(() => topmartExternalPurchaseReceiptsTable.id),
+    savdoId: bigint("savdo_id", { mode: "number" }).notNull(),
+    savdoTafsilotId: bigint("savdo_tafsilot_id", { mode: "number" }).notNull(),
+    /** Logical reference to public.products; distribution bot can boot independently. */
+    productId: integer("product_id").notNull(),
+    allocatedQuantity: numeric("allocated_quantity", { precision: 14, scale: 3 }).notNull(),
+    allocatedCost: numeric("allocated_cost", { precision: 20, scale: 6 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("uq_topmart_external_cost_receipt_detail").on(t.receiptId, t.savdoTafsilotId),
+    index("idx_topmart_external_cost_sale").on(t.savdoId),
+    index("idx_topmart_external_cost_product").on(t.productId),
+    check("topmart_external_cost_quantity_check", sql`${t.allocatedQuantity} > 0`),
+    check("topmart_external_cost_cost_check", sql`${t.allocatedCost} >= 0`),
+  ],
+);
 
 // Olmagan do'konlar (visited-but-no-order log)
 export const olmaganDokonlarTable = distribution.table("olmagan_dokonlar", {

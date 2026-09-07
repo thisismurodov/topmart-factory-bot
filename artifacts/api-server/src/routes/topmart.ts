@@ -97,9 +97,14 @@ topmartExternalPurchaseRouter.get(
     try {
       if (!(await requireExternalPurchaseActor(req, res))) return;
       const result = await pool.query(
-        `SELECT id, name, sku, unit_type
-           FROM products
-          WHERE active=TRUE AND in_sales=TRUE AND in_production=FALSE
+        `SELECT p.id, p.name, p.sku, p.unit_type
+           FROM products p
+          WHERE p.active=TRUE AND p.in_sales=TRUE AND p.in_production=FALSE
+            AND btrim(COALESCE(p.sku,'')) <> ''
+            AND (SELECT COUNT(*) FROM distribution.mahsulotlar m
+                  WHERE m.faol=1 AND m.sku=p.sku)=1
+            AND (SELECT COUNT(*) FROM products px
+                  WHERE px.active=TRUE AND px.sku=p.sku)=1
           ORDER BY name, id`,
       );
       res.json(result.rows.map((row) => ({
@@ -175,9 +180,14 @@ topmartExternalPurchaseRouter.post(
       }
 
       const product = await client.query(
-        `SELECT id, name
-           FROM products
-          WHERE id=$1 AND active=TRUE AND in_sales=TRUE AND in_production=FALSE
+        `SELECT p.id, p.name
+           FROM products p
+          WHERE p.id=$1 AND p.active=TRUE AND p.in_sales=TRUE AND p.in_production=FALSE
+            AND btrim(COALESCE(p.sku,'')) <> ''
+            AND (SELECT COUNT(*) FROM distribution.mahsulotlar m
+                  WHERE m.faol=1 AND m.sku=p.sku)=1
+            AND (SELECT COUNT(*) FROM products px
+                  WHERE px.active=TRUE AND px.sku=p.sku)=1
           FOR SHARE`,
         [parsed.productId],
       );
@@ -241,6 +251,12 @@ topmartExternalPurchaseRouter.post(
           productName, parsed.supplier, parsed.quantity, parsed.totalWeightKg,
           parsed.totalCost, warehouseId, movement.rows[0].id, actor,
         ],
+      );
+      // A new lot can cost previously uncovered external sales. Rebuild under
+      // the same per-product advisory lock used by all sale-line mutations.
+      await client.query(
+        `SELECT distribution.rebuild_topmart_external_cost($1)`,
+        [parsed.productId],
       );
       await client.query("COMMIT");
       res.status(201).json({
@@ -397,7 +413,7 @@ router.get("/topmart/overview", async (req, res): Promise<void> => {
       return;
     }
     const c = config.rows[0];
-    const [inventory, sales, c3Totals, vehicleTotals, loadableItems] = await Promise.all([
+    const [inventory, sales, c3Totals, vehicleTotals, loadableItems, externalProfit] = await Promise.all([
       pool.query(
         `SELECT product, quantity, weight_kg, product_type, updated_at
            FROM inventory WHERE warehouse_id=$1 ORDER BY product`,
@@ -460,6 +476,39 @@ router.get("/topmart/overview", async (req, res): Promise<void> => {
           ORDER BY i.product, d.id`,
         [c.central_warehouse_id],
       ),
+      pool.query(`
+        WITH external_lines AS (
+          SELECT st.id, st.miqdor::numeric AS sold_quantity, st.summa::numeric AS revenue,
+                 p.id product_id, p.name product_name, m.birlik,
+                 COALESCE(SUM(a.allocated_quantity),0) costed_quantity,
+                 COALESCE(SUM(a.allocated_cost),0) cogs
+            FROM distribution.savdo_tafsilot st
+            JOIN distribution.savdolar s ON s.id=st.savdo_id
+            JOIN distribution.mahsulotlar m ON m.id=st.mahsulot_id
+            JOIN products p ON p.sku=m.sku AND p.active=TRUE
+             AND p.in_sales=TRUE AND p.in_production=FALSE
+            LEFT JOIN distribution.topmart_external_cost_allocations a
+              ON a.savdo_tafsilot_id=st.id
+           WHERE COALESCE(s.status,'active') <> 'cancelled'
+             AND m.faol=1
+             AND (SELECT COUNT(*) FROM products px WHERE px.sku=m.sku AND px.active=TRUE)=1
+             AND (SELECT COUNT(*) FROM distribution.mahsulotlar mx
+                   WHERE mx.sku=m.sku AND mx.faol=1)=1
+           GROUP BY st.id,st.miqdor,st.summa,p.id,p.name,m.birlik
+        )
+        SELECT product_id,product_name,birlik,
+               SUM(sold_quantity) sold_quantity,
+               SUM(costed_quantity) costed_quantity,
+               SUM(revenue) revenue,
+               SUM(CASE WHEN sold_quantity>0
+                        THEN revenue*costed_quantity/sold_quantity ELSE 0 END) costed_revenue,
+               SUM(cogs) cogs,
+               SUM(CASE WHEN sold_quantity>0
+                        THEN revenue*costed_quantity/sold_quantity ELSE 0 END)-SUM(cogs) profit
+          FROM external_lines
+         GROUP BY product_id,product_name,birlik
+         ORDER BY product_name,product_id
+      `),
     ]);
     const c3StockTotalQty = Number(c3Totals.rows[0].total_quantity);
     const c3StockTotalKg = Number(c3Totals.rows[0].total_weight_kg);
@@ -488,6 +537,19 @@ router.get("/topmart/overview", async (req, res): Promise<void> => {
         : latest,
       null,
     );
+    const externalProfitRows = externalProfit.rows.map((row) => ({
+      productId: Number(row.product_id),
+      productName: String(row.product_name),
+      unit: String(row.birlik || "dona"),
+      soldQuantity: Number(row.sold_quantity),
+      costedQuantity: Number(row.costed_quantity),
+      uncostedQuantity: Math.max(0, Number(row.sold_quantity) - Number(row.costed_quantity)),
+      revenue: Number(row.revenue),
+      costedRevenue: Number(row.costed_revenue),
+      uncostedRevenue: Math.max(0, Number(row.revenue) - Number(row.costed_revenue)),
+      cogs: Number(row.cogs),
+      profit: Number(row.profit),
+    }));
     res.json({
       configured: true,
       customerId: c.customer_id,
@@ -519,6 +581,16 @@ router.get("/topmart/overview", async (req, res): Promise<void> => {
         count: saleCount,
         lastSaleAt,
         byCurrency: saleRows.map(({ lastSaleAt: _lastSaleAt, ...row }) => row),
+      },
+      externalProfit: {
+        method: "FIFO",
+        currency: "UZS",
+        revenue: externalProfitRows.reduce((sum, row) => sum + row.revenue, 0),
+        costedRevenue: externalProfitRows.reduce((sum, row) => sum + row.costedRevenue, 0),
+        uncostedRevenue: externalProfitRows.reduce((sum, row) => sum + row.uncostedRevenue, 0),
+        cogs: externalProfitRows.reduce((sum, row) => sum + row.cogs, 0),
+        profit: externalProfitRows.reduce((sum, row) => sum + row.profit, 0),
+        products: externalProfitRows,
       },
     });
   } catch (error) {

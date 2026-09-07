@@ -17,6 +17,10 @@ import {
 const { Client } = pg;
 const originalRailwayUrl = process.env.RAILWAY_DATABASE_URL;
 const originalDatabaseUrl = process.env.DATABASE_URL;
+const originalWarehouseBotKey = process.env.WAREHOUSE_BOT_KEY;
+const originalAiInternalKey = process.env.AI_INTERNAL_KEY;
+const WAREHOUSE_BOT_KEY = "warehouse-receipts-test-key";
+const AI_INTERNAL_KEY = "broad-ai-test-key";
 const adminUrl = requireVehicleTestAdminUrl();
 const TMP_DB = `topmart_external_purchase_${process.pid}_${Date.now()}`;
 const tmpUrl = childDbUrl(adminUrl, TMP_DB);
@@ -63,6 +67,8 @@ beforeAll(async () => {
   // The isolated loopback PostgreSQL started by global setup is non-TLS.
   delete process.env.RAILWAY_DATABASE_URL;
   process.env.DATABASE_URL = tmpUrl;
+  process.env.WAREHOUSE_BOT_KEY = WAREHOUSE_BOT_KEY;
+  process.env.AI_INTERNAL_KEY = AI_INTERNAL_KEY;
   const db = await import("@workspace/db");
   pool = db.pool as unknown as pg.Pool;
   await pool.query(`
@@ -88,6 +94,9 @@ beforeAll(async () => {
       weight_kg NUMERIC, reference TEXT, reason TEXT, created_at TIMESTAMPTZ DEFAULT NOW()
     );
     CREATE TABLE admin_users (id SERIAL PRIMARY KEY, username TEXT NOT NULL, role TEXT NOT NULL);
+    CREATE TABLE admin_sessions (
+      token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES admin_users(id)
+    );
     CREATE TABLE user_roles (chat_id BIGINT PRIMARY KEY, worker_name TEXT NOT NULL, role TEXT NOT NULL);
   `);
   execFileSync("pnpm", ["--filter", "@workspace/scripts", "run", "init-distribution"], {
@@ -100,6 +109,7 @@ beforeAll(async () => {
   });
   await pool.query(`INSERT INTO user_roles(chat_id, worker_name, role) VALUES (100, 'Canonical Omborchi', 'omborchi'), (101, 'Denied Worker', 'worker')`);
   await pool.query(`INSERT INTO admin_users(username, role) VALUES ('admin-user', 'admin'), ('viewer', 'viewer')`);
+  await pool.query(`INSERT INTO admin_sessions(token, user_id) VALUES ('admin-token', 1), ('viewer-token', 2)`);
   ({ rows: [{ id: eligibleId }] } = await pool.query(
     `INSERT INTO products(name,sku,active,in_sales,in_production)
      VALUES ('External','EXT-1',TRUE,TRUE,FALSE) RETURNING id`,
@@ -116,14 +126,10 @@ beforeAll(async () => {
     `INSERT INTO warehouses(name,active,purpose) VALUES ('C-03',TRUE,'finished') RETURNING id`,
   ));
   const { topmartExternalPurchaseRouter } = await import("../src/routes/topmart");
+  const { requireAuthOrWarehouseBotKey } = await import("../src/middleware/requireAuthOrWarehouseBotKey");
   const app = express();
   app.use(express.json());
-  app.use((req, _res, next) => {
-    const id = req.headers["x-test-admin-id"];
-    if (typeof id === "string") req.userId = Number(id);
-    next();
-  });
-  app.use(topmartExternalPurchaseRouter);
+  app.use(requireAuthOrWarehouseBotKey, topmartExternalPurchaseRouter);
   await new Promise<void>((resolve) => {
     server = app.listen(0, "127.0.0.1", resolve);
   });
@@ -137,6 +143,10 @@ afterAll(async () => {
   else process.env.RAILWAY_DATABASE_URL = originalRailwayUrl;
   if (originalDatabaseUrl == null) delete process.env.DATABASE_URL;
   else process.env.DATABASE_URL = originalDatabaseUrl;
+  if (originalWarehouseBotKey == null) delete process.env.WAREHOUSE_BOT_KEY;
+  else process.env.WAREHOUSE_BOT_KEY = originalWarehouseBotKey;
+  if (originalAiInternalKey == null) delete process.env.AI_INTERNAL_KEY;
+  else process.env.AI_INTERNAL_KEY = originalAiInternalKey;
   await dropTmpDb();
 }, 60_000);
 
@@ -147,10 +157,15 @@ function payload(reference: string) {
   };
 }
 
+const warehouseHeaders = {
+  "x-warehouse-bot-key": WAREHOUSE_BOT_KEY,
+  "x-telegram-chat-id": "100",
+};
+
 describe("Top Mart external purchase receipts", () => {
   it("lists only active sales-only external products", async () => {
     const response = await request("/topmart/external-products", "GET", undefined, {
-      "x-telegram-chat-id": "100",
+      ...warehouseHeaders,
     });
     expect(response.status).toBe(200);
     expect(response.json.map((row: any) => row.id)).toEqual([eligibleId]);
@@ -158,7 +173,7 @@ describe("Top Mart external purchase receipts", () => {
 
   it("credits canonical C-03 and writes exactly one auditable IN", async () => {
     const response = await request("/topmart/external-purchases", "POST", payload("INV-1"), {
-      "x-telegram-chat-id": "100",
+      ...warehouseHeaders,
     });
     expect(response.status).toBe(201);
     expect(response.json.warehouseId).toBe(c03Id);
@@ -175,13 +190,13 @@ describe("Top Mart external purchase receipts", () => {
 
   it("replays the same payload, conflicts on different payload, and never mutates twice", async () => {
     const replay = await request("/topmart/external-purchases", "POST", payload(" inv-1 "), {
-      "x-telegram-chat-id": "100",
+      ...warehouseHeaders,
     });
     expect(replay.status).toBe(200);
     expect(replay.json.replayed).toBe(true);
     const conflict = await request("/topmart/external-purchases", "POST", {
       ...payload("INV-1"), quantity: 8,
-    }, { "x-telegram-chat-id": "100" });
+    }, warehouseHeaders);
     expect(conflict.status).toBe(409);
     const stock = await pool.query(`SELECT quantity FROM inventory WHERE product='External'`);
     expect(Number(stock.rows[0].quantity)).toBe(7);
@@ -189,8 +204,8 @@ describe("Top Mart external purchase receipts", () => {
 
   it("serializes concurrent duplicates into one mutation", async () => {
     const [first, second] = await Promise.all([
-      request("/topmart/external-purchases", "POST", payload("INV-concurrent"), { "x-telegram-chat-id": "100" }),
-      request("/topmart/external-purchases", "POST", payload("INV-concurrent"), { "x-telegram-chat-id": "100" }),
+      request("/topmart/external-purchases", "POST", payload("INV-concurrent"), warehouseHeaders),
+      request("/topmart/external-purchases", "POST", payload("INV-concurrent"), warehouseHeaders),
     ]);
     expect([first.status, second.status].sort()).toEqual([200, 201]);
     const receipts = await pool.query(
@@ -203,25 +218,40 @@ describe("Top Mart external purchase receipts", () => {
   it("rejects ineligible products and rolls back when C-03 is inactive", async () => {
     const badProduct = await request("/topmart/external-purchases", "POST", {
       ...payload("INV-ineligible"), productId: ineligibleId,
-    }, { "x-telegram-chat-id": "100" });
+    }, warehouseHeaders);
     expect(badProduct.status).toBe(404);
     await pool.query(`UPDATE warehouses SET active=FALSE WHERE id=$1`, [c03Id]);
     const before = await pool.query(`SELECT COUNT(*)::int count FROM stock_movements`);
-    const unavailable = await request("/topmart/external-purchases", "POST", payload("INV-no-c03"), { "x-telegram-chat-id": "100" });
+    const unavailable = await request("/topmart/external-purchases", "POST", payload("INV-no-c03"), warehouseHeaders);
     expect(unavailable.status).toBe(409);
     const after = await pool.query(`SELECT COUNT(*)::int count FROM stock_movements`);
     expect(after.rows[0].count).toBe(before.rows[0].count);
     await pool.query(`UPDATE warehouses SET active=TRUE WHERE id=$1`, [c03Id]);
   });
 
-  it("authorizes only admin sessions or mapped Telegram admins/omborchis and ignores spoofed operator", async () => {
-    expect((await request("/topmart/external-products")).status).toBe(403);
-    expect((await request("/topmart/external-products", "GET", undefined, { "x-telegram-chat-id": "101" })).status).toBe(403);
-    expect((await request("/topmart/external-products", "GET", undefined, { "x-test-admin-id": "2" })).status).toBe(403);
-    expect((await request("/topmart/external-products", "GET", undefined, { "x-test-admin-id": "1" })).status).toBe(200);
+  it("requires the dedicated key and mapped role, while allowing only admin sessions", async () => {
+    expect((await request("/topmart/external-products")).status).toBe(401);
+    expect((await request("/topmart/external-products", "GET", undefined, {
+      "x-warehouse-bot-key": "wrong",
+      "x-telegram-chat-id": "100",
+    })).status).toBe(401);
+    expect((await request("/topmart/external-products", "GET", undefined, {
+      "x-internal-key": AI_INTERNAL_KEY,
+      "x-telegram-chat-id": "100",
+    })).status).toBe(401);
+    expect((await request("/topmart/external-products", "GET", undefined, {
+      "x-warehouse-bot-key": WAREHOUSE_BOT_KEY,
+      "x-telegram-chat-id": "101",
+    })).status).toBe(403);
+    expect((await request("/topmart/external-products", "GET", undefined, {
+      authorization: "Bearer viewer-token",
+    })).status).toBe(403);
+    expect((await request("/topmart/external-products", "GET", undefined, {
+      authorization: "Bearer admin-token",
+    })).status).toBe(200);
     const accepted = await request("/topmart/external-purchases", "POST", {
       ...payload("INV-spoof"), operator: "Mallory",
-    }, { "x-telegram-chat-id": "100" });
+    }, warehouseHeaders);
     expect(accepted.status).toBe(201);
     const movement = await pool.query(`SELECT created_by FROM stock_movements WHERE reference='topmart-external:inv-spoof'`);
     expect(movement.rows[0].created_by).toBe("Canonical Omborchi");
@@ -237,7 +267,7 @@ describe("Top Mart external purchase receipts", () => {
     ]) {
       const response = await request("/topmart/external-purchases", "POST", {
         ...payload(reference), ...patch,
-      }, { "x-telegram-chat-id": "100" });
+      }, warehouseHeaders);
       expect(response.status).toBe(400);
     }
   });

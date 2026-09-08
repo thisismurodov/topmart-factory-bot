@@ -46,6 +46,7 @@
 - [Telegram inline index-callbacks need a keyboard nonce](tg-index-callbacks.md) — index callback_data must carry a per-keyboard token or stale in-range taps silently pick wrong items; non-matching payloads = legacy name callbacks.
 - [Replit AI proxy is sidecar-local](replit-ai-proxy-local.md) — AI_INTEGRATIONS_OPENAI_* point to a 127.0.0.1 sidecar; useless outside Replit (Railway); AI client stays lazy-init, deploy external hosts without these vars.
 - [GitHub→Railway deploy pipeline](github-railway-deploy-pipeline.md) — stale origin/main.lock froze sync a month; Railway deploy IDs ≠ git SHAs; owner commits on GitHub directly — always fetch+merge, never force-push.
+- [GitHub REST deploy-tree integrity](github-rest-deploy-integrity.md) — verify every uploaded blob hash/size against the local tracked file; truncated tool output can create suffix-only source files.
 - [23505 handlers vs cloned schemas](pg-constraint-name-matching.md) — LIKE INCLUDING ALL renames indexes (idx_products_sku_unique→products_sku_idx); match unique-violations by column substring, not exact name.
 - [Bot timestamps = Tashkent fixed +5](bot-timezone.md) — Railway+PG run UTC; render via timezone(timedelta(hours=5)) (tzdata absent on slim → no ZoneInfo); reprints must reuse original created_at or barcode identity drifts.
 - [C-17 Reja ip nomenclature](c17-reja-ip.md) — C-17 30/50/100g Oq/Qora/Sariq stock is Reja ip, never Qop ip; duplicate Reja rows are the same canonical stock.

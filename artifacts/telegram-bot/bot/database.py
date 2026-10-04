@@ -2724,6 +2724,26 @@ def record_movement(
     amount = float(weight_kg) if kg_mode else float(quantity)
     try:
         with get_conn() as (conn, cur):
+            # Generic movements must never bypass Top Mart sales/handoff ledgers.
+            warehouse_ids = sorted({
+                int(value) for value in (from_warehouse_id, to_warehouse_id)
+                if value is not None
+            })
+            if warehouse_ids:
+                cur.execute(
+                    """SELECT id, name, location_type FROM warehouses
+                       WHERE id = ANY(%s) ORDER BY id FOR UPDATE""",
+                    (warehouse_ids,),
+                )
+                warehouses = cur.fetchall()
+                if len(warehouses) != len(warehouse_ids) or any(
+                    str(w["name"]).strip().upper() == "C-03"
+                    or w["location_type"] == "vehicle"
+                    for w in warehouses
+                ):
+                    conn.rollback()
+                    return False
+
             def _incoming_weight() -> float:
                 """Kirim uchun og'irlik — kg-mahsulot bo'lsa partiya nisbati bo'yicha."""
                 cur.execute("SELECT unit_type FROM products WHERE name=%s", (product,))

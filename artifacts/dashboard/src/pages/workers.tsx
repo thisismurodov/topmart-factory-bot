@@ -35,7 +35,7 @@ const formSchema = z.object({
 type WorkerForm = z.infer<typeof formSchema>;
 
 const roleLabel = (role: string) =>
-  role === "worker" ? "Ishchi" : role === "packer" ? "Qadoqlovchi" : role === "admin" ? "Admin" : role;
+  role === "worker" ? "Ishchi" : role === "packer" ? "Qadoqlovchi" : role === "admin" ? "Admin" : role === "omborchi" ? "Omborchi" : role === "blocked" ? "Bloklangan" : role;
 
 export default function Workers() {
   const queryClient = useQueryClient();
@@ -160,6 +160,7 @@ export default function Workers() {
                             <SelectItem value="worker">Ishchi</SelectItem>
                             <SelectItem value="packer">Qadoqlovchi</SelectItem>
                             <SelectItem value="admin">Admin</SelectItem>
+                            <SelectItem value="omborchi">Omborchi</SelectItem>
                           </SelectContent>
                         </Select>
                         <FormMessage />
@@ -244,6 +245,8 @@ export default function Workers() {
                           <SelectItem value="worker">Ishchi</SelectItem>
                           <SelectItem value="packer">Qadoqlovchi</SelectItem>
                           <SelectItem value="admin">Admin</SelectItem>
+                          <SelectItem value="omborchi">Omborchi</SelectItem>
+                          <SelectItem value="blocked">Bloklangan</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -340,9 +343,9 @@ export default function Workers() {
                           </AlertDialogTrigger>
                           <AlertDialogContent>
                             <AlertDialogHeader>
-                              <AlertDialogTitle>Ishchini o'chirish?</AlertDialogTitle>
+                              <AlertDialogTitle>Xodim kirishini bloklash?</AlertDialogTitle>
                               <AlertDialogDescription>
-                                {worker.name} bundan keyin bot orqali partiya kira olmaydi. Mavjud partiyalar saqlanib qoladi.
+                                {worker.name} botdan foydalana olmaydi. Xodim, ishlab chiqarish va maosh tarixi saqlanadi. Qayta ruxsat berish uchun lavozimini tahrirlang.
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
@@ -352,7 +355,7 @@ export default function Workers() {
                                 onClick={() => deleteWorker.mutate({ data: { name: worker.name } })}
                                 data-testid="btn-confirm-delete"
                               >
-                                {deleteWorker.isPending ? "O'chirilmoqda..." : "O'chirish"}
+                                {deleteWorker.isPending ? "Bloklanmoqda..." : "Bloklash"}
                               </AlertDialogAction>
                             </AlertDialogFooter>
                           </AlertDialogContent>

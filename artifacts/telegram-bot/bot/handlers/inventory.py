@@ -5,6 +5,8 @@ Kirimda kategoriya tanlanadi: 📦 Tayyor mahsulot | 🧵 Xom ashyo
 """
 import re
 import secrets
+from functools import wraps
+from ..config import SUPERADMIN_CHAT_ID
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
 from telegram.ext import (
@@ -40,14 +42,14 @@ from ..api_client import (
 
 # ── Keyboards ──────────────────────────────────────────────────────────────────
 
-def _inv_main_kb() -> ReplyKeyboardMarkup:
+def _inv_main_kb(chat_id=None) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         [
             ["➕ Kirim", "➖ Chiqim"],
             ["🛒 Tashqi xarid kirimi"],
             ["🔄 Skladlararo o'tkazish"],
-            ["✏️ Konteynerni to'g'rilash"],
-            ["🧵 Xom ashyoni to'g'rilash"],
+            *([["✏️ Konteynerni to'g'rilash"], ["🧵 Xom ashyoni to'g'rilash"]]
+              if chat_id == SUPERADMIN_CHAT_ID else []),
             ["📋 Qoldiqlar", "📜 Harakatlar tarixi"],
             ["🔙 Asosiy menyu"],
         ],
@@ -112,6 +114,20 @@ def _is_external_purchase_allowed(chat_id: int) -> bool:
     return row is not None and row["role"] in ("admin", "omborchi")
 
 
+def _superadmin_only(handler):
+    @wraps(handler)
+    async def guarded(update, ctx):
+        user_id = update.effective_user.id if update.effective_user else None
+        if user_id != SUPERADMIN_CHAT_ID:
+            if update.callback_query:
+                await update.callback_query.answer("Faqat Superadmin uchun.", show_alert=True)
+            else:
+                await update.message.reply_text("❌ Faqat Superadmin uchun.")
+            return INV_MAIN
+        return await handler(update, ctx)
+    return guarded
+
+
 def _fmt_amt(v) -> str:
     """837.7 → '837.7', 61080 → '61 080', 4572.25 → '4 572.3'."""
     s = f"{float(v):,.1f}".replace(",", " ")
@@ -167,7 +183,7 @@ async def ombor_entry(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     await update.message.reply_text(
         "🏬 *Ombor Boshqaruvi*\n\nAmalni tanlang:",
         parse_mode="Markdown",
-        reply_markup=_inv_main_kb(),
+        reply_markup=_inv_main_kb(update.effective_chat.id),
     )
     return INV_MAIN
 
@@ -918,6 +934,7 @@ async def transfer_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) ->
 # shunda miqdor VA og'irlik (kg) bir amalda halol to'g'rilanadi.
 # ══════════════════════════════════════════════════════════════════════════════
 
+@_superadmin_only
 async def adjust_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     containers = get_containers()
     if not containers:
@@ -931,6 +948,7 @@ async def adjust_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     return INV_ADJ_CONTAINER
 
 
+@_superadmin_only
 async def adjust_container_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     q = update.callback_query
     await q.answer()
@@ -955,6 +973,7 @@ async def adjust_container_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) ->
     return INV_ADJ_PRODUCT
 
 
+@_superadmin_only
 async def adjust_product_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     q = update.callback_query
     await q.answer()
@@ -986,6 +1005,7 @@ async def adjust_product_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> i
     return INV_ADJ_QTY
 
 
+@_superadmin_only
 async def adjust_qty(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     try:
         qty = float(update.message.text.replace(",", "."))
@@ -1002,6 +1022,7 @@ async def adjust_qty(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     return await _adjust_show_confirm(update, ctx)
 
 
+@_superadmin_only
 async def adjust_weight(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     try:
         w = float(update.message.text.replace(",", "."))
@@ -1037,6 +1058,7 @@ async def _adjust_show_confirm(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -
     return INV_ADJ_CONFIRM
 
 
+@_superadmin_only
 async def adjust_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     q = update.callback_query
     await q.answer()
@@ -1087,6 +1109,7 @@ def _raw_material_inline(materials: list[dict], prefix: str) -> InlineKeyboardMa
     return InlineKeyboardMarkup(rows)
 
 
+@_superadmin_only
 async def raw_adjust_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     materials = get_raw_materials_full()
     if not materials:
@@ -1100,6 +1123,7 @@ async def raw_adjust_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> in
     return INV_RADJ_MATERIAL
 
 
+@_superadmin_only
 async def raw_adjust_material_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     q = update.callback_query
     await q.answer()
@@ -1124,6 +1148,7 @@ async def raw_adjust_material_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE)
     return INV_RADJ_STOCK
 
 
+@_superadmin_only
 async def raw_adjust_stock(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     try:
         stock = float(update.message.text.replace(",", "."))
@@ -1146,6 +1171,7 @@ async def raw_adjust_stock(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> in
     return INV_RADJ_CONFIRM
 
 
+@_superadmin_only
 async def raw_adjust_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     q = update.callback_query
     await q.answer()

@@ -14,3 +14,9 @@ Vehicle loading is Telegram-first and limited to an omborchi role (admins may al
 **Why:** This final policy supersedes the earlier plan to reuse production barcodes during vehicle loading.
 
 **How to apply:** Preparing or printing labels never moves inventory. C-03 decreases and vehicle stock increases only after the final physical stock-transfer confirmation. Preserve authentic historical handoffs in their stored generated/existing mode; never blanket-backfill label modes.
+
+Superadmin must retain every omborchi capability. Omborchi may use warehouse receipts, issues, and inter-warehouse transfers like the superadmin, without receiving unrelated admin-panel permissions.
+
+**Why:** The user explicitly requested warehouse-operation parity for these roles.
+
+**How to apply:** Keep warehouse menus and permission checks aligned for admin and omborchi; do not confuse this with granting global administration or bypassing vehicle final-transfer rules.

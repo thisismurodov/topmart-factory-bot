@@ -18,3 +18,9 @@ On 2026-10-09 the user confirmed that the earlier DM-001 loading of 200 pieces a
 **Why:** The user had not physically handed over goods and wanted to start the real process after understanding it. The remaining 30-piece system balance must not be represented as verified physical stock.
 
 **How to apply:** Before real loading, reconcile this test history and source warehouse physical counts. This confirmation does not authorize deleting sales, resetting inventory, or treating other products in the same sales as test data.
+
+The user also stated on 2026-10-09 that no physical goods had yet been placed in C-03 and that its current goods balances would be corrected manually.
+
+**Why:** Existing C-03 balances are not a verified physical opening count.
+
+**How to apply:** Establish an explicitly approved opening-balance correction before guiding real receipts or vehicle loading. Do not interpret this statement alone as permission to delete history or reset production balances.

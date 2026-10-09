@@ -24,3 +24,9 @@ The user also stated on 2026-10-09 that no physical goods had yet been placed in
 **Why:** Existing C-03 balances are not a verified physical opening count.
 
 **How to apply:** Establish an explicitly approved opening-balance correction before guiding real receipts or vehicle loading. Do not interpret this statement alone as permission to delete history or reset production balances.
+
+The user subsequently authorized safely zeroing C-03 and DM-001, with backup first and other warehouses and unrelated sales untouched.
+
+**Why:** This is a narrow correction of test balances before physical operation, not a general inventory reset.
+
+**How to apply:** Preserve sales history, account for live label claims and open loading requests, and do not silently expand to historical source warehouses. Do not misclassify a test write-off as a real sale or physical return merely to satisfy existing label statuses. A failed backup blocks execution.

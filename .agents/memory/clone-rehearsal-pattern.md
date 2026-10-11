@@ -17,3 +17,11 @@ description: How to rehearse destructive prod SQL (reset/migration GO scripts) o
 - **bash quirk**: `"${1:?msg}"` breaks parsing if msg contains an apostrophe (quote parsing inside `${}` within double quotes) → "unexpected EOF looking for matching quote" at EOF line. Keep `:?` messages apostrophe-free.
 
 - **External backup connection isolation:** inherited Replit `PGHOST`/other `PG*` settings can route `pg_dump` incorrectly even when a connection URI is placed in `PGDATABASE`. Clear inherited `PG*` and populate explicit libpq fields from the authorized external connection without printing credentials. A dump timeout leaves an incomplete artifact; never treat its existence as recovery evidence.
+
+## Remote correction transaction duration
+
+Batch updates and their audit inserts when correcting many label rows; avoid one network round trip per row for update, reread, and audit.
+
+**Why:** A small maintenance operation can exceed the shell timeout solely from remote latency while holding inventory locks. A timeout does not establish whether the transaction committed.
+
+**How to apply:** Rehearse the batched operation on a scoped clone with live constraints, test rollback and replay rejection, and check the live operation reference and stock before retrying any timed-out execution.

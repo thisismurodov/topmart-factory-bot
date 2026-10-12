@@ -15,6 +15,14 @@ The app runs in three places that resolve their database differently:
 
 **How to apply:** During Replit publish, the DB-migration step is harmless — it only edits the empty Replit DB. Don't repoint `drizzle.config` at Railway "to fix" the migration warning. If schema sync to Railway is ever truly needed, model the bot-only columns/tables in Drizzle first, or use `tablesFilter`, and review the SQL for DROP/TRUNCATE before applying.
 
+## Factory bot HTTP target
+
+The factory/warehouse bot's API_BASE_URL was confirmed by the user on 2026-10-12 to target the Replit published API, not the separate Railway API service. Re-check the current target before diagnosing credentials or releasing API changes.
+
+**Why:** Adding the warehouse credential to the Railway API did not fix bot authentication because the bot was calling Replit. Railway bot updates and Replit API publication are separate release steps.
+
+**How to apply:** Inspect the non-secret API_BASE_URL first. Update credentials and publish code on the API actually receiving the bot's requests; do not move the target just to bypass a configuration mismatch.
+
 ## Distribution bot Railway topology
 - The distribution bot deploys in a SEPARATE Railway project from the central Postgres (which lives in the factory-bot project). The distribution project's own Postgres is a decoy — pointing the bot at it silently yields an empty fresh schema (init_db is idempotent, no errors, bot "works" but sees no data).
 - Cross-project DB access needs the central Postgres `DATABASE_PUBLIC_URL` (proxy host), set as `RAILWAY_DATABASE_URL` on the bot service — that env name also switches the bot's psycopg2 layer to sslmode=require.

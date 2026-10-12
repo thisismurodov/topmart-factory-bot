@@ -25,6 +25,12 @@ same wrong assumption, so the test proved nothing about prod compatibility.
 
 **How to apply:** Exercise the authorized entrypoint against the exact protected warehouse classification, while also asserting that the generic writer and vehicle bypass remain blocked.
 
+**Search-path isolation does not isolate explicitly qualified SQL.** Product mutations also propagate into `distribution` using `public` joins, bypassing a test's private search path.
+
+**Why:** Weight-update tests relied on the shared database having unrelated catalog tables, then failed on a clean local database after successfully updating the isolated product.
+
+**How to apply:** Test the complete catalog integration in a throwaway database, or explicitly stub that unrelated propagation in focused weight/ledger tests. Never let schema-isolated tests write a real shared catalog.
+
 **New products column ⇒ update ~15 hand-rolled test DDLs.** Many api-server test files each
 hand-roll their own `CREATE TABLE ... products (` DDL (find them:
 `grep -rl "CREATE TABLE[^(]*products\s*(" test/`). When a new column is added to prod

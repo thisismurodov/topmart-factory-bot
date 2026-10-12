@@ -19,6 +19,12 @@ same wrong assumption, so the test proved nothing about prod compatibility.
 - In this project activity/visibility flags often do NOT exist as columns (production_lines has none); they are app-level conventions like ACTIVE_LINE_IDS. Check the flow-graph lib before inventing flag columns.
 - Related but distinct memories: dual-init-schema (bot+API both CREATE), fresh-DB boot ordering, shared-DB test schema contention.
 
+**Protected-domain fixtures must use real semantic identities.** Include canonical C-03 and a vehicle warehouse when verifying warehouse correction behavior, rather than only generic warehouse names.
+
+**Why:** Generic warehouse tests passed while the user's C-03 correction was rejected by an intentional domain guard. Matching column definitions alone did not cover the real workflow.
+
+**How to apply:** Exercise the authorized entrypoint against the exact protected warehouse classification, while also asserting that the generic writer and vehicle bypass remain blocked.
+
 **New products column ⇒ update ~15 hand-rolled test DDLs.** Many api-server test files each
 hand-roll their own `CREATE TABLE ... products (` DDL (find them:
 `grep -rl "CREATE TABLE[^(]*products\s*(" test/`). When a new column is added to prod

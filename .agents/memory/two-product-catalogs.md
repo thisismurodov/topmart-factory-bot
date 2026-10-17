@@ -4,6 +4,14 @@ description: One master product with module flags; sales catalog is a downstream
 ---
 # Master product / projection decision
 
+## Diyor / Top Mart pricing distinction
+
+The user specified that Top Mart sells at the current retail prices, while Diyor supplies Top Mart for 12% less. For products currently stocked in C-03, the requested dashboard price is current price × 0.88, while the sales bot retains the current retail price.
+
+**Why:** These represent different commercial prices (Diyor supply versus Top Mart resale), not duplicate copies of one price.
+
+**How to apply:** Preserve product identity linking but do not treat ERP supply price and bot resale price as interchangeable. The user's request is about current catalog prices, not permission to rewrite historical sale amounts or debt. Future automatic price-link behavior requires clarification.
+
 - The ERP product table is the ONE master; per-module participation flags say where each product is used. The distribution sales catalog is a downstream projection keyed by SKU — never a second source of truth.
 - **Why:** two independently-edited catalogs required manual "Bog'lash" linking and produced dozens of orphaned sales products; projection-side edits silently diverged from ERP.
 - **How to apply:**

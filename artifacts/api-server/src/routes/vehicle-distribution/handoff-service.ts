@@ -54,6 +54,7 @@ export type HandoffItemInput = {
   mahsulotId: number;
   quantity: number;
   totalWeightKg?: number;
+  measuredPackages?: boolean;
 };
 export type CreateHandoffInput = {
   sourceWarehouseId: number;
@@ -483,6 +484,7 @@ function createRequestFingerprint(input: CreateHandoffInput): string {
       mahsulotId: item.mahsulotId,
       quantity: item.quantity,
       hasTotalWeightKg: item.totalWeightKg !== undefined,
+      ...(item.measuredPackages ? { measuredPackages: true } : {}),
       totalWeightKg:
         item.totalWeightKg === undefined
           ? null
@@ -547,11 +549,12 @@ async function resolveItem(
   const explicitTotalWeightKg =
     input.totalWeightKg === undefined
       ? undefined
-      : validateExplicitTotalForQuantity(
-          input.totalWeightKg,
-          input.quantity,
-          input.mahsulotId,
-        );
+      : input.measuredPackages
+        ? canonicalExplicitTotalWeightKg(input.totalWeightKg, input.mahsulotId)
+        : validateExplicitTotalForQuantity(input.totalWeightKg, input.quantity, input.mahsulotId);
+  if (input.measuredPackages && explicitTotalWeightKg === undefined) {
+    throw new HandoffValidationError("Measured packages require totalWeightKg");
+  }
   // Exactly one active distribution product with a nonempty SKU.
   const dp = await client.query(
     `SELECT id, sku FROM distribution.mahsulotlar
@@ -585,7 +588,7 @@ async function resolveItem(
       `Public product ${productName} has a non-positive weight`,
     );
   }
-  const piecesPerBox = Number(pp.rows[0].pieces_per_box ?? 1);
+  const piecesPerBox = input.measuredPackages ? 1 : Number(pp.rows[0].pieces_per_box ?? 1);
   if (!Number.isInteger(piecesPerBox) || piecesPerBox <= 0) {
     throw new HandoffValidationError(
       `Public product ${productName} has an invalid pieces_per_box`,
@@ -822,7 +825,7 @@ export async function createHandoffInTx(
   actor: HandoffActor,
 ): Promise<HandoffDetail> {
   for (const item of input.items) {
-    if (item.totalWeightKg !== undefined) {
+    if (item.totalWeightKg !== undefined && !item.measuredPackages) {
       validateExplicitTotalForQuantity(
         item.totalWeightKg,
         item.quantity,

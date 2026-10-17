@@ -898,6 +898,33 @@ describe("F4 prepare labels", () => {
     expect(prepared.body.labels.map((label: any) => label.labelType)).toEqual(["box", "box"]);
   });
 
+  it("preserves 20.55 kg across nine measured package labels and claim weights", async () => {
+    await client.query(`UPDATE products SET pieces_per_box=100 WHERE name=$1`, [prodA.name]);
+    await setStock(erpWarehouseId, prodA.name, 100, 250);
+    const body = {
+      sourceWarehouseId: erpWarehouseId,
+      items: [{ mahsulotId: prodA.mahsulotId, quantity: 9, totalWeightKg: 20.55, measuredPackages: true }],
+      operationKey: opKey(),
+    };
+    const created = await call("POST", "/vehicle-distribution/handoffs", { token: adminToken, body });
+    expect(created.status).toBe(200);
+    expect(created.body.items[0].piecesPerBox).toBe(1);
+    const prepared = await prepareLabels(created.body.id);
+    expect(prepared.status).toBe(200);
+    expect(prepared.body.totalLabels).toBe(9);
+    const units = prepared.body.labels.map((l: any) => Math.round(l.weightKg * 10000));
+    expect(units.reduce((a: number, b: number) => a + b, 0)).toBe(205500);
+    expect(units.filter((n: number) => n === 22833)).toHaveLength(6);
+    expect(units.filter((n: number) => n === 22834)).toHaveLength(3);
+    const claims = await client.query(
+      `SELECT SUM(unit_weight_kg * remaining_quantity)::text AS kg, COUNT(*)::int AS n
+       FROM distribution.vehicle_label_claims WHERE handoff_id=$1`, [created.body.id]);
+    expect(Number(claims.rows[0].kg)).toBe(20.55);
+    expect(claims.rows[0].n).toBe(9);
+    const replay = await call("POST", "/vehicle-distribution/handoffs", { token: adminToken, body });
+    expect(replay.body.id).toBe(created.body.id);
+  });
+
   it("allocates explicit line total weight across full and partial packages", async () => {
     await client.query(
       `UPDATE products SET pieces_per_box=100 WHERE name=$1`,

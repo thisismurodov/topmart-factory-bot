@@ -67,3 +67,4 @@
 - [OpenAPI strict responses & codegen](openapi-strict-responses.md) — new response field = spec (props+required) → api-spec codegen → every SQL/mapper site; UIs show names, raw #id only fallback.
 - [Route-end marker atomicity](route-end-marker-atomicity.md) — once-only gate markers must commit in the SAME txn as the gated work; marker-first + swallowed error = work suppressed forever.
 - [Railway Telegram bot deploys](railway-telegram-poller-deploys.md) — expose PORT /healthz, prevent poller overlap, and suppress HTTP INFO logs that can reveal Bot API tokens.
+- [C-03 kirim vaznining manbasi](purchase-receipt-weight-authority.md) — yuklash vaznini tuzatishda profil emas, asl kirimdagi haqiqiy vazn va dona soniga tayanish.

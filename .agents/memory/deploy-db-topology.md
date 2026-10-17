@@ -17,11 +17,11 @@ The app runs in three places that resolve their database differently:
 
 ## Factory bot HTTP target
 
-The factory/warehouse bot's API_BASE_URL was confirmed by the user on 2026-10-12 to target the Replit published API, not the separate Railway API service. Re-check the current target before diagnosing credentials or releasing API changes.
+The user explicitly authorized moving the factory/warehouse bot from the Replit published API to the Railway API on 2026-10-17. Treat Railway as the intended upstream, but verify the actual target before diagnosing credentials or releasing changes.
 
-**Why:** Adding the warehouse credential to the Railway API did not fix bot authentication because the bot was calling Replit. Railway bot updates and Replit API publication are separate release steps.
+**Why:** Replit and Railway API releases are separate; updating Railway alone previously left the bot calling old Replit code. The user chose one Railway release path for the bot and its API.
 
-**How to apply:** Inspect the non-secret API_BASE_URL first. Update credentials and publish code on the API actually receiving the bot's requests; do not move the target just to bypass a configuration mismatch.
+**How to apply:** Verify both warehouse-key and dedicated vehicle-key authenticated read requests before switching an upstream. A passing health check or external-product request does not prove vehicle handoff access. The Railway API can reference the existing warehouse bot's dedicated vehicle credential internally; do not copy or expose secret values, and do not rotate the bot token to fix an API-key mismatch.
 
 ## Distribution bot Railway topology
 - The distribution bot deploys in a SEPARATE Railway project from the central Postgres (which lives in the factory-bot project). The distribution project's own Postgres is a decoy — pointing the bot at it silently yields an empty fresh schema (init_db is idempotent, no errors, bot "works" but sees no data).

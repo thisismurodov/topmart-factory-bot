@@ -397,7 +397,7 @@ async function resolvePilotSoft(
 /**
  * Read the pilot vehicle warehouse stock cards. Read-only.
  *
- * Includes only nonzero-quantity inventory rows (documented choice), sorted by
+ * Includes inventory rows with nonzero quantity or weight, sorted by
  * product name, each enriched with the catalog product SKU when a matching
  * products row exists (productSku is null otherwise; it may also be an empty
  * string when the catalog row carries an empty SKU). Totals are computed from
@@ -423,7 +423,7 @@ export async function readPilotStock(
 
   const { vehicle, warehouse } = resolved;
 
-  // Only nonzero-quantity rows (stock-card semantics). LEFT JOIN products so a
+  // Kg goods have zero pieces but positive weight. LEFT JOIN products so a
   // raw inventory row without a catalog match still appears (productSku null).
   const { rows } = await client.query(
     `SELECT i.product           AS product,
@@ -434,7 +434,7 @@ export async function readPilotStock(
        FROM inventory i
        LEFT JOIN products p ON p.name = i.product
       WHERE i.warehouse_id = $1
-        AND i.quantity <> 0
+        AND (i.quantity <> 0 OR COALESCE(i.weight_kg, 0) <> 0)
       ORDER BY i.product`,
     [warehouse.id],
   );

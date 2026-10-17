@@ -1260,10 +1260,10 @@ describe("F5 stock — exact rows, totals, SKU, sorting, isolation", () => {
     await client.query(
       `INSERT INTO products (name, sku) VALUES ('Zeta', 'SKU-Z'), ('Alpha', 'SKU-A'), ('Beta', '')`,
     );
-    // Vehicle inventory: two nonzero + one zero (must be excluded).
+    // Piece and kg-only stock must appear; completely empty stock is excluded.
     await client.query(
       `INSERT INTO inventory (warehouse_id, product, quantity, weight_kg)
-       VALUES ($1,'Zeta',3,9.0),($1,'Alpha',10,25.5),($1,'Zeroed',0,0)`,
+       VALUES ($1,'Zeta',3,9.0),($1,'Alpha',10,25.5),($1,'Tulpor',0,20.55),($1,'Zeroed',0,0)`,
       [vehicleWarehouseId],
     );
     // Unrelated warehouse stock — must never appear.
@@ -1284,8 +1284,12 @@ describe("F5 stock — exact rows, totals, SKU, sorting, isolation", () => {
     expect(body.vehicle?.plateNumber).toBe(PILOT_VEHICLE_PLATE);
     expect(body.warehouse?.id).toBe(vehicleWarehouseId);
 
-    // Only the two nonzero rows, sorted by product name (Alpha < Zeta).
-    expect(body.items.map((i) => i.product)).toEqual(["Alpha", "Zeta"]);
+    // Both stock units appear, sorted by product name.
+    expect(body.items.map((i) => i.product)).toEqual(["Alpha", "Tulpor", "Zeta"]);
+    expect(body.items.find((i) => i.product === "Tulpor")).toMatchObject({
+      quantity: 0,
+      weightKg: 20.55,
+    });
     // No zero row leaked in.
     expect(body.items.some((i) => i.product === "Zeroed")).toBe(false);
     // No other-warehouse noise (quantity 999) leaked.
@@ -1302,9 +1306,9 @@ describe("F5 stock — exact rows, totals, SKU, sorting, isolation", () => {
     expect(zeta.productSku).toBe("SKU-Z");
 
     // Totals derived from the returned (nonzero) rows only.
-    expect(body.skuCount).toBe(2);
+    expect(body.skuCount).toBe(3);
     expect(body.totalQuantity).toBe(13);
-    expect(body.totalWeightKg).toBeCloseTo(34.5, 3);
+    expect(body.totalWeightKg).toBeCloseTo(55.05, 3);
   });
 
   it("productSku is null when no catalog product row exists", async () => {

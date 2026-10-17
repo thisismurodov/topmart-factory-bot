@@ -10,7 +10,7 @@ import type { VehicleDistributionVehicle } from './vehicleDistributionVehicle';
 import type { VehicleDistributionWarehouse } from './vehicleDistributionWarehouse';
 
 /**
- * Read model of the pilot vehicle warehouse stock. When not bootstrapped, vehicle and warehouse are null, items is empty, and every total is zero. Stock items include only nonzero-quantity rows, sorted by productName.
+ * Read model of the pilot vehicle warehouse stock. When not bootstrapped, vehicle and warehouse are null, items is empty, and every total is zero. Stock items include rows with nonzero quantity or weight, sorted by productName.
  */
 export interface VehicleDistributionPilotStock {
   bootstrapped: boolean;

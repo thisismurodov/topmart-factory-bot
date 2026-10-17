@@ -136,6 +136,7 @@ async function createPublicBaseTables(c: pg.Client): Promise<void> {
     CREATE TABLE IF NOT EXISTS products (
       id SERIAL UNIQUE NOT NULL, name TEXT PRIMARY KEY,
       sku TEXT NOT NULL DEFAULT '', weight NUMERIC(12,3) NOT NULL DEFAULT 1,
+      unit_type TEXT NOT NULL DEFAULT 'dona',
       pieces_per_box INTEGER NOT NULL DEFAULT 1,
       active BOOLEAN NOT NULL DEFAULT TRUE)`);
   await c.query(`
@@ -315,7 +316,7 @@ beforeAll(async () => {
 
   const erp = await client.query(
     `INSERT INTO warehouses (name, active, location_type, purpose)
-     VALUES ('ERP Manba F3F4', TRUE, 'general', 'finished') RETURNING id`,
+     VALUES ('C-03', TRUE, 'general', 'finished') RETURNING id`,
   );
   erpWarehouseId = Number(erp.rows[0].id);
   await client.query(

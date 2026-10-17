@@ -225,7 +225,7 @@ describe("Top Mart external purchase receipts", () => {
       productName: "History Product",
       supplier: "Import LLC",
       quantity: 7,
-      totalWeightKg: "12.250",
+      totalWeightKg: "12.2500",
       totalCost: "400000.00",
       receivedBy: "Canonical Omborchi",
       stockMovement: {

@@ -81,6 +81,15 @@ export async function provisionLocalTestPostgres(
       "-U",
       "postgres",
     ], { stdio: "ignore" });
+    // Legacy integration suites require TLS even on loopback. A disposable
+    // self-signed certificate lets both TLS and non-TLS clients use this DB.
+    execFileSync("openssl", [
+      "req", "-new", "-x509", "-nodes", "-days", "1",
+      "-subj", "/CN=localhost",
+      "-keyout", path.join(dataDir, "server.key"),
+      "-out", path.join(dataDir, "server.crt"),
+    ], { stdio: "ignore" });
+    execFileSync("chmod", ["600", path.join(dataDir, "server.key")]);
     try {
       execFileSync(path.join(binDir, "pg_ctl"), [
         "-D",
@@ -88,7 +97,7 @@ export async function provisionLocalTestPostgres(
         "-l",
         logPath,
         "-o",
-        `-h 127.0.0.1 -k ${dataDir} -p ${port} -c fsync=off -c synchronous_commit=off -c full_page_writes=off`,
+        `-h 127.0.0.1 -k ${dataDir} -p ${port} -c ssl=on -c fsync=off -c synchronous_commit=off -c full_page_writes=off`,
         "-w",
         "start",
       ], { stdio: "ignore" });

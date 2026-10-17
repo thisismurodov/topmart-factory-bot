@@ -7,7 +7,7 @@
     "dev": "export NODE_ENV=development && pnpm run build && pnpm run start",
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
-    "test": "vitest run",
+    "test": "pnpm --filter @workspace/scripts exec tsx src/v1-isolated-tests.ts",
     "init-db": "tsx ./src/run-init-db.ts",
     "fix-outlier-shops": "tsx ./src/scripts/fix-outlier-shops-task95.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"

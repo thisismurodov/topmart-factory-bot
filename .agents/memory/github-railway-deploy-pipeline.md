@@ -10,6 +10,8 @@ description: How workspace code reaches Railway; stale-lock pitfall that silentl
 - Railway deploy cards show 8-hex deployment IDs (e.g. 87305d84) that are NOT git SHAs — never hunt for them in git history; identify deployed code by stack traces or a /version endpoint instead.
 - A successful manual Railway redeploy can rebuild the same old GitHub commit even after Replit Publish succeeds. Compare deployed metadata's commitHash, GitHub main, and workspace source before recommending another redeploy.
   **Why:** API/warehouse redeploys appeared current by their timestamps while both rebuilt code lacking the requested bot changes; the separate sales bot was not redeployed at all.
+- Verify the warehouse bot's actual API upstream, not just deployment status. Replit and Railway host separate API instances; releasing one does not establish which one the bot calls.
+  **Why:** Replit production logs contained a warehouse handoff request even while release verification had focused on Railway. Do not claim end-to-end completion without checking the actual upstream.
 - The owner (Elyorbek) commits to GitHub main from outside the workspace (e.g. 04-avg savdo-bot pagination+search). ALWAYS `git fetch` and inspect `main..origin/main` before pushing; merge and preserve their commits, never force-push.
 - Stale deploys also corrupt DATA, not just behavior: the month-old bot wrote kg kirims as dona (qty>0, weight 0) for kg products. After fixing a stale pipeline, audit stock_movements made during the stale window (kg-unit products with qty>0 & weight=0) and fold qty into weight_kg.
 

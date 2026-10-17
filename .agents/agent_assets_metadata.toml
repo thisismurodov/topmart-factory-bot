@@ -6,12 +6,14 @@ id = "g8FFL3Dh6rnUfYPEu_K-U"
 uri = "file://artifacts/dashboard/public/label_test.png"
 type = "image"
 title = "58×40mm Label Dizayni (Test)"
+logical_id = "bb74677f-408e-4629-af1e-fc447f9deaaf"
 
 [[outputs]]
 id = "PoRaeLTQUenwG6V8XxZcH"
 uri = "file://artifacts/dashboard/public/label_preview.png"
 type = "image"
 title = "Label — tepa va past boʻshliq qoʻshildi"
+logical_id = "3b3526b5-cad6-4bf3-9271-bbf8f3a12c24"
 
 [[outputs]]
 id = "cMxzUH-9t6PnNlydob5PA"
@@ -19,6 +21,7 @@ uri = "file://attached_assets/etiketka_100x80_oddiy.png"
 type = "image"
 title = "Etiketka 100×80 — oddiy (kg)"
 description = "Yangi termal printer uchun: partiya kodi, mahsulot, ishchi, yirik og'irlik, sana/soat."
+logical_id = "a4e067d2-01ab-4aae-907d-e5cef9ec3980"
 
 [[outputs]]
 id = "H_CzXTy6NC5qQnt8-itDz"
@@ -26,6 +29,7 @@ uri = "file://attached_assets/etiketka_100x80_qutili.png"
 type = "image"
 title = "Etiketka 100×80 — qutili + uzun nom"
 description = "Qutili mahsulotda «1 quti = N dona» ramkasi, N/M = quti raqami, og'irlik = quti og'irligi."
+logical_id = "ede5d6b7-8b10-44f3-9ea3-6ce361b13a26"
 
 [[outputs]]
 id = "A0v2eTnmwl4ruk0AmkthO"
@@ -33,6 +37,7 @@ uri = "file://attached_assets/etiketka_100x80_dona.png"
 type = "image"
 title = "Etiketka 100×80 — og'irliksiz (dona)"
 description = "Og'irlik kiritilmagan mahsulotda pastki blok bo'sh qoladi."
+logical_id = "6a81304c-9fcf-46b0-8d7e-797c884bdfaf"
 
 [[outputs]]
 id = "UAMwXgwIxZraAcgj6p5a_"
@@ -40,6 +45,7 @@ uri = "file://attached_assets/etiketka_shablon_metrli.png"
 type = "image"
 title = "1) Metrli mahsulot (shablondagidek)"
 description = "SKU ham, metri ham bor: TULPOR 80 METR."
+logical_id = "b7fb3199-35b8-4012-b9c6-a1c9359a311f"
 
 [[outputs]]
 id = "vLxnJrDyoYAQDBifB6Fq2"
@@ -47,6 +53,7 @@ uri = "file://attached_assets/etiketka_shablon_oddiy.png"
 type = "image"
 title = "2) Oddiy kg mahsulot"
 description = "Nomida metri yo'q — METRI qatorida «—»."
+logical_id = "d5437e0b-04f3-4b3f-85d1-015887fd92fd"
 
 [[outputs]]
 id = "bi-J-kdD6P2xvDl90Sgdm"
@@ -54,6 +61,7 @@ uri = "file://attached_assets/etiketka_shablon_qutili.png"
 type = "image"
 title = "3) Qutili mahsulot, uzun nom"
 description = "Pastda: B-1808-12 · 7/40 · 1 quti = 25 dona."
+logical_id = "d96f2943-1082-4f71-adbc-d7d54d3a6867"
 
 [[outputs]]
 id = "sy7IHQnTgan8JC4HptcET"
@@ -61,6 +69,7 @@ uri = "file://attached_assets/etiketka_shablon_dona.png"
 type = "image"
 title = "4) SKU'siz, og'irliksiz mahsulot"
 description = "Shtrix-kod partiya kodidan: B-1808-7-20260818-1432."
+logical_id = "df9ff1be-1aea-4e98-98b5-991a32b985dd"
 
 [[outputs]]
 id = "purvo8MQQAN_v81qKNUHx"
@@ -68,6 +77,7 @@ uri = "file://attached_assets/etiketka_profil.png"
 type = "image"
 title = "Etiketka — profil'dan METR va KG"
 description = "Namuna: «Arqon 6mm Ko'k» — nomida metr yo'q, lekin profilda 80 metr va 3.1 kg kiritilgan; etiketka ikkalasini profildan oldi."
+logical_id = "63856b8f-dd14-4950-8c04-88ebb46b7b87"
 
 [[outputs]]
 id = "OxXmgvUN4Qp7rx2voWOOi"
@@ -75,6 +85,7 @@ uri = "file://attached_assets/label-passport-samples/topmart-label-passport-6-sa
 type = "pdf"
 title = "TopMart passport label — 6 sample PDF"
 description = "100×80 mm qora-oq termal etiketka namunalari: dona, to‘liq quti, partial quti, metr, SKU’siz va uzun SKU. 6/6 Code 128 ZXing bilan o‘qildi."
+logical_id = "898678bc-95d8-4301-a6d1-0c2c2b76a150"
 
 [[outputs]]
 id = "lUjo1rJX_adsK3OWsLj8l"
@@ -82,6 +93,7 @@ uri = "file://attached_assets/label-passport-samples/topmart-label-passport-6-sa
 type = "image"
 title = "TopMart passport label — contact sheet"
 description = "Olti etiketkaning birlashtirilgan PNG ko‘rinishi."
+logical_id = "8a773281-8e7f-40dd-92c7-96c7fef1a984"
 
 [[outputs]]
 id = "-V64YNdchGLKm1Gz7ezbN"
@@ -89,6 +101,7 @@ uri = "file://attached_assets/label-passport-samples/topmart-label-passport-sing
 type = "pdf"
 title = "TopMart 100×80 print-ready label PDF"
 description = "1 sahifali 100×80 mm PDF — termal printerda chop etish uchun."
+logical_id = "c28573e4-c428-4f64-a3b0-363788d4b9a7"
 
 [[outputs]]
 id = "kGrGWEs3_BrY9iqFzqdQg"
@@ -96,6 +109,7 @@ uri = "file://attached_assets/label-passport-samples/topmart-label-passport-sing
 type = "image"
 title = "TopMart 100×80 label namunasi"
 description = "799×639 px, 203 DPI termal label preview. Mahsulot, SKU, kg, metr, ishlab chiqaruvchi, sana/soat va persisted Code128 barcode ko‘rsatilgan."
+logical_id = "bf96c103-143d-4cb5-afd4-2b33f96a0bc9"
 
 [[outputs]]
 id = "ByT6PHQAmQ8KoD8e0dtlJ"
@@ -103,3 +117,18 @@ uri = "file://exports/topmart-print-agent-windows.zip"
 type = "unspecified"
 title = "TopMart Print Agent — Windows"
 description = "Windows uchun tayyor print-agent paketi: install/run BAT fayllari, 100×80 label renderer, shriftlar va o‘zbekcha bosqichma-bosqich SETUP-UZ.md qo‘llanmasi. Secretlar kiritilmagan."
+logical_id = "8ee82dc7-1422-4312-818a-db2af8925c1e"
+
+[[outputs]]
+id = "vFKgLNbWztcRU5G9MfdqH"
+uri = "file://generated-artifacts/handoff-replacement/DM001-24-147-etiketka.pdf"
+type = "pdf"
+title = "DM-001 — №24 uchun 147 ta yangi etiketka"
+description = "100×80 mm, 147 sahifa. Bekor qilingan №20 o‘rniga. 33 mahsulot va 2783 dona saqlangan; uchta perchatka vazni asl C-03 kirim hujjatlariga moslangan. Eski №20 etiketkalarini ishlatmang."
+logical_id = "8f80a63b-5bd9-46de-bcbb-deeab5407252"
+content_hash = "sha256:e59e8762c95f3537f65e4a5142a216b5b1067f571a47c0af96fbb9b3c8dea6bb"
+size = 7356714
+mtime_ms = 1792229496830
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/8f80a63b-5bd9-46de-bcbb-deeab5407252/35695780-0e22-4abe-bfe6-d571ab39b729"
+storage_version_token = "1792229577147413"
+content_type = "application/pdf"

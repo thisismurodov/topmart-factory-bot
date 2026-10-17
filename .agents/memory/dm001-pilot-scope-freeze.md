@@ -3,6 +3,12 @@ name: DM-001 pilot scope freeze
 description: Business scope explicitly approved for the first NAVRUZBEK / DM-001 pilot.
 ---
 
+Two agent profiles share the same physical DM-001 vehicle. Both profiles' sales must deduct the same vehicle stock, and the agent catalog must show only actually loaded products with remaining stock.
+
+**Why:** The user explicitly clarified that both agents use one vehicle, superseding the single-seller assumption.
+
+**How to apply:** Resolve the second profile explicitly before granting shared access. Preserve seller attribution and historical sales, and enforce shared stock checks transactionally. Prepared or merely printed handoffs are not loaded inventory.
+
 The first pilot is limited to one loop: warehouse → individual labels → physical handoff → DM-001 stock → Distribution Bot sale → stock decrease → replenishment → one private warehouse Telegram recipient.
 
 Field Assistant vehicle sales, multi-agent/multi-vehicle rollout, damaged or quarantine returns, advanced reconciliation stock adjustments, and new analytics are explicitly excluded. Normal returns and read-only weekly expected/physical/difference reporting remain in scope.

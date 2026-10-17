@@ -37,7 +37,7 @@
 - [Distribution route planner design](route-planner-design.md) — filter >60km-from-median GPS outliers BEFORE clustering (badCoord[]); 6-day cap means ~168 shops/region max at 22–28/day.
 - [Distribution data restore paths](distribution-data-restore.md) — bot agent-delete cascades wipe shops/sales; recover from attached_assets/topmart_*.db SQLite snapshots; role='blok' shows name without access.
 - [Audit-log writes must be transactional](audit-log-writes.md) — read→UPDATE→audit INSERT need one txn + FOR UPDATE or parallel edits corrupt the chain; `??` swallows explicit null in PATCH bodies.
-- [Two product catalogs (ERP vs savdo bot)](two-product-catalogs.md) — public.products ≠ distribution.mahsulotlar (by design); bridge = dashboard section + sync-to-erp; normalize apostrophe variants when matching names.
+- [Diyor / Top Mart catalogs and prices](two-product-catalogs.md) — one product identity; Top Mart retail = Diyor supply × 1.12, while external purchases have separate cost and entered retail.
 - [Diyor ERP / Top Mart boundary](diyor-topmart-boundary.md) — Top Mart is a fixed Diyor customer at C-03; omborchi creates new package labels; stock moves only at final transfer.
 - [Last-write-wins sync needs server-side versioning](lww-sync-versioning.md) — client seq guards alone fail review; use op_seq conditional upsert + tombstone (no DELETE) so late PUTs can't resurrect resets.
 - [Canonical item-master migration](canonical-item-master.md) — v2 reset + legacy purge EXECUTED 2026-08-17 on prod; baseline-9=physical count; archives legacy.*_pre_reset_20260817 (no-touch, recovery path); never re-run GO.

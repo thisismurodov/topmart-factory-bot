@@ -6,11 +6,11 @@ description: One master product with module flags; sales catalog is a downstream
 
 ## Diyor / Top Mart pricing distinction
 
-The user specified that Top Mart sells at the current retail prices, while Diyor supplies Top Mart for 12% less. For products currently stocked in C-03, the requested dashboard price is current price × 0.88, while the sales bot retains the current retail price.
+The user clarified the rule with an explicit example: Diyor supplies at 10,000 UZS and Top Mart sells at 11,200 UZS. Top Mart retail is Diyor supply × 1.12, NOT a 12% discount off retail. To preserve current C-03 retail prices when aligning existing Diyor profiles, divide retail by 1.12.
 
 **Why:** These represent different commercial prices (Diyor supply versus Top Mart resale), not duplicate copies of one price.
 
-**How to apply:** Preserve product identity linking but do not treat ERP supply price and bot resale price as interchangeable. The user's request is about current catalog prices, not permission to rewrite historical sale amounts or debt. Future automatic price-link behavior requires clarification.
+**How to apply:** Preserve product identity linking; production products derive retail from the Diyor supply price. For external purchases, the user wants receipt cost and entered retail price kept separate, without automatic 12% markup. Do not rewrite historical sale amounts or debt. Publish the new synchronization rule before aligning live supply prices, so the old synchronization code cannot overwrite preserved retail prices on the next edit.
 
 - The ERP product table is the ONE master; per-module participation flags say where each product is used. The distribution sales catalog is a downstream projection keyed by SKU — never a second source of truth.
 - **Why:** two independently-edited catalogs required manual "Bog'lash" linking and produced dozens of orphaned sales products; projection-side edits silently diverged from ERP.

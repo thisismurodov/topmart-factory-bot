@@ -6,6 +6,10 @@ description: One master product with module flags; sales catalog is a downstream
 
 ## Diyor / Top Mart pricing distinction
 
+External purchase receipt entry should suggest total acquisition cost from the dashboard's manually entered unit cost, multiplying by pieces for dona or measured kg for kg. The warehouse operator must be able to confirm or override it; absent cost requires manual entry, not a silently saved zero.
+
+**Why:** The user explicitly approved dashboard-derived suggestions with operator confirmation; receipt cost is not retail price or proof of payment.
+
 The user clarified the rule with an explicit example: Diyor supplies at 10,000 UZS and Top Mart sells at 11,200 UZS. Top Mart retail is Diyor supply × 1.12, NOT a 12% discount off retail. To preserve current C-03 retail prices when aligning existing Diyor profiles, divide retail by 1.12.
 
 **Why:** These represent different commercial prices (Diyor supply versus Top Mart resale), not duplicate copies of one price.

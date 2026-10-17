@@ -34,3 +34,50 @@ export function formatQty(n: number | null | undefined): string {
 export function formatDateTime(s: string | null | undefined): string {
   return s ? s.slice(0, 16).replace("T", " ") : "—";
 }
+
+/** Optional stock-item fields (may be absent until the generated client is updated). */
+export interface StockItemValueFields {
+  unitType?: string | null;
+  quantity?: number | null;
+  weightKg?: number | null;
+  loadedPackageCount?: number | null;
+  currency?: string | null;
+  costValue?: number | null;
+  retailValue?: number | null;
+}
+
+export function isKgItem(item: StockItemValueFields): boolean {
+  return (item.unitType ?? "").trim().toLowerCase() === "kg";
+}
+
+/** Primary stock display: kg goods in kg, otherwise pieces. Never falls back to 0. */
+export function formatStockPrimary(item: StockItemValueFields): string {
+  if (isKgItem(item)) return `${formatQty(item.weightKg)} kg`;
+  return `${formatQty(item.quantity)} dona`;
+}
+
+/** Historical loaded package label for kg goods; null when not applicable/unknown. */
+export function formatLoadedPackages(item: StockItemValueFields): string | null {
+  if (!isKgItem(item)) return null;
+  const n = item.loadedPackageCount;
+  if (n === null || n === undefined || !Number.isFinite(n)) return null;
+  return `${formatQty(n)} qadoq yuklangan`;
+}
+
+/** Money with currency; "Noma’lum" when value or currency missing. Never 0 fallback. */
+export function formatMoney(value: number | null | undefined, currency: string | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value) || !currency) return "Noma’lum";
+  return `${value.toLocaleString("uz-UZ", { maximumFractionDigits: 2 })} ${currency}`;
+}
+
+/** Totals grouped by currency; items with unknown value counted separately. */
+export function sumByCurrency(items: StockItemValueFields[], key: "costValue" | "retailValue") {
+  const totals: Record<string, number> = {};
+  let unknown = 0;
+  for (const it of items) {
+    const v = it[key];
+    if (v === null || v === undefined || !Number.isFinite(v) || !it.currency) { unknown++; continue; }
+    totals[it.currency] = (totals[it.currency] ?? 0) + v;
+  }
+  return { totals, unknown };
+}

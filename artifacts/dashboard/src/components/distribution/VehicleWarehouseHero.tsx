@@ -8,7 +8,19 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { AlertCircle, ChevronLeft, Info, MapPin, Package, RefreshCw, ShoppingCart, X } from "lucide-react";
 import { DamasIllustration } from "./DamasIllustration";
-import { formatDateTime, formatQty, isSaleMovement } from "./vehicle-stock-helpers";
+import { formatDateTime, formatQty, isSaleMovement, formatStockPrimary, formatLoadedPackages, formatMoney, sumByCurrency, type StockItemValueFields } from "./vehicle-stock-helpers";
+
+function CurrencyTotals({ items, field, testId }: { items: StockItemValueFields[]; field: "costValue" | "retailValue"; testId: string }) {
+  const { totals, unknown } = sumByCurrency(items, field);
+  const entries = Object.entries(totals);
+  if (entries.length === 0) return <Unavailable reason={MONEY_UNAVAILABLE} testId={testId} />;
+  return (
+    <span className="inline-flex flex-col" data-testid={testId}>
+      {entries.map(([cur, v]) => <span key={cur}>{v.toLocaleString("uz-UZ", { maximumFractionDigits: 2 })} <span className="text-xs font-medium text-slate-500">{cur}</span></span>)}
+      {unknown > 0 && <span className="text-[10px] font-normal leading-tight text-slate-400">{unknown} ta mahsulot noma’lum</span>}
+    </span>
+  );
+}
 
 const MONEY_UNAVAILABLE = "Summa ma’lumoti mavjud emas";
 const LOADED_UNAVAILABLE = "Jami yuklangan miqdor mavjud emas";
@@ -106,6 +118,7 @@ export function VehicleWarehouseHero({
   const boot = !!stock?.bootstrapped;
   const plate = boot ? stock?.vehicle?.plateNumber ?? "—" : "—";
   const items = boot ? stock?.items ?? [] : [];
+  const valueItems = items as Array<(typeof items)[number] & StockItemValueFields>;
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-[#d6e2da] bg-[#f4f7f3] shadow-[0_1px_2px_rgba(15,42,30,0.06),0_8px_24px_-12px_rgba(15,42,30,0.18)]">
@@ -190,11 +203,12 @@ export function VehicleWarehouseHero({
                 <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     <SummaryTile label="Jami mahsulotlar" testId="stat-sku-count">{formatQty(boot ? stock?.skuCount : 0)}</SummaryTile>
                     <SummaryTile label="Jami dona" testId="stat-total-qty">{formatQty(boot ? stock?.totalQuantity : 0)}</SummaryTile>
                     <SummaryTile label="Jami kg" testId="stat-total-kg">{formatQty(boot ? stock?.totalWeightKg : 0)}</SummaryTile>
-                    <SummaryTile label="Jami summa" testId="stat-total-amount"><Unavailable reason={MONEY_UNAVAILABLE} testId="text-amount-unavailable" /></SummaryTile>
+                    <SummaryTile label="Tannarx" testId="stat-total-cost"><CurrencyTotals items={valueItems} field="costValue" testId="text-total-cost" /></SummaryTile>
+                    <SummaryTile label="Sotuv qiymati" testId="stat-total-retail"><CurrencyTotals items={valueItems} field="retailValue" testId="text-total-retail" /></SummaryTile>
                   </div>
 
                   <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-[#dfe7e1] bg-white text-center" data-testid="flow-loaded-sold-remaining">
@@ -224,7 +238,7 @@ export function VehicleWarehouseHero({
                       </div>
                     ) : (
                       <ul className="space-y-1.5">
-                        {items.map((item, idx) => (
+                        {valueItems.map((item, idx) => { const pk = formatLoadedPackages(item); return (
                           <li key={`${item.product}-${idx}`} className="flex items-center gap-3 rounded-xl border border-[#e6ede8] bg-white px-3 py-2" data-testid={`card-vehicle-product-${idx}`}>
                             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e8f0ea] text-sm font-bold text-[#14532d]" aria-hidden="true">
                               {(item.productName || item.product).trim().charAt(0).toUpperCase()}
@@ -237,15 +251,17 @@ export function VehicleWarehouseHero({
                               <div className="flex items-center justify-end gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
                                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />Mavjud
                               </div>
-                              <div className="text-sm font-bold tabular-nums text-[#0f2a1e]">{formatQty(item.quantity)} dona</div>
-                              <div className="text-[11px] tabular-nums text-slate-500">{formatQty(item.weightKg)} kg</div>
+                              <div className="text-sm font-bold tabular-nums text-[#0f2a1e]">{formatStockPrimary(item)}</div>
+                              {pk ? <div className="text-[11px] tabular-nums text-slate-500" title="Tarixiy yuklangan qadoqlar, qoldiq emas">{pk}</div> : <div className="text-[11px] tabular-nums text-slate-500">{formatQty(item.weightKg)} kg</div>}
                             </div>
-                            <div className="hidden w-24 shrink-0 text-right sm:block" title={MONEY_UNAVAILABLE}>
-                              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Summa</div>
-                              <div className="text-sm text-slate-400">—</div>
+                            <div className="hidden w-32 shrink-0 text-right sm:block">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Tannarx</div>
+                              <div className="text-xs tabular-nums text-slate-600">{formatMoney(item.costValue, item.currency)}</div>
+                              <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Sotuv qiymati</div>
+                              <div className="text-xs font-semibold tabular-nums text-slate-800">{formatMoney(item.retailValue, item.currency)}</div>
                             </div>
                           </li>
-                        ))}
+                        ); })}
                       </ul>
                     )}
                   </div>
@@ -254,7 +270,7 @@ export function VehicleWarehouseHero({
 
                   <p className="flex items-start gap-1.5 text-[11px] text-slate-500">
                     <Info className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-                    Summa, berilgan va sotilgan jamilar backend tomonidan hisoblanmaydi, shuning uchun taxmin qilinmaydi.
+                    Qiymatlar joriy katalog narxlari bo‘yicha, har bir valyutada alohida jamlanadi; noma’lum qiymatlar nol deb hisoblanmaydi. Yuklangan qadoqlar — topshirish tarixi, qolgan qadoqlar soni emas.
                   </p>
                 </>
               )}

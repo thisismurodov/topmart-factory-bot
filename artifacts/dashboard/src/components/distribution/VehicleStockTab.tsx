@@ -19,7 +19,7 @@ import { VehicleReplenishment } from "./VehicleReplenishment";
 import { VehicleReturns } from "./VehicleReturns";
 import { VehicleWeeklyReadiness } from "./VehicleWeeklyReadiness";
 import { VehicleWarehouseHero } from "./VehicleWarehouseHero";
-import { classifyMovementType } from "./vehicle-stock-helpers";
+import { classifyMovementType, formatStockPrimary, formatLoadedPackages, formatMoney, formatQty, type StockItemValueFields } from "./vehicle-stock-helpers";
 
 // --- Subcomponents ---
 
@@ -277,13 +277,15 @@ export default function VehicleStockTab({ active }: { active: boolean }) {
                     <TableRow className="hover:bg-slate-50">
                       <TableHead className="w-[120px]">Kodu</TableHead>
                       <TableHead>Nomi</TableHead>
-                       <TableHead className="text-right">Miqdor (dona)</TableHead>
+                       <TableHead className="text-right">Miqdor</TableHead>
                       <TableHead className="text-right">Vazn (kg)</TableHead>
+                      <TableHead className="text-right">Tannarx</TableHead>
+                      <TableHead className="text-right">Sotuv qiymati</TableHead>
                       <TableHead className="w-[150px]">Oxirgi yangilanish</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {stockData.items.map((item, idx) => (
+                    {stockData.items.map((item, idx) => { const v = item as typeof item & StockItemValueFields; const pk = formatLoadedPackages(v); return (
                       <TableRow key={`${item.product}-${idx}`} className="group">
                         <TableCell className="font-mono text-xs text-slate-500">
                           {item.productSku || item.product}
@@ -293,17 +295,20 @@ export default function VehicleStockTab({ active }: { active: boolean }) {
                         </TableCell>
                         <TableCell className="text-right">
                           <span className="inline-flex items-center justify-center min-w-[3rem] px-2 py-0.5 rounded-md bg-slate-100 font-semibold text-slate-700 text-sm">
-                             {item.quantity.toLocaleString("uz-UZ")} dona
+                             {formatStockPrimary(v)}
                           </span>
+                          {pk && <div className="text-[10px] text-slate-400 mt-0.5" title="Topshirishlar bo‘yicha yuklangan qadoqlar (tarixiy, qoldiq emas)">{pk}</div>}
                         </TableCell>
                         <TableCell className="text-right text-slate-600 text-sm">
-                          {item.weightKg.toLocaleString("uz-UZ")}
+                          {formatQty(item.weightKg)}
                         </TableCell>
+                        <TableCell className="text-right text-sm tabular-nums whitespace-nowrap text-slate-700">{formatMoney(v.costValue, v.currency)}</TableCell>
+                        <TableCell className="text-right text-sm tabular-nums whitespace-nowrap font-medium text-slate-800">{formatMoney(v.retailValue, v.currency)}</TableCell>
                         <TableCell className="text-xs text-slate-400 whitespace-nowrap">
                           {item.updatedAt ? item.updatedAt.slice(0, 16).replace('T', ' ') : "—"}
                         </TableCell>
                       </TableRow>
-                    ))}
+                    ); })}
                   </TableBody>
                 </Table>
               </div>

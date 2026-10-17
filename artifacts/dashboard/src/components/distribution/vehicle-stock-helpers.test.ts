@@ -28,3 +28,21 @@ describe("format", () => {
     expect(formatDateTime("2025-01-02T03:04:05Z")).toBe("2025-01-02 03:04");
   });
 });
+
+import { formatStockPrimary as _fsp, formatLoadedPackages as _flp, formatMoney as _fm, sumByCurrency as _sbc } from "./vehicle-stock-helpers";
+describe("stock value helpers", () => {
+  it("kg goods show kg and historical packages", () => {
+    expect(_fsp({ unitType: "kg", quantity: 0, weightKg: 12.5 })).toContain("kg");
+    expect(_flp({ unitType: "kg", loadedPackageCount: 4 })).toBe("4 qadoq yuklangan");
+    expect(_flp({ unitType: "kg", loadedPackageCount: null })).toBeNull();
+    expect(_flp({ unitType: "dona", loadedPackageCount: 4 })).toBeNull();
+    expect(_fsp({ unitType: "dona", quantity: 3 })).toBe("3 dona");
+  });
+  it("money never falls back to zero and never mixes currencies", () => {
+    expect(_fm(null, "UZS")).toBe("Noma’lum");
+    expect(_fm(10, null)).toBe("Noma’lum");
+    const r = _sbc([{ costValue: 5, currency: "UZS" }, { costValue: 2, currency: "USD" }, { costValue: null, currency: "UZS" }], "costValue");
+    expect(r.totals).toEqual({ UZS: 5, USD: 2 });
+    expect(r.unknown).toBe(1);
+  });
+});

@@ -899,6 +899,13 @@ export const GetVehicleDistributionPilotStockResponse = zod.object({
   "active": zod.boolean()
 }),zod.null()]),
   "items": zod.array(zod.object({
+  "unitType": zod.string().nullish(),
+  "loadedPackageCount": zod.number().nullish().describe('Historical package count from completed kg handoffs, not remaining packages.'),
+  "currency": zod.string().nullish(),
+  "costUnitPrice": zod.number().nullish(),
+  "retailUnitPrice": zod.number().nullish(),
+  "costValue": zod.number().nullish(),
+  "retailValue": zod.number().nullish(),
   "product": zod.string(),
   "productName": zod.string(),
   "productSku": zod.string().nullable(),

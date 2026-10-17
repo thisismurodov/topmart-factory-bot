@@ -134,8 +134,25 @@ async function createPublicTables(c: pg.Client): Promise<void> {
     CREATE TABLE IF NOT EXISTS products (
       id   SERIAL PRIMARY KEY,
       name TEXT NOT NULL,
-      sku  TEXT NOT NULL DEFAULT ''
+      sku  TEXT NOT NULL DEFAULT '',
+      unit_type TEXT DEFAULT 'dona',
+      currency_type TEXT DEFAULT 'UZS',
+      in_production BOOLEAN DEFAULT FALSE,
+      default_sale_price NUMERIC DEFAULT 0,
+      cost_price NUMERIC DEFAULT 0
     )`);
+  await c.query(`CREATE TABLE IF NOT EXISTS distribution.mahsulotlar
+    (id SERIAL PRIMARY KEY,sku TEXT,narx NUMERIC,faol INTEGER DEFAULT 1)`);
+  await c.query(`ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS unit_type TEXT DEFAULT 'dona',
+    ADD COLUMN IF NOT EXISTS currency_type TEXT DEFAULT 'UZS',
+    ADD COLUMN IF NOT EXISTS in_production BOOLEAN DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS default_sale_price NUMERIC DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS cost_price NUMERIC DEFAULT 0`);
+  await c.query(`CREATE TABLE IF NOT EXISTS distribution.vehicle_handoffs
+    (id SERIAL PRIMARY KEY,vehicle_warehouse_id INTEGER,status TEXT)`);
+  await c.query(`CREATE TABLE IF NOT EXISTS distribution.vehicle_handoff_items
+    (id SERIAL PRIMARY KEY,handoff_id INTEGER,sku TEXT,quantity_dispatched NUMERIC)`);
   // stock_movements (public ERP table) — mirror of the API initDb DDL so the F5
   // movements read model has a real table to query against.
   await c.query(`
@@ -1258,8 +1275,21 @@ describe("F5 stock — exact rows, totals, SKU, sorting, isolation", () => {
   it("returns exactly the nonzero vehicle rows, sorted by product, exact totals", async () => {
     // Catalog SKUs for two of the three products (third has no catalog row).
     await client.query(
-      `INSERT INTO products (name, sku) VALUES ('Zeta', 'SKU-Z'), ('Alpha', 'SKU-A'), ('Beta', '')`,
+      `INSERT INTO products (name, sku) VALUES ('Zeta', 'SKU-Z'), ('Alpha', 'SKU-A'), ('Beta', ''), ('Tulpor', 'SKU-T')`,
     );
+    await client.query(`UPDATE products SET unit_type='kg',in_production=false,cost_price=10000 WHERE name='Tulpor'`);
+    await client.query(`UPDATE products SET in_production=true,default_sale_price=1000 WHERE name='Alpha'`);
+    await client.query(`INSERT INTO distribution.mahsulotlar(sku,narx) VALUES ('SKU-T',20000),('SKU-A',1120)`);
+    for (const [status,qty] of [["stock_transferred",9],["prepared",99]] as const) {
+      const h = await client.query(`INSERT INTO distribution.vehicle_handoffs
+        (vehicle_id,delivery_agent_id,source_warehouse_id,vehicle_warehouse_id,handoff_date,status,prepared_actor_type,prepared_actor_ref)
+        SELECT v.id,a.delivery_agent_id,$2,$1,CURRENT_DATE,$3,'admin','test'
+        FROM distribution.vehicles v JOIN distribution.vehicle_assignments a ON a.vehicle_id=v.id
+        WHERE v.warehouse_id=$1 AND a.status='active' RETURNING id`,[vehicleWarehouseId,erpWarehouseId,status]);
+      await client.query(`INSERT INTO distribution.vehicle_handoff_items
+        (handoff_id,mahsulot_id,sku,product_name,quantity_dispatched,unit_weight_kg,total_weight_kg,pieces_per_box)
+        SELECT $1,id,'SKU-T','Tulpor',$2,1,$2,1 FROM distribution.mahsulotlar WHERE sku='SKU-T' LIMIT 1`,[h.rows[0].id,qty]);
+    }
     // Piece and kg-only stock must appear; completely empty stock is excluded.
     await client.query(
       `INSERT INTO inventory (warehouse_id, product, quantity, weight_kg)
@@ -1289,6 +1319,9 @@ describe("F5 stock — exact rows, totals, SKU, sorting, isolation", () => {
     expect(body.items.find((i) => i.product === "Tulpor")).toMatchObject({
       quantity: 0,
       weightKg: 20.55,
+      loadedPackageCount: 9,
+      costValue: 205500,
+      retailValue: 411000,
     });
     // No zero row leaked in.
     expect(body.items.some((i) => i.product === "Zeroed")).toBe(false);
@@ -1299,6 +1332,8 @@ describe("F5 stock — exact rows, totals, SKU, sorting, isolation", () => {
     expect(alpha.productName).toBe("Alpha");
     expect(alpha.productSku).toBe("SKU-A");
     expect(alpha.quantity).toBe(10);
+    expect(alpha.costValue).toBe(10000);
+    expect(alpha.retailValue).toBe(11200);
     expect(alpha.weightKg).toBeCloseTo(25.5, 3);
     expect(typeof alpha.updatedAt).toBe("string");
 

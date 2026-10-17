@@ -2109,6 +2109,15 @@ components:
         nullable (and may be an empty string) because a matching catalog product
         may not exist for a raw inventory row.
       properties:
+        unitType: { type: ["string", "null"] }
+        loadedPackageCount:
+          type: ["number", "null"]
+          description: Historical package count from completed kg handoffs, not remaining packages.
+        currency: { type: ["string", "null"] }
+        costUnitPrice: { type: ["number", "null"] }
+        retailUnitPrice: { type: ["number", "null"] }
+        costValue: { type: ["number", "null"] }
+        retailValue: { type: ["number", "null"] }
         product:
           type: string
         productName:

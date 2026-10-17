@@ -3,7 +3,7 @@ name: User-confirmed product weights
 description: User-supplied weight ratios and required kg/package display semantics, 2026-10-17.
 ---
 
-Foydalanuvchi quyidagi haqiqiy vaznlarni berdi. Bu tasdiqlangan o‘lchamlar; ularning barcha omborlarga tatbiq etilishi alohida aniqlanishi kerak.
+Foydalanuvchi quyidagi haqiqiy vaznlarni berdi va mahsulot profillari hamda DM-001 va C-03 dagi joriy qoldiqlarga tatbiq etishni tasdiqladi. Boshqa omborlarga avtomatik tatbiq etilmasin.
 
 | Mahsulot | Foydalanuvchi bergan vazn |
 | --- | --- |
@@ -32,6 +32,12 @@ Foydalanuvchi quyidagi haqiqiy vaznlarni berdi. Bu tasdiqlangan o‘lchamlar; ul
 
 **How to apply:** Quti yoki guruh vaznini 1 dona vazni deb yozmang. Leska uchun 11/120 va 8/120 nisbatlarini qo‘pol yaxlitlab, qutining jami vaznini o‘zgartirmang. Berilgan guruh soni o‘z-o‘zidan profilning pieces_per_box qiymatini o‘zgartirish uchun ko‘rsatma emas.
 
+Qutining haqiqiy jami kg si har bir donaga 0.1 gramm aniqlikda qoldiqsiz bo‘linishi shart emas. Bunday shart 120 dona = 11 kg kabi foydalanuvchi tasdiqlagan yuklashni asossiz rad qiladi; yaxlitlashni jami va etiketkalar yig‘indisini saqlagan holda bajaring.
+
 Kg mahsulotlarda ham mashinani to‘ldirishda kiritilgan son ko‘rsatilishi kerak. Foydalanuvchi Arzon Lenta uchun 10 ta kiritganini alohida aytdi. Bu sonni kg dan taxmin qilib hisoblamang; topshirishdagi saqlangan sondan oling va donali mahsulotlarning dona hisobiga aralashtirmang.
 
 Foydalanuvchi summa uchun xarid/tannarx va sotuv qiymatini ikkala alohida ko‘rsatishni tanladi.
+
+Joriy zaxira qiymatida Diyor deb belgilangan mahsulotning Top Mart tannarxi — Diyor berish narxi; tashqi mahsulotda esa kiritilgan xarid tannarxi. Sotuv qiymati haqiqiy savdo katalogi narxidan olinadi. Joriy narxlar bo‘yicha qiymatni tarixiy xarid xarajati deb ko‘rsatmang, noma’lum narxni nolga almashtirmang va valyutalarni qo‘shmang.
+
+**Why:** Diyorning ishlab chiqarish tannarxi va Top Mart sotib olish narxi bir xil biznes tushuncha emas. Kg mahsulotda pul miqdori joriy kg ga, donali mahsulotda joriy dona soniga ko‘paytiriladi.

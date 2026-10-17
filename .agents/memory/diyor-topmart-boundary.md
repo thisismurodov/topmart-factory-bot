@@ -9,6 +9,12 @@ Diyor Mahsulotlari ERP is the factory system. Top Mart is Diyor Mahsulotlari's o
 
 **How to apply:** Keep Top Mart/C-03 configuration read-only and fail closed if either identity changes. Diyor products retain their production flag; Top-Mart-only external products are sellable but must stay out of factory production.
 
+On 2026-10-17 the user clarified that all products supplied to Top Mart up to that point were supplied on credit, including sales mistakenly marked as cash.
+
+**Why:** The user explicitly said “Top Martga berilgan hamma mahsulotlar nasiyaga berilgan naqdga berilganlarni ham nasiyaga o'tqaz”.
+
+**How to apply:** Treat this as the business explanation for historical payment corrections, not authorization to reset later genuine payments or force future sales to credit.
+
 Vehicle loading is Telegram-first and limited to an omborchi role (admins may also operate it). A new barcode label is generated for each physical package using the product's package capacity; operator-entered quantity and total kg are allocated across those labels.
 
 **Why:** This final policy supersedes the earlier plan to reuse production barcodes during vehicle loading.

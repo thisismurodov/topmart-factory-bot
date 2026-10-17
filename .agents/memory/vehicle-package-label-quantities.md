@@ -21,8 +21,14 @@ Explicit vehicle-loading total kg must be representable in 0.0001 kg units. Lega
 
 **How to apply:** Validate explicit totals before creating a handoff; derive per-piece values from integer 0.0001 kg units, never floating-point modulo. Preserve explicit-vs-profile-derived intent in idempotency fingerprints. Widen all affected snapshot columns together via an explicit transactional migration; do not recalculate old stocks or labels.
 
-For the warehouse bot's vehicle-loading flow, ask for measured total kg first, then physical package count, and issue one label per entered package. Do not use profile multiplication for this flow.
+For kg products in the warehouse bot's vehicle-loading flow, ask for measured total kg first, then physical package count, and issue one label per entered package. For dona products, ask for actual pieces and derive kg and label count from the product's per-piece weight and pieces-per-box profile. Never interpret package count as pieces.
 
-**Why:** The user superseded the earlier profile-based flow: 20.55 kg / 9 packages must produce 9 labels, preserving 20.55 kg overall.
+**Why:** The user clarified the distinction after the universal kg/package prompt misrepresented a piece-counted product. Measured 20.55 kg / 9 packages must preserve total kg; 1000 pieces at 0.115 kg and 100 pieces/box must yield 115 kg and ten labels without asking kg again.
 
 **How to apply:** Display the division and rounding explanation. Six labels at 2.2833 kg and three at 2.2834 kg preserve this example's total. Preserve historical labels and existing inventory; other piece/box clients retain their existing behavior.
+
+Replenishment targets must not cap vehicle loading. Keep real source-stock guards and shared locking, but do not compare package counts or requested pieces against a target as a maximum.
+
+**Why:** The user explicitly asked to remove the loading limit after a multi-product cart failed at final submission.
+
+**How to apply:** Targets may still support replenishment recommendations. Preserve failed carts on re-entry and archive legacy dona package inputs for correction rather than silently converting them to pieces.

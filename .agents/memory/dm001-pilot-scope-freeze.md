@@ -7,11 +7,11 @@ Two agent profiles share the same physical DM-001 vehicle. Both profiles' sales 
 
 **Why:** The user explicitly clarified that both agents use one vehicle, superseding the single-seller assumption.
 
-**How to apply:** Resolve the second profile explicitly before granting shared access. Preserve seller attribution and historical sales, and enforce shared stock checks transactionally. Prepared or merely printed handoffs are not loaded inventory.
+**How to apply:** Shared access is limited to the two profiles explicitly identified by the user, not all agents. Preserve seller attribution and historical sales, and enforce shared stock checks transactionally. Prepared or merely printed handoffs are not loaded inventory.
 
 The first pilot is limited to one loop: warehouse → individual labels → physical handoff → DM-001 stock → Distribution Bot sale → stock decrease → replenishment → one private warehouse Telegram recipient.
 
-Field Assistant vehicle sales, multi-agent/multi-vehicle rollout, damaged or quarantine returns, advanced reconciliation stock adjustments, and new analytics are explicitly excluded. Normal returns and read-only weekly expected/physical/difference reporting remain in scope.
+Field Assistant vehicle sales, general multi-agent/multi-vehicle rollout beyond the two explicitly authorized shared profiles, damaged or quarantine returns, advanced reconciliation stock adjustments, and new analytics are excluded. Normal returns and read-only weekly expected/physical/difference reporting remain in scope.
 
 **Why:** The user froze scope to close only the private Telegram notification and real DTP-4207 acceptance blockers without further architecture expansion.
 

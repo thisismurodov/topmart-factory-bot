@@ -3,7 +3,13 @@ name: Vehicle package-label quantities
 description: Durable quantity semantics for box labels, partial sales, returns, and vehicle readiness.
 ---
 
-Vehicle inventory, handoffs, sales, replenishment, and events are always measured in pieces. A physical label claim represents one package: its initial piece count is immutable, while its remaining-piece balance decreases across partial sales. A claim closes as sold only at zero; a return transfers the complete remaining balance and its proportional weight.
+For dona products, vehicle inventory, handoffs, sales, replenishment, and events are measured in pieces. A physical label claim represents one package: its initial piece count is immutable, while its remaining-piece balance decreases across partial sales. A claim closes as sold only at zero; a return transfers the complete remaining balance and its proportional weight.
+
+Kg-only products must be available for loading when C-03 has positive kg even if piece quantity is zero. Their entered package count controls labels, not inventory pieces; transfer only the measured kg between warehouses.
+
+**Why:** The user reported Shroki missing despite real kg stock and explicitly requested fixing loading without invented piece balances.
+
+**How to apply:** Keep kg availability checks at both selection and final transfer. Do not interpret package count as saleable pieces, and price kg lines by measured weight. Do not assume the older piece-based sale/return/replenishment paths support kg label accounting without separately verifying them.
 
 **Why:** Treating one label as one inventory piece made a 100-piece box produce 100 labels and made partial sales impossible without corrupting label ownership. Claim count and stock quantity are different units.
 

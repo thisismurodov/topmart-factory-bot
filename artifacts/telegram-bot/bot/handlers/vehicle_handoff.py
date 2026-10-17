@@ -92,7 +92,7 @@ def _cart_totals(cart: list[dict], prices: dict | None) -> tuple[int, float, Dec
         if narx is None or _dec(narx) <= 0:
             missing.append(it["name"])
         else:
-            total_sum += _dec(narx) * int(it["quantity"])
+            total_sum += _dec(narx) * (_dec(it["weight"]) if it.get("unit_type") == "kg" else int(it["quantity"]))
     return total_qty, total_kg, total_sum, missing
 
 
@@ -126,7 +126,8 @@ def _review_view(state: dict) -> tuple[str, InlineKeyboardMarkup]:
         if narx is None or narx <= 0:
             price_part = "narxi yo‘q"
         else:
-            price_part = f"{_money(narx)} × {qty} = *{_money(_dec(narx) * qty)}*"
+            amount = _dec(it["weight"]) if it.get("unit_type") == "kg" else qty
+            price_part = f"{_money(narx)} × {amount} = *{_money(_dec(narx) * amount)}*"
         lines.append(f"{i}. {it['name']} — {qty} dona / {float(it['weight']):g} kg · {price_part}")
     total_qty, total_kg, total_sum, missing = _cart_totals(cart, prices)
     package_count = sum(
@@ -252,7 +253,8 @@ async def _show_products(q, state) -> int:
         return ConversationHandler.END
     state["products"] = {str(i): p for i, p in enumerate(available)}
     rows = [[InlineKeyboardButton(
-        f"{p['name']} — {float(p['available_quantity']):g} dona",
+        (f"{p['name']} — {float(p.get('available_weight_kg', 0)):g} kg"
+         if p.get("unit_type") == "kg" else f"{p['name']} — {float(p['available_quantity']):g} dona"),
         callback_data=f"vh:{state['token']}:prod:{i}",
     )] for i, p in enumerate(available)]
     rows.append([InlineKeyboardButton("❌ Bekor qilish", callback_data=f"vh:{state['token']}:cancel")])
@@ -289,7 +291,7 @@ async def choose_product(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     state.pop("pending_qty", None)
     p = state["pending_product"]
     await q.edit_message_text(
-        f"📦 *{p['name']}*\nQoldiq: *{float(p['available_quantity']):g} dona*\n\n"
+        f"📦 *{p['name']}*\nQoldiq: *{float(p.get('available_weight_kg', 0)):g} kg / {float(p['available_quantity']):g} dona*\n\n"
         "Jami og‘irlikni kg da kiriting (masalan: 20.55):", parse_mode="Markdown",
     )
     return WEIGHT
@@ -310,7 +312,7 @@ async def enter_quantity(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if int(text) > 100 or Decimal(str(state["pending_weight"])) < Decimal(text) * Decimal("0.0001"):
         await update.message.reply_text("1–100 ta qadoq kiriting. Har qadoq kamida 0.0001 kg bo‘lishi kerak:")
         return QUANTITY
-    if int(text) > int(float(state["pending_product"]["available_quantity"])):
+    if state["pending_product"].get("unit_type") != "kg" and int(text) > int(float(state["pending_product"]["available_quantity"])):
         await update.message.reply_text("⚠️ Miqdor mavjud qoldiqdan oshmasligi kerak:")
         return QUANTITY
     state["pending_qty"] = int(text)
@@ -334,6 +336,11 @@ async def enter_weight(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
         await update.message.reply_text("Musbat kg kiriting, ko‘pi bilan 4 kasr xonasi (masalan: 20.55):")
         return WEIGHT
     state["pending_weight"] = str(weight)
+    available = state["pending_product"].get("available_weight_kg")
+    if available is not None and weight > Decimal(str(available)):
+        state.pop("pending_weight", None)
+        await update.message.reply_text(f"Kg mavjud qoldiqdan oshmasligi kerak: {available} kg. Qayta kiriting:")
+        return WEIGHT
     state.pop("pending_qty", None)
     await update.message.reply_text(f"Jami: {weight:g} kg. Nechta qadoq? (1–100)\nHar qadoqqa bitta etiketka chiqariladi:")
     return QUANTITY
@@ -370,6 +377,7 @@ async def _append_measured_weight(update: Update, context: ContextTypes.DEFAULT_
         "weight": weight,
         "pieces_per_box": 1,
         "measured_packages": True,
+        **({"unit_type": "kg"} if p.get("unit_type") == "kg" else {}),
     }
     state.setdefault("cart", []).append(item)
     state.pop("pending_product", None)

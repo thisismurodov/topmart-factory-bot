@@ -35,6 +35,22 @@ def _ctx(state):
 
 
 class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
+    async def test_kg_only_stock_accepts_packages_but_not_excess_weight(self):
+        state = {"token": "tok", "warehouse": {"id": 4, "name": "C-03"},
+                 "pending_product": {"mahsulot_id": 29, "name": "Shroki 3.5",
+                                     "unit_type": "kg", "available_quantity": 0,
+                                     "available_weight_kg": "107.2"}}
+        update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message("108"))
+        with patch.object(vh, "_admin", return_value=True):
+            self.assertEqual(await vh.enter_weight(update, _ctx(state)), vh.WEIGHT)
+            update.message = _message("20.55")
+            self.assertEqual(await vh.enter_weight(update, _ctx(state)), vh.QUANTITY)
+            update.message = _message("9")
+            self.assertEqual(await vh.enter_quantity(update, _ctx(state)), vh.CART)
+        self.assertEqual(state["cart"][0]["quantity"], 9)
+        self.assertEqual(state["cart"][0]["weight"], 20.55)
+        self.assertEqual(vh._cart_totals(state["cart"], {29: Decimal("10000")})[2], Decimal("205500"))
+
     def test_omborchi_is_allowed_but_other_roles_are_denied(self):
         with patch.object(vh, "get_user_role", return_value={"role": "omborchi"}):
             self.assertTrue(vh._admin(10))

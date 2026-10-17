@@ -111,6 +111,7 @@ async function createPublicTables(c: pg.Client): Promise<void> {
       name              TEXT PRIMARY KEY,
       sku               TEXT NOT NULL DEFAULT '',
       weight            NUMERIC(13,4) NOT NULL DEFAULT 1,
+      unit_type         TEXT NOT NULL DEFAULT 'dona',
       pieces_per_box    INTEGER NOT NULL DEFAULT 1,
       active            BOOLEAN NOT NULL DEFAULT TRUE
     )`);
@@ -923,6 +924,45 @@ describe("F4 prepare labels", () => {
     expect(claims.rows[0].n).toBe(9);
     const replay = await call("POST", "/vehicle-distribution/handoffs", { token: adminToken, body });
     expect(replay.body.id).toBe(created.body.id);
+  });
+
+  it("loads kg-only stock without inventing piece stock and rejects excess weight", async () => {
+    await client.query(`UPDATE products SET unit_type='kg' WHERE name=$1`, [prodA.name]);
+    try {
+      await setStock(erpWarehouseId, prodA.name, 0, 107.2);
+      const input = {
+        sourceWarehouseId: erpWarehouseId,
+        items: [{ mahsulotId: prodA.mahsulotId, quantity: 9, totalWeightKg: 20.55, measuredPackages: true }],
+        operationKey: opKey(),
+      };
+      const excessive = await call("POST", "/vehicle-distribution/handoffs", {
+        token: adminToken, body: { ...input, operationKey: opKey(),
+          items: [{ ...input.items[0], totalWeightKg: 108 }] },
+      });
+      expect(excessive.status).toBe(409);
+      const created = await call("POST", "/vehicle-distribution/handoffs", { token: adminToken, body: input });
+      expect(created.status).toBe(200);
+      const id = created.body.id;
+      expect((await prepareLabels(id)).body.totalLabels).toBe(9);
+      expect((await confirmPrinted(id)).status).toBe(200);
+      expect((await call("POST", `/vehicle-distribution/handoffs/${id}/handed-over`, { token: adminToken })).status).toBe(200);
+      expect((await call("POST", `/vehicle-distribution/handoffs/${id}/stock-transferred`, { token: adminToken })).status).toBe(200);
+      // Retrying cannot subtract kg twice.
+      expect((await call("POST", `/vehicle-distribution/handoffs/${id}/stock-transferred`, { token: adminToken })).status).toBe(200);
+      const stock = await client.query(`SELECT quantity,weight_kg FROM inventory WHERE warehouse_id=$1 AND product=$2`, [erpWarehouseId, prodA.name]);
+      expect(Number(stock.rows[0].quantity)).toBe(0);
+      expect(Number(stock.rows[0].weight_kg)).toBe(86.65);
+      const moved = await client.query(`SELECT quantity,weight_kg FROM stock_movements WHERE reference=$1`,
+        [`vehicle-handoff:${id}:item:${created.body.items[0].id}`]);
+      expect(Number(moved.rows[0].quantity)).toBe(0);
+      expect(Number(moved.rows[0].weight_kg)).toBe(20.55);
+      const vehicle = await client.query(`SELECT quantity,weight_kg FROM inventory WHERE warehouse_id=$1 AND product=$2`,
+        [created.body.vehicleWarehouseId, prodA.name]);
+      expect(Number(vehicle.rows[0].quantity)).toBe(0);
+      expect(Number(vehicle.rows[0].weight_kg)).toBe(20.55);
+    } finally {
+      await client.query(`UPDATE products SET unit_type='dona' WHERE name=$1`, [prodA.name]);
+    }
   });
 
   it("allocates explicit line total weight across full and partial packages", async () => {

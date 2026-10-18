@@ -5,6 +5,12 @@ description: User-supplied weight ratios and required kg/package display semanti
 
 Foydalanuvchi quyidagi haqiqiy vaznlarni berdi va mahsulot profillari hamda DM-001 va C-03 dagi joriy qoldiqlarga tatbiq etishni tasdiqladi. Boshqa omborlarga avtomatik tatbiq etilmasin.
 
+“Qop Sariq” uchun foydalanuvchi bitta etiketka **500 dona** uchun chiqarilishini tasdiqladi.
+
+**Why:** Foydalanuvchining qadoqlash talabi; har bir donaga alohida etiketka kerak emas.
+
+**How to apply:** Qop Sariq yuklashida 500 donani bir bog‘lam deb hisoblang. Bu talabni boshqa qop mahsulotlariga avtomatik yoymang.
+
 | Mahsulot | Foydalanuvchi bergan vazn |
 | --- | --- |
 | 10x10 Strupa Rangli | 1 dona = 0.13 kg |

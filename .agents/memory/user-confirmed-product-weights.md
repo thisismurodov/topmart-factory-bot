@@ -5,11 +5,11 @@ description: User-supplied weight ratios and required kg/package display semanti
 
 Foydalanuvchi quyidagi haqiqiy vaznlarni berdi va mahsulot profillari hamda DM-001 va C-03 dagi joriy qoldiqlarga tatbiq etishni tasdiqladi. Boshqa omborlarga avtomatik tatbiq etilmasin.
 
-“Qop Sariq” va “Qop 50 x 90” uchun foydalanuvchi bitta etiketka **500 dona** uchun chiqarilishini alohida tasdiqladi.
+“Qop Sariq”, “Qop 50 x 90” va “Ekran Kichik” uchun foydalanuvchi bitta etiketka **500 dona** uchun chiqarilishini alohida tasdiqladi.
 
 **Why:** Foydalanuvchining qadoqlash talabi; har bir donaga alohida etiketka kerak emas.
 
-**How to apply:** Qop Sariq va Qop 50 x 90 yuklashida 500 donani bir bog‘lam deb hisoblang. Bu talabni boshqa qop mahsulotlariga avtomatik yoymang.
+**How to apply:** Qop Sariq, Qop 50 x 90 va Ekran Kichik yuklashida 500 donani bir qadoq deb hisoblang. Bu talabni boshqa mahsulotlarga avtomatik yoymang.
 
 | Mahsulot | Foydalanuvchi bergan vazn |
 | --- | --- |

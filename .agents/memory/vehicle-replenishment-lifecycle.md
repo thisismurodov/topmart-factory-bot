@@ -16,5 +16,11 @@ Savdo yakunlanganda bot sotilgan tovarlarni hisoblab jamlashi va omborchiga tayy
 
 **How to apply:** Kunlik sotuvlar ro‘yxatini me’yor yetishmovchiligi hisobiga almashtirmang. Ro‘yxat yuborilishi o‘z-o‘zidan ombor qoldig‘ini o‘zgartirmasligi kerak.
 
+Kun yakunini bitta profilning marshrut tugashidan avtomatik xulosa qilmang; DM-001 uchun umumiy yakunlash tasdig‘i kerak. Keyingi sotuvdan so‘ng qayta yakunlash o‘sha kunning yangilangan to‘liq ro‘yxati, qo‘shimcha buyurtma emas.
+
+**Why:** Ikkala profil bitta mashinada ishlaydi; bittasi tugatsa, ikkinchisi hali sotayotgan bo‘lishi mumkin.
+
+**How to apply:** Omborchiga yuboriladigan yangilangan xabarda avvalgi kunlik ro‘yxatning o‘rniga ekanini aniq yozing. Telegram yuborishdan keyin jarayon uzilsa takror nusxa ehtimoli bor — aynan-bir-marta yetkazishni kafolatlamang.
+
 ## Me'yor tarixi kunlik granulyar (F8)
 vehicle_stock_targets sana-versiyalangan (faol qator effective_to IS NULL). Xuddi shu kunga ikkinchi PUT ataylab 409 "overlaps current history" — in-place update operation-key replay imzosini buzar edi. Toraytirish keyingi kundan amal qiladi; testda "kecha qo'yilgan me'yor" kerak bo'lsa effective_from'ni SQL bilan CURRENT_DATE-1 ga backdate qilinadi (F11 replay testi shunday). Cap o'qish sana-filtrlangan (effective_from<=CURRENT_DATE AND (effective_to IS NULL OR >=CURRENT_DATE)) — ertaga boshlanadigan me'yor bugungi yuklashga ta'sir qilmaydi.

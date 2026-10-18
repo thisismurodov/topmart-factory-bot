@@ -8,3 +8,9 @@ Foydalanuvchi C-03 ga kirim qilayotganda haqiqiy vazn va dona soni kiritilganini
 **Why:** Mahsulot profilidagi bir dona vazni 1 kg bo‘lib qolishi mumkin; bu kirimda o‘lchangan vazn degani emas.
 
 **How to apply:** Tuzatish uchun birinchi manba asl kirim hujjati va unga bog‘langan harakat bo‘lsin. Qoldiqning kg/dona nisbatini tekshirmasdan tarozida o‘lchangan qiymat deb atamang. Turli kirimlar aralashgan bo‘lsa, bitta o‘rtacha vaznni haqiqiy partiya vazni sifatida taxmin qilmang.
+
+Foydalanuvchi bitta mahsulotni tuzatish bilan cheklanmasdan, keyingi tashqi xarid kirimlarida ham shu xato takrorlanmasligi uchun umumiy jarayonni tuzatishni so‘radi.
+
+**Why:** Haqiqiy kg va dona kirimda mavjud bo‘lsa ham, yuklashda 1 kg standart profil qiymati ishlatilgan.
+
+**How to apply:** Yangi kirimdan keyingi yuklash hamda avval ochilgan savatni tasdiqlash yo‘lini birga hisobga oling. Turli kirimlar vazni mos kelmasa taxminiy etiketka yaratish o‘rniga aniq ogohlantiring.

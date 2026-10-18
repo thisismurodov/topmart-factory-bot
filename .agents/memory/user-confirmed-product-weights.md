@@ -47,3 +47,9 @@ Foydalanuvchi summa uchun xarid/tannarx va sotuv qiymatini ikkala alohida ko‘r
 Joriy zaxira qiymatida Diyor deb belgilangan mahsulotning Top Mart tannarxi — Diyor berish narxi; tashqi mahsulotda esa kiritilgan xarid tannarxi. Sotuv qiymati haqiqiy savdo katalogi narxidan olinadi. Joriy narxlar bo‘yicha qiymatni tarixiy xarid xarajati deb ko‘rsatmang, noma’lum narxni nolga almashtirmang va valyutalarni qo‘shmang.
 
 **Why:** Diyorning ishlab chiqarish tannarxi va Top Mart sotib olish narxi bir xil biznes tushuncha emas. Kg mahsulotda pul miqdori joriy kg ga, donali mahsulotda joriy dona soniga ko‘paytiriladi.
+
+Joriy dona vaznini tuzatishda faqat inventory va profilni o‘zgartirish yetarli emas: yuklangan etiketkaning savdo uchun ishlatiladigan hisob vazni ham tekshirilsin. Bosilgan passport va tarixiy load/sale voqealari o‘zgarmasligi kerak; hisobdagi tuzatish old/new qiymatlar bilan auditga yozilsin.
+
+**Why:** Qoldiq 80 dona / 6.4 kg ga tuzatilgan, lekin yuklangan Reja ip PP 80 gramm hisobida 0.7 kg/dona qolganligi sabab savdo rad etildi. Foydalanuvchi shu nomuvofiqlikni tuzatish va boshqa mahsulotlarni tekshirishga ruxsat berdi.
+
+**How to apply:** Ombor parent lock ostida dona sonini, mavjud qaytarish rezervlarini va avvalgi tasdiqlangan vazn manbasini tekshiring. 120 dona = 11 yoki 8 kg kabi davriy kasrlarni 4 xonaga yaxlitlab claimlarga yozmang: oxirgi dona sotilmay qolishi yoki sun’iy kg qoldig‘i paydo bo‘lishi mumkin. Bunday holat qadoq jami vaznini saqlovchi hisoblashni talab qiladi.

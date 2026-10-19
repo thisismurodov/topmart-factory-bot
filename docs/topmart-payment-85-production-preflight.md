@@ -4,6 +4,29 @@ Sana: 2026-10-19.
 **Holat: hujjat mos; yozuv bajarilmadi. Backup/tiklash tayyorligi
 tasdiqlanmagani sababli production tuzatishiga o‘tish bloklangan.**
 
+## Yangilanish: foydalanuvchi skrinshotlari va faqat reja
+
+2026-10-19 17:43 va 17:45 skrinshotlarda `sunny-expression / production /
+Postgres` Backups oynasida **Pre-Security-Patch Backup — 1 month ago —
+3.86 GB** ko‘rinadi. `No backup schedule` va `Point-in-time recovery is off`
+ham ko‘rsatilgan. Qatorda Restore va Delete amallari bor; alohida tafsilot
+sahifasi ochilgani tasdiqlanmagan.
+
+Demak, quyidagi avvalgi auditdagi “backup ro‘yxati olinmadi” holatiga
+qo‘shimcha UI dalili olindi: **kamida bitta eski backup ko‘rinadi**.
+Aniq backup ID/sana va undan tiklash dalili esa hanuz yo‘q. UI’dagi nisbiy
+yoshga ko‘ra bu backup 17-oktabrdagi #85ning hozirgi holatini himoyalash
+uchun yetarli emas. Backupdan real restore bajarilgani taxmin qilinmaydi.
+
+Dalil fayllari:
+- `attached_assets/Screenshot_2026-10-19_at_17.43.31_1792413815293.png`;
+- `attached_assets/Screenshot_2026-10-19_at_17.45.55_1792413959480.png`.
+
+Foydalanuvchi hozircha faqat yangi backup/recovery **rejasini** tayyorlashni
+tasdiqladi. Reja: `docs/topmart-payment-85-backup-recovery-plan.md`.
+Backup yaratish, data export, restore yoki production tuzatishiga ruxsat
+berilmagan. Backup/tiklash xavfsizlik sharti ochiq qolmoqda.
+
 ## Qo‘shimcha backup tekshiruvi — 2026-10-19
 
 **Natija: ochiq shart yopilmadi; eng oxirgi backup sanasi va tiklash

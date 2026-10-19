@@ -69,4 +69,5 @@
 - [Railway Telegram bot deploys](railway-telegram-poller-deploys.md) — expose PORT /healthz, prevent poller overlap, and suppress HTTP INFO logs that can reveal Bot API tokens.
 - [C-03 kirim vaznining manbasi](purchase-receipt-weight-authority.md) — yuklash vaznini tuzatishda profil emas, asl kirimdagi haqiqiy vazn va dona soniga tayanish.
 - [Remote label recovery](remote-label-recovery.md) — use deployed APIs for large label batches; prepare replacements before retiring originals; never bypass passport immutability.
+- [Top Mart finance boundary](topmart-finance-boundary.md) — separate accounting, reuse existing sources, audit before coding; no production writes or deploy for this work.
 - [Tasdiqlangan mahsulot vaznlari](user-confirmed-product-weights.md) — foydalanuvchi bergan 20 mahsulot vazni; kg bilan yuklash soni, tannarx va sotuv qiymati alohida ko‘rinsin.

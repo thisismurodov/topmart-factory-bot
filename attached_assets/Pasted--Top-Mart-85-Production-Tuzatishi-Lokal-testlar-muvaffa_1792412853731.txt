@@ -1,0 +1,74 @@
+# Top Mart — #85 Production Tuzatishi
+
+Lokal testlar muvaffaqiyatli yakunlangan. Endi faqat #85 hujjatini productionda tuzatishga tayyorgarlik ko‘r.
+
+**MUHIM: Ushbu topshiriq production bazasiga yozish uchun avtomatik ruxsat hisoblanmaydi. Avval faqat o‘qish rejimida tekshiruv o‘tkaz. Yozuv kiritishdan oldin yakuniy holatni ko‘rsatib, alohida tasdiq kut.**
+
+## 1. Productiondagi boshlang‘ich holatni tekshir
+
+Faqat #85 hujjatini o‘qi va quyidagi qiymatlarni tekshir:
+
+- Xarid summasi: `1 434 576 UZS`
+- `status = paid`
+- `payment_type = naqd`
+- `paid_amount = 1 434 576 UZS`
+- `debt_amount = 0 UZS`
+- Haqiqiy to‘lov bo‘lmagan.
+- Hujjat Top Mart mijoziga tegishli.
+
+Hujjat identifikatorini mijoz va ombor ma’lumotlari bilan birga tekshir. Faqat `#85` raqamiga tayanib, boshqa hujjatni tanlama.
+
+Agar birorta qiymat mos kelmasa yoki hujjatni bir ma’noda aniqlab bo‘lmasa, to‘xta. Hech qanday yozuv kiritma.
+
+## 2. Yozuvdan oldingi nazorat
+
+Quyidagilarni tekshir:
+
+- Production ulanish manzili va bazaning identifikatori.
+- Ishlayotgan API va uning startup/migratsiya xavflari.
+- Amaliyotdan oldin tiklash imkoniyati va zarur backup mavjudligi.
+- To‘lov yoki boshqa operatsiya #85 holatini parallel ravishda o‘zgartirmaganligi.
+
+Agar xavfsiz bajarish shartlari bajarilmasa, to‘xta va sababini bildir.
+
+## 3. Kutilayotgan tuzatish — hali bajarilmasin
+
+Tasdiqlangan biznes qoidasi: Top Mart’ga berilgan ushbu mahsulot nasiyaga berilgan, haqiqiy naqd to‘lov bo‘lmagan.
+
+Kutilayotgan yangi qiymatlar:
+
+- `status = pending`
+- `payment_type = nasiya`
+- `paid_amount = 0`
+- `debt_amount = 1 434 576`
+
+Bitta audit hodisasi yozilishi kerak. Unda oldingi/yangi qiymatlar, tuzatish sababi, ijrochi va vaqt saqlansin.
+
+` sale_payments ` ga soxta to‘lov yozma. Refund yaratma. `sale_events`ga tuzatish sababini qayd etish bilan haqiqiy pul harakatini qayd etishni aralashtirma.
+
+## 4. Yozuvdan oldin alohida tasdiq kut
+
+Barcha boshlang‘ich tekshiruvlar tugagach:
+
+1. Hozirgi qiymatlarni ko‘rsat.
+2. Taklif qilinayotgan o‘zgarishlarni ko‘rsat.
+3. Kutilayotgan moliyaviy natijani ko‘rsat.
+4. Backup va rollback rejasini ko‘rsat.
+5. Hech qanday o‘zgarish kiritmasdan to‘xta.
+
+Men aniq tasdiq bermagunimcha productionga yozma, deploy, restart yoki migratsiya qilma.
+
+## 5. Keyingi bosqich uchun kutilayotgan natija
+
+Agar keyinchalik alohida ruxsat berilsa va boshlang‘ich shartlar o‘zgarmagan bo‘lsa, tuzatish bitta tranzaksiyada bajarilishi kerak. Xato bo‘lsa, ma’lumot va audit yozuvi birga rollback bo‘lsin.
+
+Yakuniy nazoratda:
+
+- Jami xarid: `80 402 176 UZS`
+- To‘langan: `0 UZS`
+- Nasiya: `80 402 176 UZS`
+- Hujjatlar: `0 paid / 0 partial / 27 pending`
+
+Bu yig‘indilar faqat tegishli 27 ta hujjat bo‘yicha tekshiriladi. Boshqa mijozlar, hujjatlar va modullarga tegilmaydi.
+
+**Hozirgi vazifa:** faqat productiondagi #85 holatini o‘qib tekshir, o‘zgarishlar rejasini ko‘rsat va yozuv kiritishdan oldin to‘xta.

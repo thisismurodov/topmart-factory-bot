@@ -1,5 +1,14 @@
 # Top Mart finance: startup audit and isolated integration
 
+## Acceptance
+
+The user accepted phase 1 as complete **for the isolated test environment only**
+on 2026-10-19. Implementation, the reproducible test rig and the test evidence
+below are retained in the repository. This is not production acceptance or
+deployment approval. No tests were rerun for this documentation-only acceptance.
+The next proposed scope is in `topmart-finance-phase2-plan.md`; coding must wait
+for approval. Startup restructuring remains outside that scope.
+
 ## Safety boundary
 
 No production API restart, production connection, deployment, production migration,

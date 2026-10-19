@@ -163,7 +163,7 @@ export default function Finance() {
   const isAdmin = me?.role === "admin";
 
   const q = useGetTopmartFinance(range, {
-    query: { enabled: isAdmin && valid, queryKey: getGetTopmartFinanceQueryKey(range) },
+    query: { enabled: isAdmin && valid, queryKey: getGetTopmartFinanceQueryKey(range), retry: false },
   });
 
   if (me && !isAdmin) {
@@ -209,12 +209,12 @@ export default function Finance() {
           ))}
         </div>
         {preset === "range" && (
-          <div className="flex items-end gap-2">
-            <label className="text-xs text-muted-foreground">Dan
-              <Input type="date" value={custom.from} max={today} onChange={(e) => setCustom({ ...custom, from: e.target.value })} className="h-9" data-testid="input-from" />
+          <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
+            <label className="min-w-0 text-xs text-muted-foreground">Dan
+              <Input type="date" value={custom.from} max={today} onChange={(e) => setCustom({ ...custom, from: e.target.value })} className="h-9 w-full min-w-0 max-w-full" data-testid="input-from" />
             </label>
-            <label className="text-xs text-muted-foreground">Gacha
-              <Input type="date" value={custom.to} max={today} onChange={(e) => setCustom({ ...custom, to: e.target.value })} className="h-9" data-testid="input-to" />
+            <label className="min-w-0 text-xs text-muted-foreground">Gacha
+              <Input type="date" value={custom.to} max={today} onChange={(e) => setCustom({ ...custom, to: e.target.value })} className="h-9 w-full min-w-0 max-w-full" data-testid="input-to" />
             </label>
           </div>
         )}

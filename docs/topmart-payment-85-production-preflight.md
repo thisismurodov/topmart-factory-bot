@@ -4,6 +4,109 @@ Sana: 2026-10-19.
 **Holat: hujjat mos; yozuv bajarilmadi. Backup/tiklash tayyorligi
 tasdiqlanmagani sababli production tuzatishiga o‘tish bloklangan.**
 
+## Qo‘shimcha backup tekshiruvi — 2026-10-19
+
+**Natija: ochiq shart yopilmadi; eng oxirgi backup sanasi va tiklash
+dalili tasdiqlanmadi. Hech qanday backup/restore amali bajarilmadi.**
+Quyidagi natija backup yo‘qligini bildirmaydi.
+
+### Aynan qaysi baza va volume tekshirildi?
+
+Railwayning read-only `describeService` javobi orqali qayta tekshirildi:
+
+| Identifikator | Qiymat |
+|---|---|
+| Loyiha | sunny-expression — `de263d99-ec0e-4cef-a698-dc81c3c18c35` |
+| Environment | production — `deca062e-668d-4d9f-b571-4b46b1b7da26` |
+| PostgreSQL service | `8eb62b32-b494-407b-ba61-e5eec482df37` |
+| Volume | postgres-volume — `eaa5bb2f-4aa7-4e5b-a986-9b8e01067afe` |
+| Mount | `/var/lib/postgresql/data` |
+| Region / state | iad / live |
+| TCP proxy | `crossover.proxy.rlwy.net:16873` → 5432 |
+| Staged changes | Bo‘sh |
+
+Bu bog‘lanish avvalgi #85 preflightida aniqlangan production endpointga mos.
+Ammo **volume identifikatsiyasi backup identifikatsiyasi emas**: backup IDsi
+va environmentga tegishli volume-instance bog‘lanishi olinmagan.
+Volume ID bilan volume-instance IDni bir xil deb taxmin qilish mumkin emas.
+Ushbu qo‘shimcha tekshiruvda production SQLga ulanilmadi, #85 qayta o‘qilmadi.
+
+### Oxirgi backup sanasi nega aniqlanmadi?
+
+- Ulangan Railway integratsiyasi MCP orqali ishlaydi; uning mavjud vositalari
+  orasida backup/snapshot ro‘yxatini olish yoki umumiy GraphQL query yuborish
+  vositasi yo‘q.
+- `describeService` javobida volume/mount/proxy bor, lekin backup ro‘yxati,
+  `createdAt`, `expiresAt`, backup ID yoki restore natijasi yo‘q.
+- Integratsiya tavsifi faqat o‘rnatilgan MCP vositalaridan foydalanishni
+  belgilaydi; credential olish yoki yashirin HTTP yo‘li bilan bu chegarani
+  chetlab o‘tish bajarilmadi.
+- Railway rasmiy Public API hujjatida read-only
+  `volumeInstanceBackupList(volumeInstanceId: ...)` querysi mavjud.
+  Bu Railwayda imkoniyat borligini tasdiqlaydi, **biz shu queryni bajardik
+  yoki bu bazada backup topdik degani emas**.
+
+| So‘ralgan dalil | Holat |
+|---|---|
+| Eng so‘nggi backup/snapshot sanasi | Aniqlanmadi |
+| Backup ID / expiration | Aniqlanmadi |
+| Backup aynan shu production volume-instancega tegishliligi | Tasdiqlanmadi |
+| Backupdan muvaffaqiyatli PostgreSQL tiklanganligi | Dalil olinmadi |
+| #85 va tegishli ma’lumotlar tiklangan bazada tekshirilganligi | Bajarilmagan |
+
+Deploymentning sanasi, volume hajmi, live holati yoki avvalgi sun’iy
+test bazasining PASS natijasi bu kataklarni to‘ldirish uchun dalil emas.
+
+### Rasmiy tiklash mexanizmi va izolyatsiya cheklovi
+
+Railwayning quyidagi rasmiy sahifalari ushbu auditda o‘qildi:
+
+1. <https://docs.railway.com/volumes/backups>
+   (matn nusxasi: <https://docs.railway.com/volumes/backups.md>)
+2. <https://docs.railway.com/integrations/api/manage-volumes>
+
+Hujjatga ko‘ra:
+- Volume backuplari tegishli service ichidagi **Backups** oynasida ko‘rinadi.
+- Restore yangi volume tayyorlab, mount almashtirishni staged change sifatida
+  qo‘yadi; eski volume unmount holatida saqlanadi.
+- Yakuniy Deploy xizmatni qayta deploy qiladi.
+- **Backup faqat o‘sha project + environment ichida tiklanadi.**
+
+Shuning uchun production backupini alohida test environmentga bevosita
+tiklashning xavfsiz yo‘li ushbu hujjatlar bilan tasdiqlanmadi.
+Restore tugmasini bosishning o‘zi ham staged infratuzilma o‘zgarishini
+boshlaydi; bu read-only tekshiruv emas va bajarilmadi.
+`volumeInstanceBackupRestore`, create, lock yoki delete mutationlari ham
+chaqirilmadi. “Restore → Deploy”ni productiondan mustaqil sinov deb
+ko‘rsatish noto‘g‘ri bo‘ladi.
+
+### Tiklash qobiliyatini tasdiqlash uchun yetishmayotgan dalil
+
+Faqat backup ro‘yxati/screenshot mavjudligi yetarli emas. Kerakli dalillar:
+
+1. Aynan yuqoridagi project/environment/servicega tegishli **volume instance**
+   bilan bog‘langan backup ID, yaratilgan vaqt va muddati; eng so‘nggi backupni
+   tanlash uchun mavjud ro‘yxatning yetarli qamrovi.
+2. Backupning sanasi tuzatishdan oldingi kerakli holatni qamrashi; undan
+   keyingi qonuniy operatsiyalar yo‘qolish xavfini baholash.
+3. Production volume/mount, trafik, bot va APIga tegmaydigan tiklash nishoni
+   hamda rasmiy qo‘llab-quvvatlanadigan mexanizmning aniq tasdig‘i.
+   Hozirgi cross-environment cheklovini taxmin bilan chetlab o‘tmaslik.
+4. Faqat alohida ruxsatli mashqdan keyin: tiklash muvaffaqiyatli yakunlangani,
+   PostgreSQL ochilgani, kerakli schema/hujjat/payment/event yaxlitligi,
+   #85ning mijoz/ombor bog‘lanishi va recovery vaqti bo‘yicha tekshiruv protokoli.
+
+Bu dalillar hali olinmagan. Eski backupni butun productionga tiklash
+bir hujjatni qaytarishning xavfsiz usuli deb qabul qilinmaydi.
+
+**Xulosa:** backup/tiklash nazorati BLOCKED holatida qoladi. Keyingi
+dalil — aynan shu service Backups oynasidagi ID/sana/tegishlilik ma’lumotlari
+yoki ruxsatli read-only Public API natijasi; bundan keyin ham tiklash
+qobiliyati alohida isbotlanishi kerak. Hozir tekshiruv to‘xtatildi.
+Production ma’lumotlariga, #85ga, schema yoki startupga tegilmadi;
+deploy, restart, migratsiya, backup yaratish yoki restore bajarilmadi.
+Alohida tasdiq kutilmoqda.
+
 ## Ruxsat chegarasi
 
 Foydalanuvchi yuklagan topshiriq faqat #85 va unga tegishli dalillarni o‘qish,

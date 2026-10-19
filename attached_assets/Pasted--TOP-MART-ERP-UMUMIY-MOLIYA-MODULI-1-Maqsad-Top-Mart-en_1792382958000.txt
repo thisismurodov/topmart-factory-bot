@@ -1,0 +1,148 @@
+# TOP MART ERP — UMUMIY MOLIYA MODULI
+
+## 1. Maqsad
+
+Top Mart endi Diyor Mahsulotlaridan alohida iqtisodiy birlik sifatida yuritiladi. ERP dashboardga **“Umumiy moliya”** bo‘limini qo‘sh.
+
+Bu bo‘lim Top Martning barcha daromadlari, xarajatlari, ombor qiymati, Diyor oldidagi qarzi, mijozlardan olinadigan pullari va sof moliyaviy natijasini bir joyda ko‘rsatishi kerak.
+
+**MUHIM:** Avval mavjud kod, database, savdo, ombor, to‘lov va xarajat modullarini o‘rgan. Mavjud funksiyalarni qayta yozma. Ishlayotgan hisob-kitoblarni buzma. Production ma’lumotlarini o‘zgartirma va deploy qilma.
+
+## 2. Dashboarddagi yangi bo‘lim
+
+Chap menyuga yangi bo‘lim qo‘sh:
+
+**💰 Umumiy moliya**
+
+Ichida quyidagi sahifalar yoki tablar bo‘lsin:
+
+1. Umumiy ko‘rinish
+2. Daromad va xarajatlar
+3. Diyor bilan hisob-kitob
+4. Mijozlar qarzdorligi
+5. Ombor aktivlari
+6. Pul oqimi
+7. Foyda va moliyaviy hisobot
+
+## 3. Umumiy moliyaviy dashboard
+
+Yuqorida sana filtri bo‘lsin:
+- Bugun
+- Shu hafta
+- Shu oy
+- Sana oralig‘i
+
+Asosiy ko‘rsatkichlar:
+
+- Jami savdo tushumi
+- Haqiqatan kelib tushgan pul
+- Jami to‘lanmagan mijoz qarzi
+- Diyor Mahsulotlari oldidagi qarz
+- Boshqa yetkazib beruvchilar oldidagi qarz
+- Jami operatsion xarajatlar
+- Delivery xarajatlari
+- Sotilgan mahsulotlar tannarxi
+- Yalpi foyda
+- Sof operatsion foyda
+- Top Mart pul mablag‘lari
+- Top Mart omboridagi tovar qiymati
+
+Har bir ko‘rsatkichni bosganda uning tarkibi va tranzaksiyalari ochilsin.
+
+Ko‘rsatkichlarni faqat mavjud va ishonchli ma’lumotlardan hisobla. Ma’lumot mavjud bo‘lmasa, nol yoki taxminiy qiymat bilan yashirma — “Ma’lumot yetarli emas” deb ko‘rsat.
+
+## 4. Diyor Mahsulotlari bilan hisob-kitob
+
+Alohida sahifa:
+
+**Diyor Mahsulotlari ↔ Top Mart**
+
+Har bir kirimda quyidagilar saqlansin:
+- Mahsulot
+- Miqdor va birlik
+- Zavod narxi
+- Jami qiymat
+- Kirim sanasi
+- To‘langan summa
+- Qolgan qarz
+- To‘lovlar tarixi
+
+Hisoblash:
+
+Diyor tomonidan Top Martga berilgan tovar qiymati  
+− Top Mart amalga oshirgan to‘lovlar  
+= Diyor oldidagi qolgan qarz.
+
+Diyor Top Mart uchun supplier/kreditor sifatida ko‘rinsin. Top Martning savdosi va foydasi Diyorning moliyaviy hisobidan alohida yuritilsin.
+
+Tovar kirimi bilan pul to‘lovini alohida hodisalar sifatida saqla. Tovar kelgani avtomatik ravishda pul to‘langanini anglatmaydi.
+
+## 5. Daromad va xarajatlar
+
+Daromad manbalari:
+- Do‘konlarga savdo
+- Boshqa tasdiqlangan savdo kanallari
+
+Xarajat kategoriyalari:
+- Delivery
+- Agentlar komissiyasi
+- Ish haqi
+- Transport va yoqilg‘i
+- Ombor xarajatlari
+- Qadoqlash
+- Boshqa operatsion xarajatlar
+
+Har bir xarajatda:
+- Sana
+- Kategoriya
+- Summa va valyuta
+- Kimga to‘langan
+- To‘lov usuli
+- Izoh
+- Tasdiqlagan xodim
+
+Xarajatlarni kiritish, tahrirlash va bekor qilish amallari ruxsatlar hamda audit tarixiga ega bo‘lsin.
+
+## 6. Foyda hisoboti
+
+Quyidagi ko‘rsatkichlarni alohida ko‘rsat:
+
+Savdo tushumi  
+− Sotilgan mahsulot tannarxi  
+= Yalpi foyda
+
+Yalpi foyda  
+− Delivery xarajatlari  
+− Agentlar komissiyasi  
+− Boshqa operatsion xarajatlar  
+= Sof operatsion foyda.
+
+Sotilgan mahsulot tannarxini mavjud mahsulot kirimlari va narx tarixidan ol. Tannarx aniqlanmagan mahsulotlarni yashirin ravishda nol tannarxda hisoblama.
+
+**Muhim:** Savdo tushumi, pul tushumi va foyda — uchta alohida ko‘rsatkich. Ularni bir-biriga tenglashtirma.
+
+## 7. Ombor aktivlari
+
+Top Martga ajratilgan C-03 ombori va Top Martga tegishli boshqa omborlar uchun:
+
+- Joriy tovar qoldig‘i
+- Miqdor va birlik
+- Tannarx bo‘yicha qiymat
+- Ombor harakatlari
+- Top Martga kirim qilingan mahsulotlar
+- Mashinaga berilgan mahsulotlar
+- Sotilgan va qaytarilgan mahsulotlar
+
+Faqat Top Martga tegishli yoki Top Mart hisobida turgan tovarlarni hisobga ol.
+
+Bir xil tovar C-03 dan mashinaga o‘tkazilganda Top Martning jami aktivlari ikki marta hisoblanmasin. Omborlararo transfer xarajat yoki yangi daromad sifatida yozilmasin.
+
+## 8. Mijozlar qarzdorligi
+
+- Jami debitorlik
+- Mijozlar kesimida qarz
+- Qisman va to‘liq to‘lovlar
+- Muddati o‘tgan qarzlar, agar muddat ma’lum bo‘lsa
+- Qarzdorlik tarixi
+
+Mijozning qarzi savdo summasi

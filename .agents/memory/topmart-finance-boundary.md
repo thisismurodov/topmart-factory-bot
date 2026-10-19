@@ -5,6 +5,12 @@ description: User-required accounting separation, audit-first workflow, and prod
 
 Top Mart is to be accounted for as an economic entity separate from Diyor. Diyor supplies are Top Mart purchases/payables, not Top Mart sales revenue. Transfers between Top Mart warehouses are neither revenue nor expense.
 
+Foydalanuvchi tasdiqladi: “Top Mart’ga berilgan barcha mahsulotlar nasiyaga berilgan. Naqd deb belgilangan hujjatlar noto‘g‘ri tasniflangan; bu hujjatlar bo‘yicha haqiqiy naqd to‘lov bo‘lmagan.”
+
+**Why:** Bu biznes dalili bazadagi naqd/paid belgisi o‘z-o‘zidan pul o‘tganini isbotlamasligini aniqlashtiradi.
+
+**How to apply:** Tarixiy yetkazishlarni tekshirishda shu tasdiqqa tayanish; avval tuzatilgan nasiyani qayta qo‘shmaslik. Keyingi haqiqiy to‘lovlarni alohida dalil bilan tekshirish. Bu qoida production yozuvini tuzatishga ruxsat emas — har bir amalga alohida tasdiq kerak.
+
 **Why:** The user explicitly requested an independent “Umumiy moliya” module and prioritizes correct calculations over merely finishing quickly.
 
 **How to apply:** Reuse existing sales, payment, debt, inventory and costing sources rather than create competing balances. Keep revenue, cash received and profit separate. Missing or unproven amounts must be shown as insufficient data, never silently zero or estimated.

@@ -25,11 +25,13 @@ import {
 } from "express";
 import type { Pool } from "pg";
 import { pool as sharedPool } from "@workspace/db";
+import { readDailySales, validSalesDate } from "./daily-sales";
 import {
   GetVehicleDistributionPilotResponse,
   BootstrapVehicleDistributionPilotResponse,
   BootstrapVehicleDistributionPilotBody,
   GetVehicleDistributionPilotStockResponse,
+  GetVehicleDistributionPilotDailySalesResponse,
   GetVehicleDistributionPilotMovementsResponse,
   GetVehicleDistributionPilotMovementsQueryParams,
   ListVehicleReconciliationsResponse,
@@ -97,6 +99,19 @@ export function createVehicleDistributionRouter(pool: Pool): IRouter {
   const router: IRouter = Router();
 
   router.use("/vehicle-distribution", vehicleDistributionGate);
+
+  router.get("/vehicle-distribution/pilot/daily-sales", async (req, res): Promise<void> => {
+    if (!validSalesDate(req.query.date)) {
+      res.status(400).json({ error: "Sana YYYY-MM-DD shaklida bo‘lishi kerak." });
+      return;
+    }
+    const client = await pool.connect();
+    try {
+      const pilot = await readPilotState(client);
+      res.json(GetVehicleDistributionPilotDailySalesResponse.parse(
+        await readDailySales(client, pilot.warehouse?.id ?? null, req.query.date)));
+    } finally { client.release(); }
+  });
 
   // ── GET /vehicle-distribution/pilot ───────────────────────────────────────
   // Authenticated read: pilot vehicle, public warehouse balance summary, active

@@ -12,6 +12,10 @@ External purchase receipt entry should suggest total acquisition cost from the d
 
 The user clarified the rule with an explicit example: Diyor supplies at 10,000 UZS and Top Mart sells at 11,200 UZS. Top Mart retail is Diyor supply × 1.12, NOT a 12% discount off retail. To preserve current C-03 retail prices when aligning existing Diyor profiles, divide retail by 1.12.
 
+For an explicitly requested markup repair, preserve Diyor's stated supply price and correct the downstream retail price instead; do not divide supply prices merely to preserve an erroneous retail price. USD supply prices need CBU conversion as well as markup on existing catalog rows, not only newly created rows. Do not use an estimated fallback exchange rate for writing retail prices.
+
+**Why:** The user reiterated that some Top Mart products were still selling at Diyor's unmarked-up price. Preserving that retail price would defeat the requested correction; silently using a guessed FX rate would introduce another incorrect price.
+
 **Why:** These represent different commercial prices (Diyor supply versus Top Mart resale), not duplicate copies of one price.
 
 **How to apply:** Preserve product identity linking; production products derive retail from the Diyor supply price. For external purchases, the user wants receipt cost and entered retail price kept separate, without automatic 12% markup. Do not rewrite historical sale amounts or debt. Publish the new synchronization rule before aligning live supply prices, so the old synchronization code cannot overwrite preserved retail prices on the next edit.

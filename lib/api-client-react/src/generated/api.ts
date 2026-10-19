@@ -37,6 +37,7 @@ import type {
   GetDashboardMonthlyParams,
   GetSalaryReportParams,
   GetSalesParams,
+  GetVehicleDistributionPilotDailySalesParams,
   GetVehicleDistributionPilotMovementsParams,
   GetVehicleDistributionPilotWeeklySummaryParams,
   HealthStatus,
@@ -69,6 +70,7 @@ import type {
   SaleList,
   SaleStatusInput,
   TopmartLabelReceipt,
+  VehicleDailySales,
   VehicleDistributionBootstrapInput,
   VehicleDistributionPilot,
   VehicleDistributionPilotMovements,
@@ -3461,6 +3463,84 @@ export function useGetVehicleDistributionPilotStock<TData = Awaited<ReturnType<t
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetVehicleDistributionPilotStockQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetVehicleDistributionPilotDailySalesUrl = (params: GetVehicleDistributionPilotDailySalesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/vehicle-distribution/pilot/daily-sales?${stringifiedParams}` : `/api/vehicle-distribution/pilot/daily-sales`
+}
+
+export const getVehicleDistributionPilotDailySales = async (params: GetVehicleDistributionPilotDailySalesParams, options?: RequestInit): Promise<VehicleDailySales> => {
+
+  return customFetch<VehicleDailySales>(getGetVehicleDistributionPilotDailySalesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetVehicleDistributionPilotDailySalesQueryKey = (params?: GetVehicleDistributionPilotDailySalesParams,) => {
+    return [
+    `/api/vehicle-distribution/pilot/daily-sales`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetVehicleDistributionPilotDailySalesQueryOptions = <TData = Awaited<ReturnType<typeof getVehicleDistributionPilotDailySales>>, TError = ErrorType<void>>(params: GetVehicleDistributionPilotDailySalesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getVehicleDistributionPilotDailySales>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetVehicleDistributionPilotDailySalesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getVehicleDistributionPilotDailySales>>> = ({ signal }) => getVehicleDistributionPilotDailySales(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getVehicleDistributionPilotDailySales>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetVehicleDistributionPilotDailySalesQueryResult = NonNullable<Awaited<ReturnType<typeof getVehicleDistributionPilotDailySales>>>
+export type GetVehicleDistributionPilotDailySalesQueryError = ErrorType<void>
+
+
+
+export function useGetVehicleDistributionPilotDailySales<TData = Awaited<ReturnType<typeof getVehicleDistributionPilotDailySales>>, TError = ErrorType<void>>(
+ params: GetVehicleDistributionPilotDailySalesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getVehicleDistributionPilotDailySales>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetVehicleDistributionPilotDailySalesQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

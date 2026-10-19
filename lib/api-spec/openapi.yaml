@@ -989,6 +989,26 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /vehicle-distribution/pilot/daily-sales:
+    get:
+      operationId: getVehicleDistributionPilotDailySales
+      tags: [vehicle-distribution]
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Complete daily sales, Asia/Tashkent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VehicleDailySales"
+        "400":
+          description: Invalid date
   /vehicle-distribution/pilot/movements:
     get:
       operationId: getVehicleDistributionPilotMovements
@@ -2347,6 +2367,22 @@ components:
         - reference
         - createdAt
 
+    VehicleDailySales:
+      type: object
+      required: [date, items, totalPieces, totalKg]
+      properties:
+        date: { type: string }
+        totalPieces: { type: number }
+        totalKg: { type: number }
+        items:
+          type: array
+          items:
+            type: object
+            required: [product, unit, quantity]
+            properties:
+              product: { type: string }
+              unit: { type: string, enum: [dona, kg] }
+              quantity: { type: number }
     VehicleDistributionPilotMovements:
       type: object
       description: >-

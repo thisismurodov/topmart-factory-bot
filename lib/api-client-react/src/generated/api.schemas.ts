@@ -235,6 +235,27 @@ export interface VehicleDistributionPilotMovement {
   createdAt: string;
 }
 
+export type VehicleDailySalesItemsItemUnit = typeof VehicleDailySalesItemsItemUnit[keyof typeof VehicleDailySalesItemsItemUnit];
+
+
+export const VehicleDailySalesItemsItemUnit = {
+  dona: 'dona',
+  kg: 'kg',
+} as const;
+
+export type VehicleDailySalesItemsItem = {
+  product: string;
+  unit: VehicleDailySalesItemsItemUnit;
+  quantity: number;
+};
+
+export interface VehicleDailySales {
+  date: string;
+  totalPieces: number;
+  totalKg: number;
+  items: VehicleDailySalesItemsItem[];
+}
+
 /**
  * Keyset-paginated read model of movements touching the pilot vehicle warehouse. When not bootstrapped, items is empty and nextBeforeId is null.
  */
@@ -1167,6 +1188,10 @@ export type GetVehicleDistributionPilotWeeklySummaryParams = {
  * @pattern ^\d{4}-\d{2}-\d{2}$
  */
 weekStart?: string;
+};
+
+export type GetVehicleDistributionPilotDailySalesParams = {
+date: string;
 };
 
 export type GetVehicleDistributionPilotMovementsParams = {

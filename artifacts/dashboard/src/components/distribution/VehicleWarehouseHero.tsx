@@ -1,14 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  useGetVehicleDistributionPilotMovements,
-  getGetVehicleDistributionPilotMovementsQueryKey,
+  useGetVehicleDistributionPilotDailySales,
+  getGetVehicleDistributionPilotDailySalesQueryKey,
+  type VehicleDailySales,
   type VehicleDistributionPilotStock,
 } from "@workspace/api-client-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { AlertCircle, ChevronLeft, Info, MapPin, Package, RefreshCw, ShoppingCart, X } from "lucide-react";
 import { DamasIllustration } from "./DamasIllustration";
-import { formatDateTime, formatQty, isSaleMovement, formatStockPrimary, formatLoadedPackages, formatMoney, sumByCurrency, type StockItemValueFields } from "./vehicle-stock-helpers";
+import { formatQty, formatStockPrimary, formatLoadedPackages, formatMoney, sumByCurrency, type StockItemValueFields } from "./vehicle-stock-helpers";
 
 function CurrencyTotals({ items, field, testId }: { items: StockItemValueFields[]; field: "costValue" | "retailValue"; testId: string }) {
   const { totals, unknown } = sumByCurrency(items, field);
@@ -24,7 +25,6 @@ function CurrencyTotals({ items, field, testId }: { items: StockItemValueFields[
 
 const MONEY_UNAVAILABLE = "Summa ma’lumoti mavjud emas";
 const LOADED_UNAVAILABLE = "Jami yuklangan miqdor mavjud emas";
-const SOLD_UNAVAILABLE = "Jami sotuv ma’lumoti mavjud emas";
 
 function Unavailable({ reason, testId }: { reason: string; testId: string }) {
   return (
@@ -44,12 +44,10 @@ function SummaryTile({ label, children, testId }: { label: string; children: Rea
   );
 }
 
-function RecentSales({ enabled }: { enabled: boolean }) {
-  const params = { limit: 50 };
-  const { data, isLoading, isError } = useGetVehicleDistributionPilotMovements(params, {
-    query: { enabled, queryKey: getGetVehicleDistributionPilotMovementsQueryKey(params) },
-  });
-  const sales = (data?.items ?? []).filter((m) => isSaleMovement(m.movementType));
+function RecentSales({ date, onDate, data, isLoading, isError }: {
+  date: string; onDate: (v: string) => void; data?: VehicleDailySales; isLoading: boolean; isError: boolean;
+}) {
+  const sales = data?.items ?? [];
 
   return (
     <section aria-labelledby="sold-heading" className="rounded-xl border border-rose-200 bg-rose-50/50 p-3">
@@ -60,24 +58,29 @@ function RecentSales({ enabled }: { enabled: boolean }) {
         <h4 id="sold-heading" className="text-xs font-bold uppercase tracking-[0.14em] text-rose-800">Sotilgan tovarlar</h4>
       </div>
       <p className="mt-1.5 text-[11px] text-rose-900/70">
-        Oxirgi 50 ta harakat ichidagi sotuv yozuvlari. Bu jami sotuv emas — {SOLD_UNAVAILABLE.toLowerCase()}.
+        Tanlangan kunning jami sotuvlari · ikkala profil · Toshkent vaqti.
       </p>
+      <label className="mt-2 flex items-center gap-2 text-xs text-rose-900">Sana
+        <input aria-label="Sotuv sanasi" type="date" value={date}
+          onChange={e => { if (e.target.value) onDate(e.target.value); }}
+          className="rounded-md border border-rose-200 bg-white px-2 py-1.5 text-base" />
+      </label>
       <div className="mt-2 space-y-1.5">
         {isLoading ? (
           <Skeleton className="h-8 w-full" />
         ) : isError ? (
           <p className="text-xs text-rose-700">Harakatlarni yuklab bo'lmadi.</p>
         ) : sales.length === 0 ? (
-          <p className="text-xs text-slate-500" data-testid="text-no-sales">So'nggi harakatlarda sotuv yozuvi topilmadi.</p>
+          <p className="text-xs text-slate-500" data-testid="text-no-sales">Tanlangan kunda sotuv yo‘q.</p>
         ) : (
           sales.map((m) => (
-            <div key={m.id} className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs" data-testid={`row-sale-${m.id}`}>
+            <div key={`${m.product}-${m.unit}`} className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs" data-testid="row-daily-sale">
               <span className="flex min-w-0 items-center gap-2">
                 <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" aria-hidden="true" />
                 <span className="truncate font-medium text-slate-800">{m.product}</span>
               </span>
               <span className="shrink-0 tabular-nums text-slate-600">
-                {formatQty(m.quantity)} dona · <span className="text-slate-400">{formatDateTime(m.createdAt)}</span>
+                {formatQty(m.quantity)} {m.unit}
               </span>
             </div>
           ))
@@ -97,6 +100,13 @@ export function VehicleWarehouseHero({
   active: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [saleDate, setSaleDate] = useState(() => new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tashkent", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date()));
+  const daily = useGetVehicleDistributionPilotDailySales({ date: saleDate }, {
+    query: { queryKey: getGetVehicleDistributionPilotDailySalesQueryKey({ date: saleDate }),
+      enabled: active && open, staleTime: 0, refetchInterval: 60000 },
+  });
   const panelId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -218,7 +228,11 @@ export function VehicleWarehouseHero({
                     </div>
                     <div className="border-x border-[#e6ede8] bg-rose-50/40 px-2 py-2.5">
                       <div className="flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-rose-700"><span className="h-1.5 w-1.5 rounded-full bg-rose-500" aria-hidden="true" />Sotilgan</div>
-                      <div className="mt-1 flex justify-center"><Unavailable reason={SOLD_UNAVAILABLE} testId="text-sold-unavailable" /></div>
+                      <div className="mt-1 text-xs font-semibold" data-testid="text-daily-sold">
+                        {daily.isLoading ? "Yuklanmoqda…" : daily.isError ? "Yuklab bo‘lmadi" :
+                          daily.data ? `${formatQty(daily.data.totalPieces)} dona · ${formatQty(daily.data.totalKg)} kg` : "—"}
+                        <div className="text-[10px] font-normal">{saleDate}</div>
+                      </div>
                     </div>
                     <div className="bg-emerald-50/50 px-2 py-2.5">
                       <div className="flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-800"><span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />Qolgan</div>
@@ -266,7 +280,8 @@ export function VehicleWarehouseHero({
                     )}
                   </div>
 
-                  {boot && <RecentSales enabled={active && open} />}
+                  {boot && <RecentSales date={saleDate} onDate={setSaleDate} data={daily.data}
+                    isLoading={daily.isLoading} isError={daily.isError} />}
 
                   <p className="flex items-start gap-1.5 text-[11px] text-slate-500">
                     <Info className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />

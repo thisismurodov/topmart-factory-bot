@@ -1,8 +1,22 @@
-import { beforeAll, afterAll, describe, it, expect } from "vitest";
+import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import pg from "pg";
+vi.mock("../src/lib/exchangeRate", () => ({
+  getUsdToUzsRate: vi.fn(async () => ({ rate: 12000, date: "19.10.2026",
+    source: "cbu.uz", stale: false, cached: false })),
+}));
+
+it("existing sale-enabled Diyor USD row applies FX and markup on every price edit", async () => {
+  const created = await post({ name: "USD markup regression", sku: "USD-MARKUP-REG",
+    defaultSalePrice: 2, currencyType: "USD", inSales: true, inProduction: true,
+    unitType: "dona", weight: 1 });
+  expect(created.status).toBeLessThan(300);
+  expect((await mahsulot("USD-MARKUP-REG"))!.narx).toBe(26880);
+  expect((await patch("USD markup regression", { defaultSalePrice: 3 })).status).toBe(200);
+  expect((await mahsulot("USD-MARKUP-REG"))!.narx).toBe(40320);
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ERP → savdo bot narx sinxronizatsiyasi (propagateToDistribution) guard testi.

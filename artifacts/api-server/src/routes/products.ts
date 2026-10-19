@@ -75,8 +75,16 @@ export async function syncSalesCatalog(productName: string): Promise<void> {
   const birlik = String(p.unit_type) === "kg" ? "kg" : "dona";
   const isUzs = String(p.currency_type) === "UZS";
   // Diyor supply price + 12% markup; external goods already store retail price.
-  // Convert to whole UZS only after applying the markup (and FX for new USD rows).
+  // Convert once for BOTH existing and new rows, after markup.
   const price = (Number(p.default_sale_price) || 0) * (p.in_production === true ? 1.12 : 1);
+  let narxUzs = isUzs ? Math.round(price) : 0;
+  if (!isUzs && price > 0) {
+    if (p.currency_type !== "USD") throw new Error("Unsupported sales currency");
+    const fx = await getUsdToUzsRate();
+    if (fx.stale || fx.source !== "cbu.uz" || !Number.isFinite(fx.rate) || fx.rate <= 0)
+      throw new Error("Top Mart narxi yangilanmadi: ishonchli USD kursi mavjud emas.");
+    narxUzs = Math.round(price * fx.rate);
+  }
 
   // 1) SKU bo'yicha mavjud qator
   const upd = await pool.query(
@@ -84,7 +92,7 @@ export async function syncSalesCatalog(productName: string): Promise<void> {
        nomi = $2, birlik = $3, faol = 1,
        narx = CASE WHEN $4::boolean AND $5::bigint > 0 THEN $5::bigint ELSE narx END
      WHERE sku = $1`,
-    [sku, String(p.name), birlik, isUzs, isUzs ? Math.round(price) : 0]
+    [sku, String(p.name), birlik, true, narxUzs]
   );
   if ((upd.rowCount ?? 0) > 0) return;
 
@@ -97,13 +105,6 @@ export async function syncSalesCatalog(productName: string): Promise<void> {
     [String(p.name)]
   );
   // UZS bo'lmasa yoki narx 0 bo'lsa — jonli kursda UZS'ga aylantiramiz (insert uchun)
-  let narxUzs = isUzs ? Math.round(price) : 0;
-  if (!isUzs && price > 0) {
-    try {
-      const { rate } = await getUsdToUzsRate();
-      narxUzs = Math.round(price * rate);
-    } catch { narxUzs = 0; }
-  }
   if (byName.rows.length > 0) {
     await pool.query(
       `UPDATE distribution.mahsulotlar SET

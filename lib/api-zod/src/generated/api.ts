@@ -919,6 +919,22 @@ export const GetVehicleDistributionPilotStockResponse = zod.object({
 }).describe('Read model of the pilot vehicle warehouse stock. When not bootstrapped, vehicle and warehouse are null, items is empty, and every total is zero. Stock items include rows with nonzero quantity or weight, sorted by productName.')
 
 
+export const GetVehicleDistributionPilotDailySalesQueryParams = zod.object({
+  "date": zod.date()
+})
+
+export const GetVehicleDistributionPilotDailySalesResponse = zod.object({
+  "date": zod.string(),
+  "totalPieces": zod.number(),
+  "totalKg": zod.number(),
+  "items": zod.array(zod.object({
+  "product": zod.string(),
+  "unit": zod.enum(['dona', 'kg']),
+  "quantity": zod.number()
+}))
+})
+
+
 /**
  * Authenticated read-only audit history of stock movements that touch the single pilot vehicle warehouse (either as source or destination). The pilot vehicle and its expected vehicle warehouse are resolved entirely server-side — the request takes no vehicle or warehouse input. Only rows where the pilot vehicle warehouse is the from OR to warehouse are ever returned; global movements and other-warehouse-only rows are never exposed. Ordered deterministically by id DESC and paginated via a keyset cursor (beforeId → nextBeforeId). Fails closed (404) unless the feature is enabled, 503 when enabled without schema approval. When the pilot has not been bootstrapped, returns a deterministic not-bootstrapped payload (bootstrapped=false, empty items, null nextBeforeId).
  * @summary Read the pilot vehicle warehouse stock movements (read model)

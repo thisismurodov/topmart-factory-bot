@@ -37,6 +37,8 @@ import type {
   GetDashboardMonthlyParams,
   GetSalaryReportParams,
   GetSalesParams,
+  GetTopmartFinance200,
+  GetTopmartFinanceParams,
   GetVehicleDistributionPilotDailySalesParams,
   GetVehicleDistributionPilotMovementsParams,
   GetVehicleDistributionPilotWeeklySummaryParams,
@@ -111,6 +113,84 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+
+
+export const getGetTopmartFinanceUrl = (params: GetTopmartFinanceParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/topmart/finance?${stringifiedParams}` : `/api/topmart/finance`
+}
+
+export const getTopmartFinance = async (params: GetTopmartFinanceParams, options?: RequestInit): Promise<GetTopmartFinance200> => {
+
+  return customFetch<GetTopmartFinance200>(getGetTopmartFinanceUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTopmartFinanceQueryKey = (params?: GetTopmartFinanceParams,) => {
+    return [
+    `/api/topmart/finance`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetTopmartFinanceQueryOptions = <TData = Awaited<ReturnType<typeof getTopmartFinance>>, TError = ErrorType<unknown>>(params: GetTopmartFinanceParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTopmartFinance>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTopmartFinanceQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTopmartFinance>>> = ({ signal }) => getTopmartFinance(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTopmartFinance>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetTopmartFinanceQueryResult = NonNullable<Awaited<ReturnType<typeof getTopmartFinance>>>
+export type GetTopmartFinanceQueryError = ErrorType<unknown>
+
+
+
+export function useGetTopmartFinance<TData = Awaited<ReturnType<typeof getTopmartFinance>>, TError = ErrorType<unknown>>(
+ params: GetTopmartFinanceParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTopmartFinance>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetTopmartFinanceQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
 
 
 

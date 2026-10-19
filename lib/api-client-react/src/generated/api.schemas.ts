@@ -1142,6 +1142,60 @@ export interface InventoryItem {
   stockKg: number;
 }
 
+export type GetTopmartFinanceParams = {
+from: string;
+to: string;
+};
+
+export type GetTopmartFinance200MetricsItemStatus = typeof GetTopmartFinance200MetricsItemStatus[keyof typeof GetTopmartFinance200MetricsItemStatus];
+
+
+export const GetTopmartFinance200MetricsItemStatus = {
+  recorded: 'recorded',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
+
+export type GetTopmartFinance200MetricsItemScope = typeof GetTopmartFinance200MetricsItemScope[keyof typeof GetTopmartFinance200MetricsItemScope];
+
+
+export const GetTopmartFinance200MetricsItemScope = {
+  period: 'period',
+  current: 'current',
+} as const;
+
+export type GetTopmartFinance200MetricsItemValuesItem = {
+  value: string;
+  currency: string;
+};
+
+export type GetTopmartFinance200MetricsItemDetailsItem = {
+  reference: string;
+  date: string;
+  label: string;
+  value: string;
+  unit: string;
+};
+
+export type GetTopmartFinance200MetricsItem = {
+  id: string;
+  title: string;
+  status: GetTopmartFinance200MetricsItemStatus;
+  scope: GetTopmartFinance200MetricsItemScope;
+  formula: string;
+  source: string;
+  note: string;
+  values: GetTopmartFinance200MetricsItemValuesItem[];
+  details: GetTopmartFinance200MetricsItemDetailsItem[];
+};
+
+export type GetTopmartFinance200 = {
+  from: string;
+  to: string;
+  asOf: string;
+  metrics: GetTopmartFinance200MetricsItem[];
+};
+
 export type GetDashboardMonthlyParams = {
 year?: number;
 month?: number;

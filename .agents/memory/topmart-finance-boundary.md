@@ -14,3 +14,9 @@ For this finance-module work, show the audit and implementation plan before codi
 **Why:** The user explicitly repeated these boundaries when authorizing the audit.
 
 **How to apply:** Use read-only production inspection; implementation and write-path tests must use an isolated database. Check existing startup migrations before starting any new service against a database. Historical balance corrections or production rollout require separate authorization.
+
+The user confirmed that the first delivery must be read-only source integration and dashboard display only. Do not add expense, cash/bank, payment or stock registers as part of that stage. Report test results and remaining gaps at each stage before progressing in the approved order.
+
+**Why:** The user repeated that speed must not introduce incorrect accounting or duplicate sources of truth.
+
+**How to apply:** Keep missing measures explicitly unavailable, especially net profit. Test both SQL/API behavior on an isolated database and the dashboard presentation; distinguish fixture-based verification from live integration.

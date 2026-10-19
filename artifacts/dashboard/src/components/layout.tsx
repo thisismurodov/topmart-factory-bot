@@ -23,10 +23,11 @@ import {
   Activity,
   Truck,
   Waypoints,
+  Landmark,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 
-const NAV_ITEMS = [
+const NAV_ITEMS: { href: string; label: string; icon: typeof Landmark; adminOnly?: boolean }[] = [
   { href: "/dashboard",  label: "Bosh sahifa", icon: LayoutDashboard },
   { href: "/batches",    label: "Partiyalar",  icon: Package },
   { href: "/workers",    label: "Ishchilar",   icon: Users },
@@ -44,6 +45,7 @@ const NAV_ITEMS = [
   { href: "/ish-jarayoni", label: "Ish jarayoni", icon: Activity },
   { href: "/flow-map",   label: "Oqim xaritasi", icon: Waypoints },
   { href: "/distribution", label: "Top Mart", icon: Truck },
+  { href: "/finance",    label: "Umumiy moliya", icon: Landmark, adminOnly: true },
   { href: "/audit",      label: "Audit log",   icon: ClipboardList },
 ];
 
@@ -131,7 +133,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <span className="hidden md:inline font-bold text-lg tracking-tight text-sidebar-foreground uppercase">Diyor Mahsulotlari ERP</span>
         </div>
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.filter((item) => !item.adminOnly || user.role === "admin").map((item) => {
             const active = location.startsWith(item.href);
             return (
               <Link key={item.href} href={item.href}>

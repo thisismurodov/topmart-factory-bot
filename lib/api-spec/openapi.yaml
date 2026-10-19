@@ -23,6 +23,57 @@ tags:
   - name: vehicle-distribution
 
 paths:
+  /topmart/finance:
+    get:
+      operationId: getTopmartFinance
+      tags: [finance]
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string}}
+        - {name: to, in: query, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Read-only recorded finance, never an assertion of audited profit
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, asOf, metrics]
+                properties:
+                  from: {type: string}
+                  to: {type: string}
+                  asOf: {type: string}
+                  metrics:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, status, scope, formula, source, note, values, details]
+                      properties:
+                        id: {type: string}
+                        title: {type: string}
+                        status: {type: string, enum: [recorded, partial, unavailable]}
+                        scope: {type: string, enum: [period, current]}
+                        formula: {type: string}
+                        source: {type: string}
+                        note: {type: string}
+                        values:
+                          type: array
+                          items:
+                            type: object
+                            required: [value, currency]
+                            properties:
+                              value: {type: string}
+                              currency: {type: string}
+                        details:
+                          type: array
+                          items:
+                            type: object
+                            required: [reference, date, label, value, unit]
+                            properties:
+                              reference: {type: string}
+                              date: {type: string}
+                              label: {type: string}
+                              value: {type: string}
+                              unit: {type: string}
   /healthz:
     get:
       operationId: healthCheck

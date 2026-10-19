@@ -8,6 +8,38 @@
 import * as zod from 'zod';
 
 
+export const GetTopmartFinanceQueryParams = zod.object({
+  "from": zod.coerce.string(),
+  "to": zod.coerce.string()
+})
+
+export const GetTopmartFinanceResponse = zod.object({
+  "from": zod.string(),
+  "to": zod.string(),
+  "asOf": zod.string(),
+  "metrics": zod.array(zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "status": zod.enum(['recorded', 'partial', 'unavailable']),
+  "scope": zod.enum(['period', 'current']),
+  "formula": zod.string(),
+  "source": zod.string(),
+  "note": zod.string(),
+  "values": zod.array(zod.object({
+  "value": zod.string(),
+  "currency": zod.string()
+})),
+  "details": zod.array(zod.object({
+  "reference": zod.string(),
+  "date": zod.string(),
+  "label": zod.string(),
+  "value": zod.string(),
+  "unit": zod.string()
+}))
+}))
+})
+
+
 /**
  * @summary Health check
  */

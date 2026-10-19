@@ -16,3 +16,10 @@ description: How to recover deleted distribution-schema data (shops/sales) and h
 - User buyrug'i bilan faqat 2 agent qoldirildi: Navro'zbek (tg 1045077572, role=agent) va Navruzbek Test (tg 8991328594, role=delivery — rolini O'ZGARTIRMA, delivery bot oqimi buziladi; dashboard endi savdosi bor userlarni roldan qat'i nazar ko'rsatadi).
 - Boshqa agentlarning savdo/tashrif/lokatsiya/pul_olish/delivery yozuvlari o'chirildi; BARCHA do'konlar saqlanib, boshqalarniki Navro'zbek hisobiga (agent_id) o'tkazildi.
 - To'liq zaxira: Railway DB'dagi `dist_backup_20260801` sxemasi (15 jadval, tozalashdan OLDINGI holat). pg_dump ishlamaydi (server PG18 vs lokal pg_dump 16) — sxema-nusxa usulini ishlat.
+
+## Faol agentlar doirasi
+Foydalanuvchi faqat avval tasdiqlangan ikki agent faol qolishi kerakligini takroran aytdi. Yangi yoki sinov agentlarini jonli ro‘yxatga o‘zboshimchalik bilan qo‘shmang.
+
+**Why:** Keraksiz profillar jonli dashboardda haqiqiy agentlar qatorida ko‘ringan.
+
+**How to apply:** Ro‘yxatni tozalashda avval bog‘lanishlarni tekshiring va zaxira oling. Tarixni o‘chirish alohida tasdiqlanmasa, faol profilni o‘chiring va kirishini yoping; do‘kon, savdo, qarzdorlik va marshrut tarixini saqlang.

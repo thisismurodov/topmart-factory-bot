@@ -1,0 +1,2971 @@
+{
+  "synthetic": true,
+  "checks": [
+    "fresh loopback PostgreSQL: PID, data_directory and port match; Railway URL absent",
+    "app import schema writes completed on isolated DB before fixtures; no swallowed query errors",
+    "27 synthetic documents: real authenticated customer API confirms initial totals",
+    "injected failure after UPDATE + event INSERT rolls back BOTH",
+    "atomic correction and idempotent retry; 26 other documents including 61/63/71 and all items unchanged; no payments",
+    "real customer summary/history API: 80402176/0/80402176 UZS; 0 paid / 0 partial / 27 pending",
+    "real payments/events/finance API responds; history contains single correction, not payment",
+    "unauthenticated 401, viewer 403 and invalid date 400"
+  ],
+  "productionConnected": false,
+  "isolation": {
+    "host": "127.0.0.1",
+    "port": 45617,
+    "db": "postgres",
+    "dir": "/tmp/topmart-test-pg-TjGJvk"
+  },
+  "before": [
+    {
+      "id": 61,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "252000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "252000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 62,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "1284000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "1284000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 63,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "3200000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "3200000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 64,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "5600000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "5600000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 65,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "6350040.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "6350040.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 66,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "864000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "864000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 67,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "669800.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "669800.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 68,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "349200.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "349200.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 69,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "5229200.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "5229200.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 70,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "7000000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "7000000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 71,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "3420800.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "3420800.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 72,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "2572800.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "2572800.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 73,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "2348400.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "2348400.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 74,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "3366000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "3366000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 75,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "2094000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "2094000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 76,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "1062500.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "1062500.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 77,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "3241200.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "3241200.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 78,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "3528250.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "3528250.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 79,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "932900.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "932900.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 80,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "2510000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "2510000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 81,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "960000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "960000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 82,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "10524800.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "10524800.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 83,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "7260000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "7260000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 84,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "562000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "562000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 85,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "1434576.00",
+      "status": "paid",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "naqd",
+      "paid_amount": "1434576.00",
+      "debt_amount": "0.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 86,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "2571426.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "2571426.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 87,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "1214284.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "1214284.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    }
+  ],
+  "apiAddress": "http://127.0.0.1:38177/api",
+  "profileBefore": {
+    "customer": {
+      "id": 1,
+      "name": "SYNTHETIC 27 document test",
+      "phone": "",
+      "company": "",
+      "address": "",
+      "createdAt": "2026-10-19T10:26:03.173Z"
+    },
+    "stats": {
+      "totalSales": 27,
+      "paidCount": 1,
+      "pendingCount": 26,
+      "partialCount": 0,
+      "usd": {
+        "total": 0,
+        "paid": 0,
+        "debt": 0
+      },
+      "uzs": {
+        "total": 80402176,
+        "paid": 1434576,
+        "debt": 78967600
+      }
+    },
+    "sales": [
+      {
+        "id": 87,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 1214284,
+        "paidAmount": 0,
+        "debtAmount": 1214284,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 1214284,
+            "currency": "UZS",
+            "lineTotal": 1214284
+          }
+        ]
+      },
+      {
+        "id": 86,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 2571426,
+        "paidAmount": 0,
+        "debtAmount": 2571426,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 2571426,
+            "currency": "UZS",
+            "lineTotal": 2571426
+          }
+        ]
+      },
+      {
+        "id": 85,
+        "status": "paid",
+        "note": "",
+        "totalAmount": 1434576,
+        "paidAmount": 1434576,
+        "debtAmount": 0,
+        "paymentType": "naqd",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 1434576,
+            "currency": "UZS",
+            "lineTotal": 1434576
+          }
+        ]
+      },
+      {
+        "id": 84,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 562000,
+        "paidAmount": 0,
+        "debtAmount": 562000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 562000,
+            "currency": "UZS",
+            "lineTotal": 562000
+          }
+        ]
+      },
+      {
+        "id": 83,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 7260000,
+        "paidAmount": 0,
+        "debtAmount": 7260000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 7260000,
+            "currency": "UZS",
+            "lineTotal": 7260000
+          }
+        ]
+      },
+      {
+        "id": 82,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 10524800,
+        "paidAmount": 0,
+        "debtAmount": 10524800,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 10524800,
+            "currency": "UZS",
+            "lineTotal": 10524800
+          }
+        ]
+      },
+      {
+        "id": 81,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 960000,
+        "paidAmount": 0,
+        "debtAmount": 960000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 960000,
+            "currency": "UZS",
+            "lineTotal": 960000
+          }
+        ]
+      },
+      {
+        "id": 80,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 2510000,
+        "paidAmount": 0,
+        "debtAmount": 2510000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 2510000,
+            "currency": "UZS",
+            "lineTotal": 2510000
+          }
+        ]
+      },
+      {
+        "id": 79,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 932900,
+        "paidAmount": 0,
+        "debtAmount": 932900,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 932900,
+            "currency": "UZS",
+            "lineTotal": 932900
+          }
+        ]
+      },
+      {
+        "id": 78,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 3528250,
+        "paidAmount": 0,
+        "debtAmount": 3528250,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 3528250,
+            "currency": "UZS",
+            "lineTotal": 3528250
+          }
+        ]
+      },
+      {
+        "id": 77,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 3241200,
+        "paidAmount": 0,
+        "debtAmount": 3241200,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 3241200,
+            "currency": "UZS",
+            "lineTotal": 3241200
+          }
+        ]
+      },
+      {
+        "id": 76,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 1062500,
+        "paidAmount": 0,
+        "debtAmount": 1062500,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 1062500,
+            "currency": "UZS",
+            "lineTotal": 1062500
+          }
+        ]
+      },
+      {
+        "id": 75,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 2094000,
+        "paidAmount": 0,
+        "debtAmount": 2094000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 2094000,
+            "currency": "UZS",
+            "lineTotal": 2094000
+          }
+        ]
+      },
+      {
+        "id": 74,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 3366000,
+        "paidAmount": 0,
+        "debtAmount": 3366000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 3366000,
+            "currency": "UZS",
+            "lineTotal": 3366000
+          }
+        ]
+      },
+      {
+        "id": 73,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 2348400,
+        "paidAmount": 0,
+        "debtAmount": 2348400,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 2348400,
+            "currency": "UZS",
+            "lineTotal": 2348400
+          }
+        ]
+      },
+      {
+        "id": 72,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 2572800,
+        "paidAmount": 0,
+        "debtAmount": 2572800,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 2572800,
+            "currency": "UZS",
+            "lineTotal": 2572800
+          }
+        ]
+      },
+      {
+        "id": 71,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 3420800,
+        "paidAmount": 0,
+        "debtAmount": 3420800,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 3420800,
+            "currency": "UZS",
+            "lineTotal": 3420800
+          }
+        ]
+      },
+      {
+        "id": 70,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 7000000,
+        "paidAmount": 0,
+        "debtAmount": 7000000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 7000000,
+            "currency": "UZS",
+            "lineTotal": 7000000
+          }
+        ]
+      },
+      {
+        "id": 69,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 5229200,
+        "paidAmount": 0,
+        "debtAmount": 5229200,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 5229200,
+            "currency": "UZS",
+            "lineTotal": 5229200
+          }
+        ]
+      },
+      {
+        "id": 68,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 349200,
+        "paidAmount": 0,
+        "debtAmount": 349200,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 349200,
+            "currency": "UZS",
+            "lineTotal": 349200
+          }
+        ]
+      },
+      {
+        "id": 67,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 669800,
+        "paidAmount": 0,
+        "debtAmount": 669800,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 669800,
+            "currency": "UZS",
+            "lineTotal": 669800
+          }
+        ]
+      },
+      {
+        "id": 66,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 864000,
+        "paidAmount": 0,
+        "debtAmount": 864000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 864000,
+            "currency": "UZS",
+            "lineTotal": 864000
+          }
+        ]
+      },
+      {
+        "id": 65,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 6350040,
+        "paidAmount": 0,
+        "debtAmount": 6350040,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 6350040,
+            "currency": "UZS",
+            "lineTotal": 6350040
+          }
+        ]
+      },
+      {
+        "id": 64,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 5600000,
+        "paidAmount": 0,
+        "debtAmount": 5600000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 5600000,
+            "currency": "UZS",
+            "lineTotal": 5600000
+          }
+        ]
+      },
+      {
+        "id": 63,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 3200000,
+        "paidAmount": 0,
+        "debtAmount": 3200000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 3200000,
+            "currency": "UZS",
+            "lineTotal": 3200000
+          }
+        ]
+      },
+      {
+        "id": 62,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 1284000,
+        "paidAmount": 0,
+        "debtAmount": 1284000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 1284000,
+            "currency": "UZS",
+            "lineTotal": 1284000
+          }
+        ]
+      },
+      {
+        "id": 61,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 252000,
+        "paidAmount": 0,
+        "debtAmount": 252000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 252000,
+            "currency": "UZS",
+            "lineTotal": 252000
+          }
+        ]
+      }
+    ]
+  },
+  "after": [
+    {
+      "id": 61,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "252000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "252000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 62,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "1284000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "1284000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 63,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "3200000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "3200000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 64,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "5600000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "5600000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 65,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "6350040.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "6350040.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 66,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "864000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "864000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 67,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "669800.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "669800.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 68,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "349200.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "349200.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 69,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "5229200.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "5229200.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 70,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "7000000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "7000000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 71,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "3420800.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "3420800.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 72,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "2572800.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "2572800.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 73,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "2348400.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "2348400.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 74,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "3366000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "3366000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 75,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "2094000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "2094000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 76,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "1062500.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "1062500.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 77,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "3241200.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "3241200.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 78,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "3528250.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "3528250.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 79,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "932900.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "932900.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 80,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "2510000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "2510000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 81,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "960000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "960000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 82,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "10524800.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "10524800.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 83,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "7260000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "7260000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 84,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "562000.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "562000.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 85,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "1434576.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "naqd",
+      "paid_amount": "0.00",
+      "debt_amount": "1434576.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 86,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "2571426.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "2571426.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    },
+    {
+      "id": 87,
+      "customer_id": 1,
+      "customer_name": "",
+      "product": "SYNTHETIC item",
+      "quantity": 0,
+      "weight_kg": "0.000",
+      "unit_price": "0.00",
+      "total_amount": "1214284.00",
+      "status": "pending",
+      "note": "",
+      "created_at": "2026-10-19T04:00:00.000Z",
+      "currency": "UZS",
+      "payment_type": "nasiya",
+      "paid_amount": "0.00",
+      "debt_amount": "1214284.00",
+      "topmart_warehouse_id": 1,
+      "operation_key": null,
+      "request_fingerprint": null
+    }
+  ],
+  "profileAfter": {
+    "customer": {
+      "id": 1,
+      "name": "SYNTHETIC 27 document test",
+      "phone": "",
+      "company": "",
+      "address": "",
+      "createdAt": "2026-10-19T10:26:03.173Z"
+    },
+    "stats": {
+      "totalSales": 27,
+      "paidCount": 0,
+      "pendingCount": 27,
+      "partialCount": 0,
+      "usd": {
+        "total": 0,
+        "paid": 0,
+        "debt": 0
+      },
+      "uzs": {
+        "total": 80402176,
+        "paid": 0,
+        "debt": 80402176
+      }
+    },
+    "sales": [
+      {
+        "id": 87,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 1214284,
+        "paidAmount": 0,
+        "debtAmount": 1214284,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 1214284,
+            "currency": "UZS",
+            "lineTotal": 1214284
+          }
+        ]
+      },
+      {
+        "id": 86,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 2571426,
+        "paidAmount": 0,
+        "debtAmount": 2571426,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 2571426,
+            "currency": "UZS",
+            "lineTotal": 2571426
+          }
+        ]
+      },
+      {
+        "id": 85,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 1434576,
+        "paidAmount": 0,
+        "debtAmount": 1434576,
+        "paymentType": "naqd",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 1434576,
+            "currency": "UZS",
+            "lineTotal": 1434576
+          }
+        ]
+      },
+      {
+        "id": 84,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 562000,
+        "paidAmount": 0,
+        "debtAmount": 562000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 562000,
+            "currency": "UZS",
+            "lineTotal": 562000
+          }
+        ]
+      },
+      {
+        "id": 83,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 7260000,
+        "paidAmount": 0,
+        "debtAmount": 7260000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 7260000,
+            "currency": "UZS",
+            "lineTotal": 7260000
+          }
+        ]
+      },
+      {
+        "id": 82,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 10524800,
+        "paidAmount": 0,
+        "debtAmount": 10524800,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 10524800,
+            "currency": "UZS",
+            "lineTotal": 10524800
+          }
+        ]
+      },
+      {
+        "id": 81,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 960000,
+        "paidAmount": 0,
+        "debtAmount": 960000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 960000,
+            "currency": "UZS",
+            "lineTotal": 960000
+          }
+        ]
+      },
+      {
+        "id": 80,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 2510000,
+        "paidAmount": 0,
+        "debtAmount": 2510000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 2510000,
+            "currency": "UZS",
+            "lineTotal": 2510000
+          }
+        ]
+      },
+      {
+        "id": 79,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 932900,
+        "paidAmount": 0,
+        "debtAmount": 932900,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 932900,
+            "currency": "UZS",
+            "lineTotal": 932900
+          }
+        ]
+      },
+      {
+        "id": 78,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 3528250,
+        "paidAmount": 0,
+        "debtAmount": 3528250,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 3528250,
+            "currency": "UZS",
+            "lineTotal": 3528250
+          }
+        ]
+      },
+      {
+        "id": 77,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 3241200,
+        "paidAmount": 0,
+        "debtAmount": 3241200,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 3241200,
+            "currency": "UZS",
+            "lineTotal": 3241200
+          }
+        ]
+      },
+      {
+        "id": 76,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 1062500,
+        "paidAmount": 0,
+        "debtAmount": 1062500,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 1062500,
+            "currency": "UZS",
+            "lineTotal": 1062500
+          }
+        ]
+      },
+      {
+        "id": 75,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 2094000,
+        "paidAmount": 0,
+        "debtAmount": 2094000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 2094000,
+            "currency": "UZS",
+            "lineTotal": 2094000
+          }
+        ]
+      },
+      {
+        "id": 74,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 3366000,
+        "paidAmount": 0,
+        "debtAmount": 3366000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 3366000,
+            "currency": "UZS",
+            "lineTotal": 3366000
+          }
+        ]
+      },
+      {
+        "id": 73,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 2348400,
+        "paidAmount": 0,
+        "debtAmount": 2348400,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 2348400,
+            "currency": "UZS",
+            "lineTotal": 2348400
+          }
+        ]
+      },
+      {
+        "id": 72,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 2572800,
+        "paidAmount": 0,
+        "debtAmount": 2572800,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 2572800,
+            "currency": "UZS",
+            "lineTotal": 2572800
+          }
+        ]
+      },
+      {
+        "id": 71,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 3420800,
+        "paidAmount": 0,
+        "debtAmount": 3420800,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 3420800,
+            "currency": "UZS",
+            "lineTotal": 3420800
+          }
+        ]
+      },
+      {
+        "id": 70,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 7000000,
+        "paidAmount": 0,
+        "debtAmount": 7000000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 7000000,
+            "currency": "UZS",
+            "lineTotal": 7000000
+          }
+        ]
+      },
+      {
+        "id": 69,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 5229200,
+        "paidAmount": 0,
+        "debtAmount": 5229200,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 5229200,
+            "currency": "UZS",
+            "lineTotal": 5229200
+          }
+        ]
+      },
+      {
+        "id": 68,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 349200,
+        "paidAmount": 0,
+        "debtAmount": 349200,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 349200,
+            "currency": "UZS",
+            "lineTotal": 349200
+          }
+        ]
+      },
+      {
+        "id": 67,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 669800,
+        "paidAmount": 0,
+        "debtAmount": 669800,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 669800,
+            "currency": "UZS",
+            "lineTotal": 669800
+          }
+        ]
+      },
+      {
+        "id": 66,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 864000,
+        "paidAmount": 0,
+        "debtAmount": 864000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 864000,
+            "currency": "UZS",
+            "lineTotal": 864000
+          }
+        ]
+      },
+      {
+        "id": 65,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 6350040,
+        "paidAmount": 0,
+        "debtAmount": 6350040,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 6350040,
+            "currency": "UZS",
+            "lineTotal": 6350040
+          }
+        ]
+      },
+      {
+        "id": 64,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 5600000,
+        "paidAmount": 0,
+        "debtAmount": 5600000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 5600000,
+            "currency": "UZS",
+            "lineTotal": 5600000
+          }
+        ]
+      },
+      {
+        "id": 63,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 3200000,
+        "paidAmount": 0,
+        "debtAmount": 3200000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 3200000,
+            "currency": "UZS",
+            "lineTotal": 3200000
+          }
+        ]
+      },
+      {
+        "id": 62,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 1284000,
+        "paidAmount": 0,
+        "debtAmount": 1284000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 1284000,
+            "currency": "UZS",
+            "lineTotal": 1284000
+          }
+        ]
+      },
+      {
+        "id": 61,
+        "status": "pending",
+        "note": "",
+        "totalAmount": 252000,
+        "paidAmount": 0,
+        "debtAmount": 252000,
+        "paymentType": "nasiya",
+        "currency": "UZS",
+        "createdAt": "2026-10-19T04:00:00.000Z",
+        "items": [
+          {
+            "productName": "SYNTHETIC aggregate item",
+            "saleType": "dona",
+            "quantity": 1,
+            "unitPrice": 252000,
+            "currency": "UZS",
+            "lineTotal": 252000
+          }
+        ]
+      }
+    ]
+  },
+  "payments": {
+    "status": 200,
+    "body": []
+  },
+  "events": {
+    "status": 200,
+    "body": [
+      {
+        "id": 2,
+        "eventType": "payment_classification_corrected",
+        "description": "SYNTHETIC test: paid/1434576/0 -> pending/0/1434576; not a cash movement",
+        "amount": null,
+        "currency": "UZS",
+        "userId": null,
+        "createdAt": "2026-10-19T10:26:03.348Z"
+      }
+    ]
+  },
+  "finance": {
+    "status": 200,
+    "body": {
+      "from": "2026-10-19",
+      "to": "2026-10-19",
+      "asOf": "2026-10-19T10:26:03.389Z",
+      "metrics": [
+        {
+          "id": "revenue",
+          "title": "Qayd etilgan savdo tushumi",
+          "status": "recorded",
+          "scope": "period",
+          "formula": "Davrdagi active/posted savdolar jami summasi",
+          "source": "distribution.savdolar",
+          "note": "Bu pul tushumi yoki foyda emas. Eski vaqt yozuvlari bazada saqlangan kalendar sana bo‘yicha olinadi; tasdiqlangan audit natijasi emas.",
+          "values": [
+            {
+              "currency": "UZS",
+              "value": "0"
+            }
+          ],
+          "details": []
+        },
+        {
+          "id": "collections",
+          "title": "Qayd etilgan pul yig‘imlari",
+          "status": "partial",
+          "scope": "period",
+          "formula": "Davrdagi pul_olish.summa yig‘indisi",
+          "source": "distribution.pul_olish",
+          "note": "Faqat pul olish yozuvlari. Naqd savdo, avans ishlatilishi va yig‘imlar to‘liq bog‘lanmagan; jami haqiqiy tushum deb qabul qilmang.",
+          "values": [
+            {
+              "currency": "UZS",
+              "value": "0"
+            }
+          ],
+          "details": []
+        },
+        {
+          "id": "receivables",
+          "title": "Mijozlarning joriy qarzi",
+          "status": "recorded",
+          "scope": "current",
+          "formula": "Musbat nasiya.qoldiq yig‘indisi",
+          "source": "distribution.nasiya",
+          "note": "Bugungi qoldiq; tanlangan davr oxiridagi qarz emas. Muddat mavjud bo‘lmasa muddati o‘tgan deb belgilanmaydi. Avans alohida.",
+          "values": [
+            {
+              "currency": "UZS",
+              "value": "0"
+            }
+          ],
+          "details": []
+        },
+        {
+          "id": "diyor",
+          "title": "Diyor oldidagi qayd etilgan qarz",
+          "status": "partial",
+          "scope": "current",
+          "formula": "Har kirim bo‘yicha saqlangan qarz; aks holda max(0, jami − qayd etilgan to‘lov)",
+          "source": "sales + distribution.topmart_config; mavjud debts qoidasi",
+          "note": "Joriy holat. paid_amount alohida to‘lov hujjati bilan bir xil emas; to‘lov tarixining to‘liqligi tasdiqlanmagan. Valyutalar qo‘shilmaydi.",
+          "values": [
+            {
+              "currency": "UZS",
+              "value": "80402176.00"
+            }
+          ],
+          "details": [
+            {
+              "reference": "61",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 252000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "252000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "62",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 1284000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "1284000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "63",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 3200000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "3200000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "64",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 5600000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "5600000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "65",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 6350040.00; to‘langan deb qayd etilgan 0.00",
+              "value": "6350040.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "66",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 864000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "864000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "67",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 669800.00; to‘langan deb qayd etilgan 0.00",
+              "value": "669800.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "68",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 349200.00; to‘langan deb qayd etilgan 0.00",
+              "value": "349200.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "69",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 5229200.00; to‘langan deb qayd etilgan 0.00",
+              "value": "5229200.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "70",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 7000000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "7000000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "71",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 3420800.00; to‘langan deb qayd etilgan 0.00",
+              "value": "3420800.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "72",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 2572800.00; to‘langan deb qayd etilgan 0.00",
+              "value": "2572800.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "73",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 2348400.00; to‘langan deb qayd etilgan 0.00",
+              "value": "2348400.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "74",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 3366000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "3366000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "75",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 2094000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "2094000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "76",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 1062500.00; to‘langan deb qayd etilgan 0.00",
+              "value": "1062500.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "77",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 3241200.00; to‘langan deb qayd etilgan 0.00",
+              "value": "3241200.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "78",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 3528250.00; to‘langan deb qayd etilgan 0.00",
+              "value": "3528250.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "79",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 932900.00; to‘langan deb qayd etilgan 0.00",
+              "value": "932900.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "80",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 2510000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "2510000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "81",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 960000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "960000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "82",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 10524800.00; to‘langan deb qayd etilgan 0.00",
+              "value": "10524800.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "83",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 7260000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "7260000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "84",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 562000.00; to‘langan deb qayd etilgan 0.00",
+              "value": "562000.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "85",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 1434576.00; to‘langan deb qayd etilgan 0.00",
+              "value": "1434576.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "86",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 2571426.00; to‘langan deb qayd etilgan 0.00",
+              "value": "2571426.00",
+              "unit": "UZS"
+            },
+            {
+              "reference": "87",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor: kirim 1214284.00; to‘langan deb qayd etilgan 0.00",
+              "value": "1214284.00",
+              "unit": "UZS"
+            }
+          ]
+        },
+        {
+          "id": "diyorPayments",
+          "title": "Diyorga to‘lov hujjatlari",
+          "status": "partial",
+          "scope": "period",
+          "formula": "Tanlangan davrdagi sale_payments yozuvlari",
+          "source": "sale_payments → sales → topmart_config",
+          "note": "Dastlabki kirimda qayd etilgan to‘lovlar bu tarixda bo‘lmasligi mumkin. Hujjat yo‘qligi to‘lov bo‘lmaganini isbotlamaydi.",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "advances",
+          "title": "Mijozlarning qayd etilgan avansi",
+          "status": "recorded",
+          "scope": "current",
+          "formula": "Musbat mijoz_balans.balans yig‘indisi",
+          "source": "distribution.mijoz_balans",
+          "note": "Avans yangi savdo yoki foyda emas; qarzdan yashirin ayirilmaydi.",
+          "values": [
+            {
+              "currency": "UZS",
+              "value": "0"
+            }
+          ],
+          "details": []
+        },
+        {
+          "id": "inventory",
+          "title": "Ombor aktivlarining tannarx qiymati",
+          "status": "unavailable",
+          "scope": "current",
+          "formula": "Har bir qolgan partiya miqdori × tasdiqlangan kirim tannarxi",
+          "source": "inventory; topmart_config; stock_transferred vehicle_handoffs",
+          "note": "C-03 va undan yuk olgan mashinalar qoldig‘i quyida. Tarixiy tannarx qamrovi to‘liq emas; joriy katalog narxi ishlatilmaydi. Transfer aktivlarni ko‘paytirmaydi.",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "cashReceived",
+          "title": "Haqiqatan kelib tushgan jami pul",
+          "formula": "Yangi pul kirimlari; avans ishlatilishi va takror yozuvlarsiz",
+          "source": "pul_olish; savdolar; mijoz_balans",
+          "note": "Naqd savdo, avans va pul yig‘imlari orasidagi bog‘lanish to‘liq emas. Qayd etilgan yig‘imlar bu ko‘rsatkichning o‘rnini bosmaydi.",
+          "status": "unavailable",
+          "scope": "period",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "cash",
+          "title": "Top Mart pul mablag‘lari",
+          "formula": "Boshlang‘ich qoldiq + tasdiqlangan kirim − chiqim",
+          "source": "pul_olish; sale_payments",
+          "note": "Kassa/bank boshlang‘ich qoldiqlari va to‘liq pul harakatlari mavjud emas.",
+          "status": "unavailable",
+          "scope": "current",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "otherPayables",
+          "title": "Boshqa yetkazib beruvchilar qarzi",
+          "formula": "Xarid majburiyati − to‘lovlar",
+          "source": "topmart_external_purchase_receipts",
+          "note": "Xarid qiymati bor, ammo to‘langan/to‘lanmaganini ajratuvchi to‘liq tarix yo‘q.",
+          "status": "unavailable",
+          "scope": "current",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "expenses",
+          "title": "Operatsion xarajatlar",
+          "formula": "Tasdiqlangan Top Mart operatsion xarajatlari",
+          "source": "Alohida Top Mart xarajat manbasi aniqlanmagan",
+          "note": "Diyor maoshi va ishlab chiqarish xarajatlari bu yerga qo‘shilmaydi.",
+          "status": "unavailable",
+          "scope": "period",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "delivery",
+          "title": "Delivery xarajatlari",
+          "formula": "Tasdiqlangan delivery xarajatlari",
+          "source": "Moliyaviy xarajat manbasi mavjud emas",
+          "note": "Marshrut borligi xarajat summasini isbotlamaydi.",
+          "status": "unavailable",
+          "scope": "period",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "cogs",
+          "title": "Sotilgan mahsulotlar tannarxi",
+          "formula": "Sotuvga ajratilgan kirim partiyalarining tannarxi",
+          "source": "topmart_external_cost_allocations; sale_items; vehicle_sale_allocations",
+          "note": "Tashqi xaridlar uchun qisman taqsimot bor. Barcha Diyor va tashqi savdolar qamrovi tasdiqlanmagan; joriy narxdan taxmin qilinmaydi.",
+          "status": "unavailable",
+          "scope": "period",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "grossProfit",
+          "title": "Yalpi foyda",
+          "formula": "Savdo tushumi − to‘liq tasdiqlangan sotuv tannarxi",
+          "source": "savdolar; kirim tannarxi taqsimotlari",
+          "note": "Tannarx qamrovi yetarli emas.",
+          "status": "unavailable",
+          "scope": "period",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "netProfit",
+          "title": "Sof operatsion foyda",
+          "formula": "Yalpi foyda − delivery − komissiya − boshqa operatsion xarajatlar",
+          "source": "Tasdiqlangan tannarx va Top Mart xarajatlari",
+          "note": "Tannarx hamda xarajatlar to‘liq bo‘lmagani uchun tasdiqlangan foyda ko‘rsatilmaydi.",
+          "status": "unavailable",
+          "scope": "period",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "diyorPurchases",
+          "title": "Diyordan qayd etilgan xaridlar",
+          "scope": "period",
+          "status": "partial",
+          "formula": "Top Mart mijoziga va markaziy omboriga bog‘langan kirim hujjatlari jami",
+          "source": "sales → distribution.topmart_config",
+          "note": "Diyor daromadi Top Mart uchun xarid hisoblanadi. Bu to‘lov yoki sotilgan tovar tannarxi emas. Tarixiy hujjatlar to‘liqligi tasdiqlanmagan; valyutalar alohida.",
+          "values": [
+            {
+              "currency": "UZS",
+              "value": "80402176.00"
+            }
+          ],
+          "details": [
+            {
+              "reference": "61",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #61",
+              "value": "252000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "62",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #62",
+              "value": "1284000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "63",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #63",
+              "value": "3200000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "64",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #64",
+              "value": "5600000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "65",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #65",
+              "value": "6350040.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "66",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #66",
+              "value": "864000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "67",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #67",
+              "value": "669800.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "68",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #68",
+              "value": "349200.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "69",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #69",
+              "value": "5229200.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "70",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #70",
+              "value": "7000000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "71",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #71",
+              "value": "3420800.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "72",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #72",
+              "value": "2572800.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "73",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #73",
+              "value": "2348400.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "74",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #74",
+              "value": "3366000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "75",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #75",
+              "value": "2094000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "76",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #76",
+              "value": "1062500.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "77",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #77",
+              "value": "3241200.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "78",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #78",
+              "value": "3528250.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "79",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #79",
+              "value": "932900.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "80",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #80",
+              "value": "2510000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "81",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #81",
+              "value": "960000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "82",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #82",
+              "value": "10524800.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "83",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #83",
+              "value": "7260000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "84",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #84",
+              "value": "562000.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "85",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #85",
+              "value": "1434576.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "86",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #86",
+              "value": "2571426.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            },
+            {
+              "reference": "87",
+              "date": "2026-10-19 04:00:00+00",
+              "label": "Diyor kirim hujjati #87",
+              "value": "1214284.00",
+              "unit": "UZS",
+              "total": "80402176.00"
+            }
+          ]
+        },
+        {
+          "id": "externalPurchases",
+          "title": "Tashqi xarid hujjatlari",
+          "scope": "period",
+          "status": "recorded",
+          "formula": "Davrdagi markaziy ombor kirimlarining total_cost yig‘indisi",
+          "source": "distribution.topmart_external_purchase_receipts",
+          "note": "UZSdagi xarid hujjatlari; to‘langan summa yoki yetkazib beruvchi qarzi emas. Harakat raqami tafsilotda. Hujjatlar tarixining to‘liqligi audit qilinmagan.",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "documentedExternalCost",
+          "title": "Hujjatga bog‘langan tashqi sotuv tannarxi",
+          "scope": "period",
+          "status": "unavailable",
+          "formula": "Faol sotuv satriga va asl kirimga bog‘langan mavjud allocated_cost yig‘indisi",
+          "source": "topmart_external_cost_allocations → topmart_external_purchase_receipts; savdo_tafsilot → savdolar",
+          "note": "Faqat mavjud taqsimot hujjatlari. Umumiy tannarx emas: Diyor tovarlari, yetishmayotgan taqsimotlar va qaytarishlar qamrovi tasdiqlanmagan. Shu summadan umumiy foyda hisoblanmaydi.",
+          "values": [],
+          "details": []
+        },
+        {
+          "id": "reconciliation",
+          "title": "Qarz, avans va yig‘imlarni solishtirish",
+          "scope": "current",
+          "status": "unavailable",
+          "formula": "Hujjatlarni alohida ko‘rsatish; joriy qarzdan davr yig‘imi ayirilmaydi",
+          "source": "distribution.nasiya; distribution.mijoz_balans; distribution.pul_olish",
+          "note": "Tafsilotlarda joriy qarz/avans va tanlangan davr yig‘imlari alohida belgilangan. To‘lov–qarz–avans bog‘lanishi va boshlang‘ich qoldiq to‘liq tasdiqlanmagan: solishtirish natijasi hamda farq hisoblanmaydi. Bularni qo‘shib jami pul deb qabul qilmang.",
+          "values": [],
+          "details": []
+        }
+      ]
+    }
+  },
+  "result": "PASS",
+  "cleanedUp": true
+}

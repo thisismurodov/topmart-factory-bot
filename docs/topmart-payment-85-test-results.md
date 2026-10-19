@@ -1,5 +1,151 @@
 # Top Mart — #85 hujjatini test muhitida tuzatish natijasi
 
+## Yangilangan natija — ruxsatli lokal sinov, 2026-10-19
+
+**PASS — faqat sun’iy nazorat to‘plami va yangi lokal test PostgreSQLda.**
+Quyidagi avvalgi BLOCKED hisobot arxiv sifatida qoldirildi; joriy natija ushbu
+yangilangan bo‘limda. Production tuzatilmadi, unga ulanilmadi.
+
+### Dalil va qayta bajarish
+
+- Test-only ssenariy: `artifacts/api-server/test/payment-85-isolated.ts`.
+- Saqlangan DB before/after, haqiqiy API javoblari, izolyatsiya va cleanup:
+  `docs/topmart-payment-85-test-evidence.json`.
+- Bajarilgan buyruq:
+
+```sh
+env -i PATH="$PATH" HOME="$HOME" LANG=C.UTF-8 \
+  pnpm --filter @workspace/scripts exec tsx \
+  ../artifacts/api-server/test/payment-85-isolated.ts
+```
+
+Bu buyruq yangi vaqtinchalik DB/API yaratadi va yakunda yopadi. Mavjud bazaga
+qarshi correction vositasi emas. Uni production uchun ishlatish taqiqlanadi.
+
+### Izolyatsiya va startup nazorati
+
+1. Jarayon bo‘sh environment bilan ochildi. Application importidan oldin
+   `DATABASE_URL` va `RAILWAY_DATABASE_URL` yo‘qligi assert bilan tasdiqlandi.
+   Keyin faqat helper yaratgan yangi `127.0.0.1` PostgreSQL URL berildi;
+   Railway URL qo‘yilmadi. Workspace sirlarining qiymatlari o‘qilmadi.
+2. SQL server host/port/data_directory qiymatlari, postmaster PID fayli va
+   `/proc/.../cmdline` mosligi tekshirildi. Begona lokal baza yoki tunnelga
+   shunchaki ishonish o‘rniga yangi cluster jarayoni tekshirildi.
+3. Mavjud bot/API initializerlari faqat shu lokal URL bilan ishladi. Bu yangi
+   test bazasida schema tayyorlash bo‘lib, production schema o‘zgarishi emas.
+4. `app.ts` importidagi querylar vaqtincha test harness orqali kuzatildi:
+   barcha chained querylar tugashi kutildi, yutilgan SQL xatolari yo‘qligi
+   tekshirildi. Shundan keyingina 27 hujjat yozildi. Productiondagi
+   `ensureSalesSchema`/`ensureCustomerColumns` yoki startup kodi o‘zgartirilmadi.
+5. `index.ts` ochilmadi: printer monitor va route-score worker ishga tushmadi.
+   Setupdan keyin dummy bot token ham olib tashlandi.
+6. Haqiqiy Express API faqat `127.0.0.1`da tanlangan bo‘sh portda tingladi.
+   Haqiqiy login va Bearer auth ishlatildi; javoblar mock qilinmadi.
+
+### Sun’iy ma’lumotlar chegarasi
+
+27 hujjat summasi saqlangan correction auditining **faqat hujjatma-hujjat
+jadvalidan** olindi. Alohida test mijoz, ombor va foydalanuvchilar yaratildi.
+Mahsulot satri va sana aniq sun’iy: har hujjatga bitta `SYNTHETIC aggregate
+item`, 1 dona, narxi hujjat summasiga teng; sana 2026-10-19 09:00 +05:00.
+Bu haqiqiy mahsulot, miqdor, sana yoki ombor harakati haqidagi dalil emas.
+
+Boshlang‘ich payment/event jadvallari target uchun bo‘sh edi. Mavjud umumiy
+finance rigidagi 1000 UZS xarid/200 UZS payment ishlatilmadi.
+
+### Boshlang‘ich, o‘zgarish va yakuniy holat
+
+| Ko‘rsatkich | Boshlang‘ich | Yakuniy |
+|---|---:|---:|
+| #85 status | paid | pending |
+| #85 paid_amount, UZS | 1 434 576 | 0 |
+| #85 debt_amount, UZS | 0 | 1 434 576 |
+| Jami xarid, UZS | 80 402 176 | 80 402 176 |
+| Jami paid, UZS | 1 434 576 | 0 |
+| Jami qarz, UZS | 78 967 600 | 80 402 176 |
+| Paid / partial / pending | 1 / 0 / 26 | 0 / 0 / 27 |
+| sale_payments qatorlari | 0 | 0 |
+| #85 correction eventi | 0 | 1 |
+
+Correction tranzaksiyasida #85 `FOR UPDATE` bilan qulflandi; mijoz, valyuta,
+summa, status, paid/debt va payment yo‘qligi qayta tekshirildi.
+Faqat status/paid_amount/debt_amount yangilandi. Xuddi shu tranzaksiyada
+oldingi/yangi qiymatlarni va “pul harakati emas” mazmunini saqlagan
+`payment_classification_corrected` eventi yozildi.
+
+- UPDATE va event INSERTdan keyin ataylab xato kiritildi: **ikkalasi ham
+  rollback bo‘ldi**, barcha sales before snapshotga teng, event jadvali bo‘sh.
+- Keyingi urinish COMMIT bo‘ldi.
+- Qayta chaqirish `unchanged` qaytardi; ikkinchi event va qarz qo‘shilmadi.
+- Barcha boshqa 26 hujjat **barcha sales maydonlari bo‘yicha** teng qoldi,
+  jumladan #61/#63/#71. Barcha item satrlari ham o‘zgarishsiz.
+
+### Haqiqiy API dalillari
+
+| Tekshiruv | Natija |
+|---|---|
+| Test admin login | HTTP 200, haqiqiy session |
+| Mijoz profile boshlang‘ich UZS | 80 402 176 / 1 434 576 / 78 967 600 |
+| Mijoz profile yakuniy UZS | 80 402 176 / 0 / 80 402 176 |
+| Profile sales tarixi | 27 qator; #85 pending, paid 0, debt 1 434 576 |
+| `GET /api/sales/85/payments` | HTTP 200, `[]` |
+| `GET /api/sales/85/events` | HTTP 200, aynan 1 correction; payment eventi emas |
+| `GET /api/topmart/finance?from=2026-10-19&to=2026-10-19` | HTTP 200; Diyor qarzi va xaridi 80 402 176 UZS; payment qiymatlari bo‘sh |
+| Authsiz profile | HTTP 401 |
+| Viewer, to‘g‘ri sana bilan finance | HTTP 403 |
+| Admin, noto‘g‘ri sana bilan finance | HTTP 400 |
+
+Finance natijasidagi `partial`/`unavailable` ishonchlilik holatlari o‘zgarishsiz
+saqlandi. Payment yozuvi yo‘qligi tarixning to‘liqligi yoki sof foyda
+tasdiqlandi degani emas. Browser UI avtomatlashtirilgan sinovi bajarilmadi:
+bu bosqichda mijozlar xulosasi va tarixi haqiqiy HTTP API orqali tekshirildi.
+
+### Regressiya
+
+Alohida yangi lokal clusterda, bo‘sh environment bilan
+`scripts/src/v1-isolated-tests.ts` orqali **7 suite / 168 test o‘tdi**:
+
+| Suite | O‘tgan testlar |
+|---|---:|
+| vehicle-handoff | 116 |
+| generic-inventory-vehicle-guard.integration | 18 |
+| vehicle-handoff-f3-f4-upgrade | 12 |
+| inventory-v2-movement-weight | 6 |
+| field-sale-parity | 11 |
+| topmart-sale-credit | 3 |
+| vehicle-daily-sales | 2 |
+
+Vitest yakuni: 7/7 fayl, 168/168 test, 12.62s; 2026-10-19 10:26:11 UTC
+boshlangan. `pg` clientida bir vaqtning o‘zida query chaqirish haqidagi
+deprecation warning bor; testlar yiqilmadi. Bu barcha loyiha testlari yoki
+maosh modulining alohida to‘liq regressiyasi bajarildi degani emas.
+
+### Qolgan cheklov va yakuniy baza holati
+
+**`payment_type=naqd` o‘zgartirilmadi.** Ruxsat berilgan uchta maydon tuzalgan,
+ammo API sales tarixida `pending/naqd` qolmoqda. Shu bois naqd/nasiya
+tasnifi to‘liq tuzatildi deb xulosa qilinmaydi. Uni almashtirish alohida
+tasdiqlanadigan scope; bu testda qo‘shimcha o‘zgarish qilinmadi.
+
+Yakuniy DB qatorlari va API javoblari JSON dalil fayliga yozildi. Shundan
+keyin test HTTP server, pool va shu test yaratgan vaqtinchalik PG yopildi,
+cluster katalogi helper orqali olib tashlandi (`cleanedUp: true`).
+Qayd etilgan “yakuniy holat” — cleanupdan oldingi snapshot, saqlanayotgan
+doimiy test bazasi emas. Regressiya runneri ham o‘z clusterini tozaladi.
+
+Tayyorlashda uchta test harness nomuvofiqligi tuzatildi: inet matnidagi `/32`
+format, auditning ikkinchi jadvalidagi takroriy IDlarni parserga qo‘shib olish,
+viewer testida zarur sanani bermaslik. Dastlabki ikkita urinish correctiongacha
+to‘xtadi; uchinchisi auth tekshiruvigacha yetdi. Har safar vaqtinchalik cluster
+tozalandi; yakuniy to‘liq qayta sinov PASS. Production kodi o‘zgartirilmadi.
+
+**Production/Railway ulanishi, production tuzatish, deploy, restart yoki
+migratsiya bajarilmadi. Production amali uchun alohida tasdiq kutilmoqda.**
+
+---
+
+## Arxiv: ruxsat berilishidan oldingi BLOCKED tekshiruvi
+
 ## Natija
 
 **BLOCKED — boshlang‘ich shart tasdiqlanmadi; tuzatish bajarilmadi.**

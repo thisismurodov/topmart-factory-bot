@@ -26,3 +26,9 @@ The user confirmed that the approved finance work remains read-only source integ
 **Why:** The user repeated that speed must not introduce incorrect accounting or duplicate sources of truth.
 
 **How to apply:** Keep missing measures explicitly unavailable, especially net profit. Test both SQL/API behavior on an isolated database and the dashboard presentation; distinguish fixture-based verification from live integration.
+
+For historical payment correction rehearsals, report balance/status correctness separately from cash/credit classification correctness.
+
+**Why:** A narrowly authorized status/amount correction can leave a contradictory cash label. Passing the amount checks must not be presented as a complete classification fix or as production approval.
+
+**How to apply:** Preserve the authorized field boundary, disclose any remaining classification mismatch, and use explicitly synthetic fixture evidence only for technical behavior, not as proof of actual historical items or dates.

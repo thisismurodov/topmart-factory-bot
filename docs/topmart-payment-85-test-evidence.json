@@ -5,17 +5,19 @@
     "app import schema writes completed on isolated DB before fixtures; no swallowed query errors",
     "27 synthetic documents: real authenticated customer API confirms initial totals",
     "injected failure after UPDATE + event INSERT rolls back BOTH",
+    "only four authorized fields of document 85 changed; pending/nasiya agrees with balances",
     "atomic correction and idempotent retry; 26 other documents including 61/63/71 and all items unchanged; no payments",
     "real customer summary/history API: 80402176/0/80402176 UZS; 0 paid / 0 partial / 27 pending",
+    "real audit API preserves before/after, actor, time and explicit no-cash reason; no payment/refund event",
     "real payments/events/finance API responds; history contains single correction, not payment",
     "unauthenticated 401, viewer 403 and invalid date 400"
   ],
   "productionConnected": false,
   "isolation": {
     "host": "127.0.0.1",
-    "port": 45617,
+    "port": 33899,
     "db": "postgres",
-    "dir": "/tmp/topmart-test-pg-TjGJvk"
+    "dir": "/tmp/topmart-test-pg-Q7nzPi"
   },
   "before": [
     {
@@ -559,7 +561,7 @@
       "request_fingerprint": null
     }
   ],
-  "apiAddress": "http://127.0.0.1:38177/api",
+  "apiAddress": "http://127.0.0.1:45387/api",
   "profileBefore": {
     "customer": {
       "id": 1,
@@ -567,7 +569,7 @@
       "phone": "",
       "company": "",
       "address": "",
-      "createdAt": "2026-10-19T10:26:03.173Z"
+      "createdAt": "2026-10-19T10:32:15.571Z"
     },
     "stats": {
       "totalSales": 27,
@@ -1649,7 +1651,7 @@
       "note": "",
       "created_at": "2026-10-19T04:00:00.000Z",
       "currency": "UZS",
-      "payment_type": "naqd",
+      "payment_type": "nasiya",
       "paid_amount": "0.00",
       "debt_amount": "1434576.00",
       "topmart_warehouse_id": 1,
@@ -1704,7 +1706,7 @@
       "phone": "",
       "company": "",
       "address": "",
-      "createdAt": "2026-10-19T10:26:03.173Z"
+      "createdAt": "2026-10-19T10:32:15.571Z"
     },
     "stats": {
       "totalSales": 27,
@@ -1772,7 +1774,7 @@
         "totalAmount": 1434576,
         "paidAmount": 0,
         "debtAmount": 1434576,
-        "paymentType": "naqd",
+        "paymentType": "nasiya",
         "currency": "UZS",
         "createdAt": "2026-10-19T04:00:00.000Z",
         "items": [
@@ -2301,12 +2303,12 @@
     "body": [
       {
         "id": 2,
-        "eventType": "payment_classification_corrected",
-        "description": "SYNTHETIC test: paid/1434576/0 -> pending/0/1434576; not a cash movement",
+        "eventType": "payment_type_corrected",
+        "description": "{\"fixture\":\"SYNTHETIC — not a copy of historical item/date records\",\"reason\":\"Tarixiy tasnif tuzatishi: mahsulot nasiyaga berilgan. Haqiqiy naqd to‘lov bo‘lmagan.\",\"basis\":\"Foydalanuvchining tasdiqlangan biznes qoidasi; faqat lokal sinov\",\"before\":{\"status\":\"paid\",\"payment_type\":\"naqd\",\"paid_amount\":1434576,\"debt_amount\":0},\"after\":{\"status\":\"pending\",\"payment_type\":\"nasiya\",\"paid_amount\":0,\"debt_amount\":1434576},\"actualPayment\":0,\"cashMovement\":false,\"refund\":false}",
         "amount": null,
         "currency": "UZS",
-        "userId": null,
-        "createdAt": "2026-10-19T10:26:03.348Z"
+        "userId": 2,
+        "createdAt": "2026-10-19T10:32:15.787Z"
       }
     ]
   },
@@ -2315,7 +2317,7 @@
     "body": {
       "from": "2026-10-19",
       "to": "2026-10-19",
-      "asOf": "2026-10-19T10:26:03.389Z",
+      "asOf": "2026-10-19T10:32:15.874Z",
       "metrics": [
         {
           "id": "revenue",

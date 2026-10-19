@@ -121,6 +121,17 @@ try {
   const login = await request("/auth/login", undefined, { username: "synthetic85", password });
   assert.equal(login.status, 200);
   const token = login.body.token;
+  const actorId = login.body.user.id;
+  const correctionDescription = JSON.stringify({
+    fixture: "SYNTHETIC — not a copy of historical item/date records",
+    reason: "Tarixiy tasnif tuzatishi: mahsulot nasiyaga berilgan. Haqiqiy naqd to‘lov bo‘lmagan.",
+    basis: "Foydalanuvchining tasdiqlangan biznes qoidasi; faqat lokal sinov",
+    before: { status: "paid", payment_type: "naqd", paid_amount: 1434576, debt_amount: 0 },
+    after: { status: "pending", payment_type: "nasiya", paid_amount: 0, debt_amount: 1434576 },
+    actualPayment: 0,
+    cashMovement: false,
+    refund: false,
+  });
   const profile = async () => {
     const r = await request(`/customers/${customer}/profile`, token);
     assert.equal(r.status, 200); return r.body;
@@ -137,13 +148,14 @@ try {
       assert.equal(Number(s.total_amount), 1434576);
       assert.equal(s.currency, "UZS");
       assert.equal((await c.query("SELECT * FROM sale_payments WHERE sale_id=85")).rowCount, 0);
-      if (s.status === "pending" && Number(s.paid_amount) === 0 && Number(s.debt_amount) === 1434576) {
+      if (s.status === "pending" && s.payment_type === "nasiya" && Number(s.paid_amount) === 0 && Number(s.debt_amount) === 1434576) {
         await c.query("ROLLBACK"); return "unchanged";
       }
+      assert.equal(s.payment_type, "naqd");
       assert.equal(s.status, "paid"); assert.equal(Number(s.paid_amount), 1434576); assert.equal(Number(s.debt_amount), 0);
-      await c.query("UPDATE sales SET status='pending',paid_amount=0,debt_amount=1434576 WHERE id=85");
-      await c.query(`INSERT INTO sale_events(sale_id,event_type,description,currency)
-        VALUES(85,'payment_classification_corrected','SYNTHETIC test: paid/1434576/0 -> pending/0/1434576; not a cash movement','UZS')`);
+      await c.query("UPDATE sales SET status='pending',payment_type='nasiya',paid_amount=0,debt_amount=1434576 WHERE id=85");
+      await c.query(`INSERT INTO sale_events(sale_id,event_type,description,currency,user_id)
+        VALUES(85,'payment_type_corrected',$1,'UZS',$2)`, [correctionDescription, actorId]);
       if (fail) throw new Error("INJECTED_ROLLBACK");
       await c.query("COMMIT"); return "corrected";
     } catch (e) { await c.query("ROLLBACK"); throw e; }
@@ -161,19 +173,39 @@ try {
   assert.equal((await pool.query("SELECT * FROM sale_payments")).rowCount, 0);
   assert.equal((await pool.query("SELECT * FROM sale_events WHERE sale_id=85")).rowCount, 1);
   evidence.after = after;
+  const original85 = before.find((s: any) => s.id === 85);
+  const final85 = after.find((s: any) => s.id === 85);
+  assert.deepEqual(final85, { ...original85, status: "pending", payment_type: "nasiya",
+    paid_amount: "0.00", debt_amount: "1434576.00" });
+  pass("only four authorized fields of document 85 changed; pending/nasiya agrees with balances");
   pass("atomic correction and idempotent retry; 26 other documents including 61/63/71 and all items unchanged; no payments");
   evidence.profileAfter = await profile();
   const stats = evidence.profileAfter.stats;
   assert.deepEqual(stats.uzs, { total: 80402176, paid: 0, debt: 80402176 });
   assert.deepEqual([stats.totalSales,stats.paidCount,stats.partialCount,stats.pendingCount], [27,0,0,27]);
   assert.equal(evidence.profileAfter.sales.length, 27);
+  const history85 = evidence.profileAfter.sales.find((s: any) => s.id === 85);
+  assert.deepEqual([history85.status, history85.paymentType, history85.paidAmount, history85.debtAmount],
+    ["pending", "nasiya", 0, 1434576]);
   pass("real customer summary/history API: 80402176/0/80402176 UZS; 0 paid / 0 partial / 27 pending");
   evidence.payments = await request("/sales/85/payments", token);
   assert.equal(evidence.payments.status, 200); assert.deepEqual(evidence.payments.body, []);
   evidence.events = await request("/sales/85/events", token);
   assert.equal(evidence.events.status, 200); assert.equal(evidence.events.body.length, 1);
+  const event = evidence.events.body[0];
+  assert.equal(event.eventType, "payment_type_corrected");
+  assert.equal(event.description, correctionDescription);
+  assert.equal(event.userId, actorId);
+  assert.equal(event.amount, null);
+  assert.ok(event.createdAt);
+  pass("real audit API preserves before/after, actor, time and explicit no-cash reason; no payment/refund event");
   evidence.finance = await request("/topmart/finance?from=2026-10-19&to=2026-10-19", token);
   assert.equal(evidence.finance.status, 200);
+  for (const id of ["diyor", "diyorPurchases"]) {
+    const metric = evidence.finance.body.metrics.find((m: any) => m.id === id);
+    assert.deepEqual(metric.values, [{ currency: "UZS", value: "80402176.00" }]);
+  }
+  assert.deepEqual(evidence.finance.body.metrics.find((m: any) => m.id === "diyorPayments").values, []);
   pass("real payments/events/finance API responds; history contains single correction, not payment");
   assert.equal((await request(`/customers/${customer}/profile`)).status, 401);
   const viewer = await request("/auth/login", undefined, { username: "synthetic85viewer", password });

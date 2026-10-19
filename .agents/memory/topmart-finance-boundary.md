@@ -32,3 +32,9 @@ For historical payment correction rehearsals, report balance/status correctness 
 **Why:** A narrowly authorized status/amount correction can leave a contradictory cash label. Passing the amount checks must not be presented as a complete classification fix or as production approval.
 
 **How to apply:** Preserve the authorized field boundary, disclose any remaining classification mismatch, and use explicitly synthetic fixture evidence only for technical behavior, not as proof of actual historical items or dates.
+
+The user accepts saved-audit amounts in synthetic local fixtures as evidence for a historical correction's technical behavior, with production correction always requiring separate approval.
+
+**Why:** The user accepted the isolated rehearsal and separately authorized completing cash/credit classification in the test, not in production.
+
+**How to apply:** Verify status, payment type, paid/debt amounts and the no-cash audit explanation together; report this as a local rehearsal, never as confirmation of current production balances.

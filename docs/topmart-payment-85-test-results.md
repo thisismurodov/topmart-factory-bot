@@ -1,6 +1,119 @@
 # Top Mart — #85 hujjatini test muhitida tuzatish natijasi
 
-## Yangilangan natija — ruxsatli lokal sinov, 2026-10-19
+## Joriy natija — tasnif ham yakunlandi, 2026-10-19
+
+**PASS: 10 ta tekshiruv guruhi va qayta bajarilgan 168 ta regressiya testi.**
+Faqat yangi, productiondan ajratilgan lokal PostgreSQL va 27 ta sun’iy
+hujjat ishlatildi. `docs/topmart-payment-85-test-evidence.json` endi aynan shu
+tasnif bilan yakunlangan sinovning before/after va haqiqiy API javoblarini
+saqlaydi. Quyidagi oldingi sinovlar alohida tarixiy bo‘limlardir; ulardagi
+“payment_type=naqd qolgan” cheklovi **joriy lokal sinovga tegishli emas**.
+
+### To‘g‘ri qiymat va biznes qoida
+
+Mavjud `artifacts/api-server/src/routes/sales.ts` nasiya uchun
+**`payment_type='nasiya'`**, `status='pending'`, `paid_amount=0`,
+`debt_amount=total_amount` qoidasini ishlatadi. Foydalanuvchining #85 bo‘yicha
+haqiqiy naqd to‘lov bo‘lmaganligi haqidagi tasdig‘i shu holatga mos.
+Bu yangi payment accounting mexanizmi emas — mavjud qiymat va qoida.
+
+| #85 maydoni | Boshlang‘ich | Yakuniy |
+|---|---|---|
+| status | paid | pending |
+| payment_type | naqd | nasiya |
+| paid_amount, UZS | 1 434 576 | 0 |
+| debt_amount, UZS | 0 | 1 434 576 |
+| total_amount, UZS | 1 434 576 | 1 434 576 |
+
+SQL before/after taqqoslash #85ning **faqat shu to‘rtta** tasnif/balans
+maydoni o‘zgarganini isbotladi. Qolgan 26 hujjat, jumladan #61/#63/#71,
+barcha sales maydonlari bo‘yicha o‘zgarishsiz. Barcha item satrlari ham teng.
+
+### Tarixiy audit yozuvi — to‘lov emas
+
+Mavjud oldingi tuzatishlar bilan bir xil `event_type='payment_type_corrected'`
+ishlatildi. Schema yoki production event reader o‘zgartirilmadi.
+`description` JSON matnida quyidagilar saqlandi:
+
+- sabab: **“Tarixiy tasnif tuzatishi: mahsulot nasiyaga berilgan.
+  Haqiqiy naqd to‘lov bo‘lmagan.”**;
+- asos: foydalanuvchi tasdiqlagan biznes qoidasi va faqat lokal sinov ekanligi;
+- to‘rtta maydonning oldingi va keyingi qiymatlari;
+- `actualPayment: 0`, `cashMovement: false`, `refund: false`;
+- fixture sun’iyligi; u tarixiy mahsulot/sana nusxasi emasligi.
+
+`user_id` — autentifikatsiyadan o‘tgan sun’iy test admin; `created_at` — shu
+tuzatishning vaqti. Event `amount=NULL`, `currency=UZS`: 1 434 576 yangi pul
+tushumi/refund sifatida yozilmadi. Qarz o‘zgarishi descriptiondagi before/afterda.
+`sale_payments` bo‘sh qoldi; `payment_added` yoki refund hodisasi yaratilmadi.
+Oldingi tarix o‘chirilmadi yoki qayta yozilmadi.
+
+### Atomiklik va haqiqiy API mosligi
+
+- Boshlang‘ich holat, mijoz, valyuta, summa va payment yo‘qligi tranzaksiyada,
+  #85 `FOR UPDATE` lockidan keyin tekshirildi.
+- To‘rtta maydon UPDATE va event INSERT **bitta tranzaksiyada** bajarildi.
+- Event INSERTdan keyingi ataylab xato barcha sales maydonlari va eventni
+  rollback qildi. Snapshot aynan boshlang‘ich holatga qaytdi.
+- Muvaffaqiyatli urinishdan keyin qayta chaqirish barcha to‘rtta yakuniy
+  maydonni tekshirib `unchanged` qaytardi; yagona correction eventi saqlandi.
+- Haqiqiy `/api/customers/:id/profile` tarixidagi #85:
+  `pending / nasiya / paidAmount=0 / debtAmount=1434576`.
+- Xuddi shu endpointning UZS xulosasi:
+  **80 402 176 xarid / 0 paid / 80 402 176 qarz**, **0 / 0 / 27 status**.
+- `/api/sales/85/payments`: HTTP 200, `[]`.
+- `/api/sales/85/events`: HTTP 200, aynan 1 `payment_type_corrected`;
+  sabab/before/after, actor, vaqt va `amount=null` alohida assert qilindi.
+- Finance API Diyor xaridi va qarzi: **80 402 176 UZS**;
+  Diyor payment qiymatlari bo‘sh. API ishonchlilik holatlari o‘zgartirilmadi.
+- Authsiz 401, viewer uchun 403, noto‘g‘ri sana uchun 400 qayta tekshirildi.
+
+API faqat `127.0.0.1`da ishladi; haqiqiy auth/router/SQL javoblari ishlatildi,
+mock yo‘q. Browser ekranining avtomatlashtirilgan vizual testi bajarilmadi;
+tarix mazmuni va xulosa haqiqiy HTTP javoblari orqali tekshirildi.
+
+### Qayta bajarilgan regressiya va muhit
+
+2026-10-19 **10:32:23 UTC**da boshlangan run: **7/7 suite, 168/168 test PASS**,
+Vitest davomiyligi **11.75s**:
+vehicle-handoff 116; generic-inventory-vehicle-guard 18;
+vehicle-handoff-f3-f4-upgrade 12; inventory-v2-movement-weight 6;
+field-sale-parity 11; topmart-sale-credit 3; vehicle-daily-sales 2.
+Avvalgi `pg` parallel query deprecation ogohlantirishi saqlangan, failure yo‘q.
+
+Takrorlanuvchi test-only ssenariy:
+`artifacts/api-server/test/payment-85-isolated.ts`.
+Quyidagi avvalgi bo‘limdagi buyruq endi yangilangan ssenariyni bajaradi.
+Izolyatsiya tekshiruvlari (tozalangan environment, Railway URL yo‘qligi,
+yangi loopback PG PID/port/data directory mosligi) yana o‘tdi.
+Mavjud initializerlar faqat yangi tashlanadigan test clusterni tayyorladi;
+mavjud/production schema migratsiyasi yoki startup o‘zgarishi qilinmadi.
+Import-time querylar fixturegacha tugagani va xatosizligi qayta tekshirildi.
+Dalillar saqlandi; test API va yangi lokal clusterlar yopildi/tozalandi.
+
+### Production uchun tavsiya — bajarilmagan
+
+Texnik sinov #85ning **to‘rtta maydonini birgalikda** tuzatish hamda shu
+tranzaksiyada tarixiy `payment_type_corrected` auditini qo‘shish yo‘lini
+tasdiqladi. Productionda oddiy status endpointini yoki yangi payment
+hujjatini bu tuzatish o‘rniga ishlatish tavsiya etilmaydi.
+
+**Faqat alohida ruxsatdan keyin:** joriy #85 va payment dalillarini qayta
+tekshirish, oldingi snapshotni saqlash, row lock bilan preconditionlarni
+tasdiqlash, mos kelmasa rollback/to‘xtash; mos kelsa yuqoridagi to‘rtta
+maydon va haqiqiy ijrochi/sabab/before/after auditi bitta tranzaksiyada.
+So‘ng boshqa hujjatlar o‘zgarmasligi va API xulosalari qayta tekshirilishi kerak.
+Production o‘sha orada o‘zgargan bo‘lsa, 80 402 176 umumiy summani majburan
+hosil qilish mumkin emas: yangi qonuniy hujjat/to‘lovlar alohida hisobga olinadi.
+
+**Bu test production ma’lumotlarining hozirgi holatini tasdiqlamaydi va
+production yozuviga ruxsat emas. Production/Railwayga ulanilmadi, real
+hujjatlar o‘zgarmadi, deploy/restart/production migratsiyasi bajarilmadi.
+Alohida tasdiq kutilmoqda.**
+
+---
+
+## Arxiv: faqat status/balans tuzatilgan oldingi lokal sinov, 2026-10-19
 
 **PASS — faqat sun’iy nazorat to‘plami va yangi lokal test PostgreSQLda.**
 Quyidagi avvalgi BLOCKED hisobot arxiv sifatida qoldirildi; joriy natija ushbu

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshCw, ChevronDown, ChevronRight, Lock, Info, AlertTriangle } from "lucide-react";
+import { formatFinanceDate as fmtDate } from "@/lib/finance-date";
 
 type Preset = "today" | "week" | "month" | "range";
 const TZ = "Asia/Tashkent";
@@ -36,12 +37,6 @@ function fmtNum(v: string): string {
   if (v.trim() === "" || !Number.isFinite(n)) return v;
   return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(n);
 }
-function fmtDate(v: string): string {
-  const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return v;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v.split("-").reverse().join(".");
-  return new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, dateStyle: "short", timeStyle: "short" }).format(d);
-}
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   recorded: { label: "Bazada qayd etilgan", cls: "bg-emerald-50 text-emerald-800 border-emerald-200" },
@@ -58,7 +53,7 @@ function MetricCard({ m }: { m: GetTopmartFinance200MetricsItem }) {
   const rows = m.details.slice(page * PAGE, page * PAGE + PAGE);
 
   return (
-    <div className="rounded-lg border border-border bg-card shadow-sm" data-testid={`card-metric-${m.id}`}>
+    <div className="min-w-0 max-w-full rounded-lg border border-border bg-card shadow-sm" data-testid={`card-metric-${m.id}`}>
       <button
         type="button"
         className="w-full text-left p-4 flex gap-3 items-start hover:bg-muted/40 rounded-lg"
@@ -90,7 +85,7 @@ function MetricCard({ m }: { m: GetTopmartFinance200MetricsItem }) {
       </button>
       {open && (
         <div className="border-t border-border p-4 space-y-4 text-sm">
-          <dl className="grid gap-3 md:grid-cols-3">
+          <dl className="grid grid-cols-1 gap-3 md:grid-cols-3 [&>div]:min-w-0 [overflow-wrap:anywhere]">
             <div><dt className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Formula</dt><dd className="font-mono text-xs break-words">{m.formula || "—"}</dd></div>
             <div><dt className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Manba</dt><dd className="break-words">{m.source || "—"}</dd></div>
             <div><dt className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Izoh</dt><dd className="break-words">{m.note || "—"}</dd></div>
@@ -99,7 +94,7 @@ function MetricCard({ m }: { m: GetTopmartFinance200MetricsItem }) {
             <div className="text-muted-foreground text-sm border border-dashed rounded-md p-4 text-center">Tafsilot yozuvlari yo'q</div>
           ) : (
             <>
-              <div className="overflow-x-auto rounded-md border">
+              <div className="max-w-full overflow-x-auto rounded-md border">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/50 text-xs text-muted-foreground">
                     <tr>
@@ -141,12 +136,12 @@ function MetricCard({ m }: { m: GetTopmartFinance200MetricsItem }) {
 function Section({ title, hint, metrics }: { title: string; hint: string; metrics: GetTopmartFinance200MetricsItem[] }) {
   if (metrics.length === 0) return null;
   return (
-    <section className="space-y-3">
+    <section className="min-w-0 space-y-3">
       <div>
         <h2 className="text-lg font-semibold">{title}</h2>
         <p className="text-sm text-muted-foreground">{hint}</p>
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
         {metrics.map((m) => <MetricCard key={m.id} m={m} />)}
       </div>
     </section>
@@ -189,7 +184,7 @@ export default function Finance() {
       <div className="rounded-lg border border-sky-200 bg-sky-50 text-sky-900 p-3 text-sm flex gap-2" data-testid="text-phase-info">
         <Info className="w-4 h-4 mt-0.5 shrink-0" />
         <div>
-          1-bosqich: faqat ko'rish rejimi. Bu sahifada hech narsa o'zgartirilmaydi. "Bazada qayd etilgan" — qiymat tizimga yozilgan ma'lumotlardan hisoblangan, lekin audit qilinmagan.
+          2-bosqich: faqat ko'rish rejimi. Bu sahifada hech narsa o'zgartirilmaydi. "Bazada qayd etilgan" — qiymat tizimga yozilgan ma'lumotlardan hisoblangan, lekin audit qilinmagan.
           Sanalar Toshkent vaqti (UTC+5) bo'yicha.
         </div>
       </div>

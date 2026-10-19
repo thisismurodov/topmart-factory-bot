@@ -52,6 +52,21 @@ try {
     INSERT INTO inventory VALUES(1,9,'A',5,1,now()),(2,37,'A',5,1,now()),(3,99,'A',999,999,now());
     CREATE TABLE distribution.vehicle_handoffs(source_warehouse_id int,vehicle_warehouse_id int,status text);
     INSERT INTO distribution.vehicle_handoffs VALUES(9,37,'stock_transferred'),(9,37,'stock_transferred'),(9,99,'prepared');
+    CREATE TABLE distribution.topmart_external_purchase_receipts(
+      id int,reference text,supplier text,product_name text,product_id int,
+      stock_movement_id int,total_cost numeric,c03_warehouse_id int,received_at timestamptz);
+    INSERT INTO distribution.topmart_external_purchase_receipts VALUES
+      (1,'EXT-1','Supplier','A',10,50,60.25,9,'2026-10-18T19:00:00Z'),
+      (2,'OTHER','Other','B',11,51,9999,99,'2026-10-19T10:00:00Z'),
+      (3,'NEXT','Supplier','A',10,52,9999,9,'2026-10-19T19:00:00Z');
+    CREATE TABLE distribution.savdo_tafsilot(id int,savdo_id int);
+    INSERT INTO distribution.savdo_tafsilot VALUES(10,1),(40,4);
+    CREATE TABLE distribution.topmart_external_cost_allocations(
+      id int,receipt_id int,product_id int,savdo_tafsilot_id int,savdo_id int,
+      allocated_quantity numeric,allocated_cost numeric);
+    INSERT INTO distribution.topmart_external_cost_allocations VALUES
+      (1,1,10,10,1,1,3.123456),(2,1,10,40,4,1,999),
+      (3,2,11,10,1,1,999),(4,1,10,10,99,1,999);
   `);
   let checks=0;
   const check = (name:string, test:()=>void) => {test();checks++;console.log("PASS",name);};
@@ -78,6 +93,33 @@ try {
     assert.equal(m("diyor").values.find(v=>v.currency==="UZS")?.value,"800");
   });
   check("Tashkent payment date half-open interval",()=>assert.deepEqual(m("diyorPayments").details.map(x=>x.reference),["1"]));
+  check("payment summaries are documentary, not a cash balance",()=>{
+    assert.equal(m("diyorPayments").values[0].value,"200");
+    assert.equal(m("diyorPayments").status,"partial");
+  });
+  check("external purchases filter warehouse and Tashkent boundaries",()=>{
+    assert.equal(m("externalPurchases").values[0].value,"60.25");
+    assert.deepEqual(m("externalPurchases").details.map(d=>d.reference),["1"]);
+    assert.match(m("externalPurchases").details[0].label,/EXT-1.*harakat #50/);
+  });
+  check("documented costs preserve decimals, reject cancelled/mislinked/outside receipts",()=>{
+    assert.equal(m("documentedExternalCost").values[0].value,"3.123456");
+    assert.equal(m("documentedExternalCost").details.length,1);
+    assert.match(m("documentedExternalCost").details[0].label,/Savdo #1.*satr #10.*kirim #1/);
+    assert.equal(m("documentedExternalCost").status,"partial");
+  });
+  check("comparison does not subtract collections again or net advances",()=>{
+    assert.equal(m("reconciliation").status,"unavailable");
+    assert.deepEqual(m("reconciliation").values,[]);
+    assert.deepEqual(m("reconciliation").details.map(d=>d.reference).sort(),["avans:1","nasiya:1","yigim:1"]);
+  });
+  const purchases=await readTopmartFinance(client,"2026-10-18","2026-10-19");
+  check("Diyor purchases preserve currencies and exclude other customers",()=>{
+    const p=purchases.metrics.find(x=>x.id==="diyorPurchases")!;
+    assert.equal(p.values.find(v=>v.currency==="UZS")?.value,"1000");
+    assert.equal(p.values.find(v=>v.currency==="USD")?.value,"20");
+    assert.equal(p.details.length,2);
+  });
   check("transfer never duplicates stock or includes unlinked warehouse",()=>assert.equal(m("inventory").details.length,2));
   check("missing costs and expenses never produce profit or zero estimates",()=>{
     for(const id of ["inventory","cash","cogs","grossProfit","netProfit","expenses"]) {

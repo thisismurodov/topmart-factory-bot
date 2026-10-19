@@ -15,7 +15,7 @@ For this finance-module work, show the audit and implementation plan before codi
 
 **How to apply:** Do not connect to the production database, even for inspection, under the current finance-work authorization. Inspect repository sources and use an isolated database for implementation and tests. Check existing startup migrations before starting any new service against a database. Production access, historical balance corrections, startup restructuring or rollout require separate authorization.
 
-The user confirmed that the first delivery must be read-only source integration and dashboard display only. Do not add expense, cash/bank, payment or stock registers as part of that stage. Report test results and remaining gaps at each stage before progressing in the approved order.
+The user confirmed that the approved finance work remains read-only source integration and dashboard display, including phase 2. Do not add expense/cash-bank entry modules, new financial registers, a second FIFO engine or parallel debt/balance systems. Report test results and remaining gaps at each stage before progressing in the approved order.
 
 **Why:** The user repeated that speed must not introduce incorrect accounting or duplicate sources of truth.
 

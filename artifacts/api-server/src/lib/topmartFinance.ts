@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { readFinanceDocuments } from "./topmartFinanceDocuments";
 
 export function financeDates(from: unknown, to: unknown) {
   const valid = (v: unknown): v is string => typeof v === "string" &&
@@ -11,7 +12,7 @@ export function financeDates(from: unknown, to: unknown) {
 
 type Detail = { reference: string; date: string; label: string; value: string; unit: string };
 type Value = { value: string; currency: string };
-type Metric = {
+export type Metric = {
   id: string; title: string; status: "recorded" | "partial" | "unavailable";
   scope: "period" | "current"; formula: string; source: string; note: string;
   values: Value[]; details: Detail[];
@@ -120,5 +121,9 @@ export async function readTopmartFinance(client: Pick<PoolClient, "query">, from
     ["netProfit","Sof operatsion foyda","Yalpi foyda − delivery − komissiya − boshqa operatsion xarajatlar","Tasdiqlangan tannarx va Top Mart xarajatlari","Tannarx hamda xarajatlar to‘liq bo‘lmagani uchun tasdiqlangan foyda ko‘rsatilmaydi."],
   ]) add({id,title,formula,source,note,status:"unavailable",
     scope:["cash","otherPayables"].includes(id)?"current":"period",values:[],details:[]});
+  const documents = await readFinanceDocuments(client, c, from, to);
+  const paymentMetric = metrics.find(m => m.id === "diyorPayments")!;
+  paymentMetric.values = documents.payments;
+  metrics.push(...documents.metrics);
   return {from,to,asOf:new Date().toISOString(),metrics};
 }

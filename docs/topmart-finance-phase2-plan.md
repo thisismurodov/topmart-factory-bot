@@ -1,4 +1,8 @@
-# Top Mart finance phase 2 — proposed, awaiting approval
+# Top Mart finance phase 2 — approved scope
+
+Approved by the user before implementation. Isolated implementation and evidence
+are recorded in `topmart-finance-phase2-results.md`. Unsupported financial
+totals remain unavailable; this does not approve production deployment.
 
 ## Boundary
 

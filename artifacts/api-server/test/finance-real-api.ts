@@ -42,6 +42,17 @@ await pool.query(`INSERT INTO distribution.savdolar(jami_summa,tolov_turi,create
  (100,'naqd','2026-10-19T09:00:00','posted'),
  (250,'nasiya','2026-10-18T09:00:00','active'),
  (999,'naqd','2026-10-19T10:00:00','cancelled')`);
+const purchase=(await pool.query(`INSERT INTO sales
+ (customer_id,product,topmart_warehouse_id,total_amount,currency,paid_amount,debt_amount,created_at)
+ VALUES($1,'Local finance purchase',$2,1000,'UZS',200,800,'2026-10-19T09:00:00+05:00') RETURNING id`,
+ [customer,wh])).rows[0].id;
+await pool.query(`INSERT INTO sale_payments(sale_id,amount,currency,created_at)
+ VALUES($1,200,'UZS','2026-10-19T09:00:00+05:00')`,[purchase]);
+await pool.query(`INSERT INTO distribution.topmart_external_purchase_receipts
+ (reference,reference_key,request_fingerprint,product_id,product_name,supplier,quantity,
+ total_weight_kg,total_cost,c03_warehouse_id,stock_movement_id,received_by,received_at)
+ VALUES('LOCAL-EXT-1','local-ext-1','local-fixture',10001,'Local external product',
+ 'Local supplier',10,1,60.25,$1,10001,'local fixture','2026-10-19T09:00:00+05:00')`,[wh]);
 // Use the real Express app: real auth middleware, real router, real PostgreSQL.
 const {default:app}=await import("../src/app");
 const express=(await import("express")).default;

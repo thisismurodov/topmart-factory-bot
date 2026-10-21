@@ -1,4 +1,7 @@
 import { authFetch } from "@/App";
+import {
+  describeSaleSaveError, SaleSaveError, findFractionalPieceItem, type SaleSaveFailure,
+} from "@/lib/sale-save-errors";
 import { useState, useRef, useEffect } from "react";
 import {
   useGetCustomers, getGetCustomersQueryKey,
@@ -26,6 +29,7 @@ import {
 import {
   Plus, Trash2, ShoppingBag, CheckCircle2, Clock, ChevronDown, ChevronRight,
   Pencil, PackagePlus, Banknote, CreditCard, Shuffle, History, Search, X, Printer,
+  AlertTriangle,
 } from "lucide-react";
 
 // ── SearchCombobox — qidiruv bilan dropdown ────────────────────────────────────
@@ -473,6 +477,7 @@ function NewSaleDialog({
   const [editKey, setEditKey]     = useState<string | null>(null);
   const [saving, setSaving]       = useState(false);
   const [itemError, setItemError] = useState("");
+  const [saveFailure, setSaveFailure] = useState<SaleSaveFailure | null>(null);
   const operationKeyRef = useRef(crypto.randomUUID());
 
   // Payment type state
@@ -510,6 +515,10 @@ function NewSaleDialog({
     const vals = itemForm.getValues();
     const qty  = Number(vals.quantity);
     if (!qty || qty <= 0) { setItemError("Miqdorni to'g'ri kiriting"); return; }
+    if (String(selProd.saleType).toLowerCase() !== "kg" && !Number.isSafeInteger(qty)) {
+      setItemError(`${selProd.name} dona hisobida sotiladi — miqdor butun son bo'lishi kerak (masalan 20, 2.5 emas).`);
+      return;
+    }
     const itemCurrency = getTierCurrency(selProd, qty);
     // Aralash valyuta (UZS + USD) bitta sotuvda jami/qarzni buzadi — bloklaymiz.
     const otherItems = editKey ? draftItems.filter(it => it.key !== editKey) : draftItems;
@@ -518,6 +527,7 @@ function NewSaleDialog({
       return;
     }
     setItemError("");
+    setSaveFailure(null);
     const price = getTierPrice(selProd, qty);
 
     if (editKey) {
@@ -550,6 +560,12 @@ function NewSaleDialog({
     const mainValid = await mainForm.trigger();
     if (!mainValid) return;
     if (draftItems.length === 0) { setItemError("Kamida bitta mahsulot qo'shing"); return; }
+    const badPiece = findFractionalPieceItem(draftItems);
+    if (badPiece) {
+      setSaveFailure(describeSaleSaveError(400, `Dona mahsulot miqdori butun son bo'lishi kerak: ${badPiece.productName}`));
+      return;
+    }
+    setSaveFailure(null);
     setSaving(true);
     try {
       const vals = mainForm.getValues();
@@ -565,6 +581,12 @@ function NewSaleDialog({
       setOpen(false);
       setDraftItems([]); mainForm.reset(); itemForm.reset();
       setPaymentType("naqd"); setPaidInput("");
+    } catch (e) {
+      setSaveFailure(
+        e instanceof SaleSaveError
+          ? e.failure
+          : describeSaleSaveError(undefined, e instanceof Error ? e.message : String(e)),
+      );
     } finally {
       setSaving(false);
     }
@@ -573,6 +595,7 @@ function NewSaleDialog({
   function handleClose(v: boolean) {
     if (!v) {
       setDraftItems([]); mainForm.reset(); itemForm.reset(); setEditKey(null); setPaymentType("naqd"); setPaidInput("");
+      setSaveFailure(null);
       operationKeyRef.current = crypto.randomUUID();
     }
     setOpen(v);
@@ -800,6 +823,28 @@ function NewSaleDialog({
             </div>
           )}
 
+          {saveFailure && (
+            <div role="alert" data-testid="sale-save-failure" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 shrink-0 text-red-600 mt-0.5" />
+                <div className="flex-1 space-y-1">
+                  <p className="font-semibold">{saveFailure.title}</p>
+                  <p><span className="font-medium">Sabab:</span> {saveFailure.reason}</p>
+                  {saveFailure.hint && <p><span className="font-medium">Nima qilish kerak:</span> {saveFailure.hint}</p>}
+                  {(saveFailure.status || (saveFailure.raw && saveFailure.raw !== saveFailure.reason)) && (
+                    <p className="text-xs text-red-700/80 break-words">
+                      Texnik ma'lumot:{saveFailure.status ? ` HTTP ${saveFailure.status}` : ""}
+                      {saveFailure.raw && saveFailure.raw !== saveFailure.reason ? ` — ${saveFailure.raw}` : ""}
+                    </p>
+                  )}
+                </div>
+                <button type="button" aria-label="Yopish" onClick={() => setSaveFailure(null)} className="text-red-500 hover:text-red-700">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setOpen(false)}>Bekor qilish</Button>
             <Button onClick={handleSave} disabled={saving || draftItems.length === 0}>
@@ -966,10 +1011,20 @@ export default function Sales() {
 
   const createSale = useMutation({
     mutationFn: async (data: any) => {
-      const res = await authFetch("/api/sales", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
-      });
-      if (!res.ok) throw new Error("Failed");
+      let res: Response;
+      try {
+        res = await authFetch("/api/sales", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+        });
+      } catch (e) {
+        throw new SaleSaveError(describeSaleSaveError(undefined, e instanceof Error ? e.message : String(e)));
+      }
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        let message = text;
+        try { message = String(JSON.parse(text)?.error ?? text); } catch { /* matn JSON emas */ }
+        throw new SaleSaveError(describeSaleSaveError(res.status, message));
+      }
       return res.json();
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: SALES_Q_KEY }),

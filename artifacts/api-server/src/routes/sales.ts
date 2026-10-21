@@ -161,6 +161,18 @@ router.get("/sales", async (req, res): Promise<void> => {
 
 // ── POST /sales ───────────────────────────────────────────────────────────────
 router.post("/sales", async (req, res): Promise<void> => {
+  // Rad etilgan savdo sababini logga yozamiz (body loglanmaydi), shunda
+  // "saqlanmadi" holatlarini keyin deployment logidan aniqlash mumkin.
+  const sendJson = res.json.bind(res);
+  res.json = ((body: any) => {
+    if (res.statusCode >= 400) {
+      req.log?.warn?.(
+        { status: res.statusCode, reason: body?.error ?? null, paymentType: req.body?.paymentType ?? null },
+        "sale create rejected",
+      );
+    }
+    return sendJson(body);
+  }) as typeof res.json;
   const {
     customerId,
     note = "",

@@ -150,7 +150,18 @@ def confirm_vehicle_day(call):
     try:
         queued = dayprep.queue_day(uid)
     except ValueError as exc:
+        # Popup alert tez yo'qoladi — sababni chatda ham qoldiramiz.
         bot.answer_callback_query(call.id, str(exc), show_alert=True)
+        bot.send_message(uid, "❗ Ro‘yxat omborchiga yuborilmadi.\nSabab: %s" % exc)
+        return
+    except Exception as exc:
+        log.exception("Day preparation queue failed: %s", exc)
+        try:
+            bot.answer_callback_query(call.id, "Vaqtincha xato", show_alert=True)
+        except Exception:
+            pass
+        bot.send_message(uid, "❗ Ro‘yxat omborchiga yuborilmadi: vaqtincha tizim xatosi. "
+                         "Bir ozdan keyin qayta urinib ko‘ring.")
         return
     bot.answer_callback_query(call.id)
     bot.send_message(uid, "Ro‘yxat omborchiga yuborish navbatiga qo‘yildi."

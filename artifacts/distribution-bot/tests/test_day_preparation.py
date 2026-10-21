@@ -157,3 +157,26 @@ class DailyPreparationTest(unittest.TestCase):
             call.data = "prepare_day:2000-01-01"
             main.confirm_vehicle_day(call)
             queue.assert_not_called()
+
+    def test_refusal_reason_is_also_written_to_chat(self):
+        import main
+        call = SimpleNamespace(id="callback", from_user=SimpleNamespace(id=10),
+                               data="prepare_day:" + prep.today())
+        reason = "Omborchi xabar oluvchisi sozlanmagan; ro‘yxat yuborilmadi."
+        with patch.object(main, "get_user", return_value=(1, 10)), \
+             patch.object(main, "_is_vehicle_distribution_pilot_user", return_value=True), \
+             patch.object(main, "get_state", return_value={"state": None}), \
+             patch.object(main.bot, "send_message") as send, \
+             patch.object(main.bot, "answer_callback_query") as answer, \
+             patch.object(main.dayprep, "queue_day", side_effect=ValueError(reason)):
+            main.confirm_vehicle_day(call)
+            self.assertTrue(answer.call_args.kwargs.get("show_alert"))
+            self.assertIn(reason, send.call_args.args[1])
+        with patch.object(main, "get_user", return_value=(1, 10)), \
+             patch.object(main, "_is_vehicle_distribution_pilot_user", return_value=True), \
+             patch.object(main, "get_state", return_value={"state": None}), \
+             patch.object(main.bot, "send_message") as send, \
+             patch.object(main.bot, "answer_callback_query"), \
+             patch.object(main.dayprep, "queue_day", side_effect=RuntimeError("db down")):
+            main.confirm_vehicle_day(call)
+            self.assertIn("yuborilmadi", send.call_args.args[1])

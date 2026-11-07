@@ -32,3 +32,7 @@ The user clarified: “Navruzbek test va Navruzbek ... ikki agent profili. bitta
 Refreshing a sale catalog must preserve the cart's quoted prices, operation key, and existing keyboard positions; newly available goods can be appended. Sold-out selected rows remain in the cart but must not be offered for additional selection.
 **Why:** Reordering indexed Telegram buttons can make an old tap select a different product; dropping or repricing selected rows can silently alter the sale total.
 **How to apply:** Refresh availability when reopening the picker, retain selected line data, and leave the final atomic stock guard authoritative.
+
+Historical inventory-only weight corrections can leave loaded claims with obsolete weights. Correct sale accounting with an explicitly approved, audited package total, not by changing immutable passports or inflating inventory.
+**Why:** Leska's documented 120-piece/8-kg load retained a legacy 1-kg-per-piece claim after inventory was corrected, so valid sales failed. A rounded per-piece value also overdraws the final package.
+**How to apply:** Verify source documents and prior allocations first. For an approved total, calculate partial-sale weight as the difference between rounded remaining-package balances so all pieces consume exactly the documented total. Product-name grams are not measurement authority.

@@ -34,6 +34,9 @@ Foydalanuvchi quyidagi haqiqiy vaznlarni berdi va mahsulot profillari hamda DM-0
 | Reja ip PP 50 gramm | 10 dona = 500 gramm |
 | Reja ip PP 80 gramm | 10 dona = 800 gramm |
 | Reja ip 50 gr / Qora | 1 dona = 50 gramm; C-03 qoldiq vaznini tuzatishga ruxsat berilgan |
+| Reja ip 30 gr / Qora va Sariq | 1 dona = 30 gramm |
+| Reja ip 50 gr / Sariq | 1 dona = 50 gramm |
+| Reja ip 100 gr / Qora va Sariq | 1 dona = 100 gramm |
 
 **Why:** Foydalanuvchi mashina ombori va dashboardda noto‘g‘ri vaznlar borligini bildirib, ushbu qiymatlarni berdi.
 

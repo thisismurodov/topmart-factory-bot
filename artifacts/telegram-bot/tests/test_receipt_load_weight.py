@@ -1,6 +1,6 @@
 import unittest
 from decimal import Decimal as D
-from bot.receipt_load_weight import receipt_weight, documented_movements
+from bot.receipt_load_weight import receipt_weight, documented_movements, apply_receipt_corrections
 
 
 def entry(qty, kg, direction="in", receipt=True):
@@ -93,3 +93,40 @@ class InternalReceiptTests(unittest.TestCase):
     def test_missing_weight_is_explicit_error(self):
         with self.assertRaisesRegex(ValueError, "vazn yoki dona"):
             receipt_weight([entry(50, None)], 50, 0, 50)
+
+    def correction_rows(self):
+        for row in self.rows:
+            row.update(weight_kg=D("8.695652173913043"), created_at=1)
+        correction = dict(id=4, quantity=0, weight_kg=D("11.304347826086957"),
+                          direction="in", movement_type="IN", from_warehouse_id=None,
+                          to_warehouse_id=9, reason="receipt_weight_correction",
+                          reference="receipt-weight-correction:2", created_at=3)
+        return list(documented_movements(self.rows)) + [
+            dict(entry(100, 5, "out"), id=3, created_at=2), correction]
+
+    def test_explicit_correction_replays_without_rewriting_history(self):
+        rows = self.correction_rows()
+        replay = apply_receipt_corrections(rows)
+        self.assertEqual(receipt_weight(replay, 300, 15, 50), D("2.5000"))
+        self.assertEqual(rows[0]["weight_kg"], D("8.695652173913043"))
+        self.assertEqual(len(replay), 2)
+
+    def test_correction_wrong_target_duplicate_or_warehouse_rejected(self):
+        for changes in ({"reference": "receipt-weight-correction:99"},
+                        {"reference": "receipt-weight-correction:3"},
+                        {"to_warehouse_id": 23}, {"quantity": 1}):
+            rows = self.correction_rows()
+            rows[-1].update(changes)
+            with self.assertRaises(ValueError):
+                apply_receipt_corrections(rows)
+        rows = self.correction_rows()
+        with self.assertRaises(ValueError):
+            apply_receipt_corrections(rows + [dict(rows[-1], id=5)])
+
+    def test_correction_does_not_bypass_stock_or_withdrawal_guards(self):
+        rows = apply_receipt_corrections(self.correction_rows())
+        with self.assertRaises(ValueError):
+            receipt_weight(rows, 300, "3.695652173913043", 50)
+        rows[1]["weight_kg"] = 6
+        with self.assertRaises(ValueError):
+            receipt_weight(rows, 300, 14, 50)

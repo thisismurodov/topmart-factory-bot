@@ -112,6 +112,37 @@ def receipt_weight(movements, stock_qty, stock_kg, requested):
         raise ValueError(f"Birinchi kirimdan {available:g} dona qolgan. Turli vaznli kirimlarni alohida yuklang.")
     return (qty * unit).quantize(D("0.0001"))
 
+def apply_receipt_corrections(rows):
+    """Project explicit receipt-scoped audit corrections; never edit history.
+
+    The correction's kg delta also changes inventory. Apply it to its named
+    receipt before replaying withdrawals, not to whichever lot remains today.
+    Existing withdrawals must still match the corrected receipt or replay fails.
+    """
+    rows = [dict(row) for row in rows]
+    by_id = {row.get("id"): row for row in rows if row.get("id") is not None}
+    corrected = set()
+    result = []
+    for row in rows:
+        if row.get("reason") != "receipt_weight_correction":
+            result.append(row)
+            continue
+        match = re.fullmatch(r"receipt-weight-correction:(\d+)", row.get("reference") or "")
+        target = by_id.get(int(match[1])) if match else None
+        if (target is None or target["id"] in corrected
+                or not target.get("receipt_id") or target.get("direction") != "in"
+                or target.get("to_warehouse_id") != row.get("to_warehouse_id")
+                or row.get("direction") != "in" or row.get("movement_type") != "IN"
+                or row.get("from_warehouse_id") is not None
+                or D(str(row["quantity"])) != 0
+                or row.get("weight_kg") is None or D(str(row["weight_kg"])) <= 0
+                or target["created_at"] > row["created_at"]):
+            raise ValueError("Kirim vazni tuzatishining hujjati noto‘g‘ri yoki takrorlangan.")
+        target["weight_kg"] = D(str(target["weight_kg"])) + D(str(row["weight_kg"]))
+        target["receipt_weight"] = target["weight_kg"]
+        corrected.add(target["id"])
+    return result
+
 
 def get_receipt_load_weight(warehouse_id, product, quantity):
     with get_conn() as (conn, cur):
@@ -122,7 +153,7 @@ def get_receipt_load_weight(warehouse_id, product, quantity):
         inventories = cur.fetchall()
         if len(inventories) != 1:
             raise ValueError("Mahsulot qoldig‘i aniq topilmadi.")
-        cur.execute("""SELECT m.id,m.created_at,m.reference,m.movement_type,
+        cur.execute("""SELECT m.id,m.created_at,m.reference,m.reason,m.movement_type,
             m.from_warehouse_id,m.to_warehouse_id,m.quantity,m.weight_kg,
             CASE WHEN m.to_warehouse_id=%s THEN 'in' ELSE 'out' END AS direction,
             r.id AS receipt_id,r.quantity AS receipt_quantity,
@@ -148,6 +179,6 @@ def get_receipt_load_weight(warehouse_id, product, quantity):
             ORDER BY m.created_at,m.id""",
             (warehouse_id, warehouse_id, product, warehouse_id, warehouse_id))
         stock = inventories[0]
-        rows = sorted(documented_movements(cur.fetchall()),
+        rows = sorted(apply_receipt_corrections(list(documented_movements(cur.fetchall()))),
                       key=lambda row: (row["created_at"], row["id"]))
         return receipt_weight(rows, stock["quantity"], stock["weight_kg"], quantity)

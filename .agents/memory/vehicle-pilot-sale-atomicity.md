@@ -24,3 +24,11 @@ Jami tekshiruvi: deklaratsiya qilingan jami 0.001 to'rida YOTISHI va qatorlar yi
 Only physically loaded goods with positive vehicle stock appear for the two shared sellers. Missing/prepared-only/sold-out stock must fail at the final writer even if an old cart still contains it.
 **Why:** The user explicitly requested loaded-only sales; earlier plain-row fallback rules no longer apply.
 **How to apply:** Keep catalog filtering and transactional write checks aligned. Reuse the warehouse-parent lock shared with loading so concurrent agents cannot oversell.
+
+The user clarified: “Navruzbek test va Navruzbek ... ikki agent profili. bitta odamda bitta mashinada yuradi.”
+**Why:** Both profiles represent the same person using the same vehicle, not independent stock owners.
+**How to apply:** Apply sales-catalog fixes to both profiles against the same vehicle balance; never duplicate stock to make a product visible.
+
+Refreshing a sale catalog must preserve the cart's quoted prices, operation key, and existing keyboard positions; newly available goods can be appended. Sold-out selected rows remain in the cart but must not be offered for additional selection.
+**Why:** Reordering indexed Telegram buttons can make an old tap select a different product; dropping or repricing selected rows can silently alter the sale total.
+**How to apply:** Refresh availability when reopening the picker, retain selected line data, and leave the final atomic stock guard authoritative.

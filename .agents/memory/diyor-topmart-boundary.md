@@ -15,6 +15,12 @@ On 2026-10-17 the user clarified that all products supplied to Top Mart up to th
 
 **How to apply:** Treat this as the business explanation for historical payment corrections, not authorization to reset later genuine payments or force future sales to credit.
 
+The user now requires the bot's “Tovar kiritish” production flow to record a Diyor-to-Top-Mart credit sale whenever C-03 is selected as the destination.
+
+**Why:** C-03 belongs to Top Mart; production entry must not bypass Top Mart's purchase debt. The selected worker receives production attribution, not the customer debt.
+
+**How to apply:** This is a requested future-flow rule, not evidence that it is implemented. Preserve production/payroll accounting, credit C-03 stock only once, and keep the sale and debt atomic. Do not reinterpret external supplier purchases as Diyor sales or rewrite previous receipts without separate authorization.
+
 Vehicle loading is Telegram-first and limited to an omborchi role (admins may also operate it). A new barcode label is generated for each physical package using the product's package capacity; operator-entered quantity and total kg are allocated across those labels.
 
 **Why:** This final policy supersedes the earlier plan to reuse production barcodes during vehicle loading.

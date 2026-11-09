@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 import uuid
+import math
 from telegram.ext import (
     ContextTypes, ConversationHandler,
     CallbackQueryHandler, MessageHandler, filters,
@@ -23,7 +24,7 @@ from ..config import calc_earnings, SUPERADMIN_CHAT_ID
 from ..label_generator import TASHKENT_TZ, generate_batch_session_pdf
 
 (CHOOSE_WORKER, CHOOSE_PRODUCT, ENTER_QUANTITY, ENTER_WEIGHT,
- AFTER_ITEM, CHOOSE_CONTAINER, CONFIRM_STOCK, CONFIRM_CREDIT) = range(8)
+ AFTER_ITEM, CHOOSE_CONTAINER, CONFIRM_STOCK, CONFIRM_CREDIT, CREDIT_WEIGHT) = range(9)
 
 # Profil og'irligidan ruxsat etilgan chetlanish (±kg)
 WEIGHT_TOLERANCE_KG = 0.2
@@ -308,12 +309,31 @@ async def choose_container(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     context.user_data["warehouse_name"] = wh_name
     context.user_data.pop("credit_quote", None)
     context.user_data.pop("credit_operation_key", None)
+    return await _prepare_credit(update, context)
+
+
+async def _prepare_credit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    message = update.effective_message
+    wh_id = context.user_data["warehouse_id"]
+    # Read the identity from the DB, not the callback's editable display name.
+    with get_conn() as (_, cur):
+        cur.execute("SELECT name FROM warehouses WHERE id=%s AND active=TRUE", (wh_id,))
+        warehouse = cur.fetchone()
+    if warehouse and str(warehouse["name"]).strip().upper() == "C-03":
+        for index, item in enumerate(context.user_data["items"]):
+            if not math.isfinite(float(item.get("weight_kg") or 0)) or float(item.get("weight_kg") or 0) <= 0:
+                context.user_data["credit_weight_index"] = index
+                await message.reply_text(
+                    f"C-03 kirimi uchun haqiqiy vazn kerak.\n{item['product']} — "
+                    f"{item['quantity']} dona.\nShu mahsulotning JAMI vaznini kg da kiriting:",
+                    reply_markup=cancel_keyboard())
+                return CREDIT_WEIGHT
     from ..production_credit import quote_credit
     try:
         with get_conn() as (_, cur):
             quote = quote_credit(cur, wh_id, context.user_data.get("items", []))
     except ValueError as exc:
-        await query.message.reply_text(str(exc), reply_markup=containers_inline_keyboard(get_containers()))
+        await message.reply_text(str(exc), reply_markup=containers_inline_keyboard(get_containers()))
         return CHOOSE_CONTAINER
     if quote is not None:
         context.user_data["pending_credit_quote"] = quote
@@ -322,7 +342,7 @@ async def choose_container(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             f"{line['product']}: {line['quantity']} {line['unit']} × "
             f"{line['price']} = {line['total']} {line['currency']}"
             for line in quote["lines"])
-        await query.message.reply_text(
+        await message.reply_text(
             "C-03 — Top Mart ombori.\n"
             "Tasdiqlasangiz, ishlab chiqarish bilan birga Top Mart’ga nasiya savdo yoziladi.\n"
             "Qarz xodimga emas, Top Mart’ga yoziladi.\n\n" + lines +
@@ -334,6 +354,19 @@ async def choose_container(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             ]))
         return CONFIRM_CREDIT
     return await _finalize(update, context)
+
+
+async def enter_credit_weight(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    try:
+        weight = float(update.message.text.strip().replace(",", "."))
+        if not math.isfinite(weight) or weight <= 0 or round(weight, 4) != weight:
+            raise ValueError
+    except (ValueError, AttributeError):
+        await update.message.reply_text("Musbat jami kg kiriting (ko‘pi bilan 4 kasr xona).")
+        return CREDIT_WEIGHT
+    index = context.user_data.pop("credit_weight_index")
+    context.user_data["items"][index]["weight_kg"] = weight
+    return await _prepare_credit(update, context)
 
 
 async def confirm_credit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -680,6 +713,10 @@ def build_conversation_handler() -> ConversationHandler:
             ],
             CONFIRM_CREDIT: [
                 CallbackQueryHandler(confirm_credit, pattern=r"^credit_(ok|back)$"),
+                CallbackQueryHandler(cancel_callback, pattern=r"^cancel$"),
+            ],
+            CREDIT_WEIGHT: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, enter_credit_weight),
                 CallbackQueryHandler(cancel_callback, pattern=r"^cancel$"),
             ],
             CONFIRM_STOCK: [

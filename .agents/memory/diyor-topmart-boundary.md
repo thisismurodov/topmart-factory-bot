@@ -17,6 +17,8 @@ On 2026-10-17 the user clarified that all products supplied to Top Mart up to th
 
 The user now requires the bot's “Tovar kiritish” production flow to record a Diyor-to-Top-Mart credit sale whenever C-03 is selected as the destination.
 
+The user explicitly chose: show the warning first; “Tasdiqlasam nasiya savdoni yozsin.” Do not silently create the debt merely upon warehouse selection.
+
 **Why:** C-03 belongs to Top Mart; production entry must not bypass Top Mart's purchase debt. The selected worker receives production attribution, not the customer debt.
 
 **How to apply:** This is a requested future-flow rule, not evidence that it is implemented. Preserve production/payroll accounting, credit C-03 stock only once, and keep the sale and debt atomic. Do not reinterpret external supplier purchases as Diyor sales or rewrite previous receipts without separate authorization.

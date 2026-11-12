@@ -26,7 +26,9 @@ async function propagateToDistribution(productName: string): Promise<void> {
     `UPDATE distribution.mahsulotlar m SET
        nomi = p.name,
        narx = CASE WHEN p.currency_type = 'UZS' AND p.default_sale_price > 0
-                   THEN ROUND(p.default_sale_price * CASE WHEN p.in_production THEN 1.12 ELSE 1 END)
+                   THEN ROUND(CASE WHEN p.topmart_markup_percent IS NOT NULL
+                     THEN (CASE WHEN p.in_production THEN p.default_sale_price ELSE p.topmart_supply_price END) * (1 + p.topmart_markup_percent / 100)
+                     ELSE p.default_sale_price * CASE WHEN p.in_production THEN 1.12 ELSE 1 END END)
                    ELSE m.narx END
      FROM public.products p
      WHERE p.name = $1 AND p.sku <> '' AND m.sku = p.sku`,
@@ -53,7 +55,8 @@ async function distCatalogExists(): Promise<boolean> {
 export async function syncSalesCatalog(productName: string): Promise<void> {
   if (!(await distCatalogExists())) return;
   const pr = await pool.query(
-    `SELECT name, sku, unit_type, currency_type, default_sale_price, in_sales, in_production
+    `SELECT name, sku, unit_type, currency_type, default_sale_price, in_sales, in_production,
+            topmart_supply_price, topmart_markup_percent
      FROM products WHERE name = $1`, [productName]
   );
   if (!pr.rows.length) return;
@@ -76,7 +79,9 @@ export async function syncSalesCatalog(productName: string): Promise<void> {
   const isUzs = String(p.currency_type) === "UZS";
   // Diyor supply price + 12% markup; external goods already store retail price.
   // Convert once for BOTH existing and new rows, after markup.
-  const price = (Number(p.default_sale_price) || 0) * (p.in_production === true ? 1.12 : 1);
+  const price = p.topmart_markup_percent != null
+    ? Number(p.in_production ? p.default_sale_price : p.topmart_supply_price) * (1 + Number(p.topmart_markup_percent) / 100)
+    : (Number(p.default_sale_price) || 0) * (p.in_production === true ? 1.12 : 1);
   let narxUzs = isUzs ? Math.round(price) : 0;
   if (!isUzs && price > 0) {
     if (p.currency_type !== "USD") throw new Error("Unsupported sales currency");

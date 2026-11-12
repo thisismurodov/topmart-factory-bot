@@ -23,6 +23,46 @@ tags:
   - name: vehicle-distribution
 
 paths:
+  /distribution/pricing:
+    get:
+      operationId: getDistributionPricing
+      tags: [products]
+      responses:
+        "200":
+          description: Current Top Mart prices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DistributionPricing"
+  /distribution/pricing/{id}:
+    put:
+      operationId: updateDistributionPricing
+      tags: [products]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [supplyPrice, markupPercent, expectedRetailPrice]
+              properties:
+                supplyPrice: {type: number, exclusiveMinimum: 0, maximum: 999999999}
+                markupPercent: {type: number, minimum: 0, maximum: 10000}
+                expectedRetailPrice: {type: number}
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [retailPrice]
+                properties:
+                  retailPrice: {type: number}
   /topmart/finance:
     get:
       operationId: getTopmartFinance

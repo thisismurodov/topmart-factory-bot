@@ -4,6 +4,8 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
 export const productsTable = pgTable("products", {
+  topmartSupplyPrice: numeric("topmart_supply_price", { precision: 12, scale: 2 }),
+  topmartMarkupPercent: numeric("topmart_markup_percent", { precision: 12, scale: 4 }),
   id:                serial("id").unique().notNull(),
   name:              text("name").primaryKey(),
   rateType:          text("rate_type").notNull().default("dona"),

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "@workspace/db";
-import { UpdateDistributionPricingBody, GetDistributionPricingResponse } from "@workspace/api-zod";
+import { UpdateDistributionPricingBody, GetDistributionPricingResponse, UpdateDistributionBotVisibilityBody } from "@workspace/api-zod";
 import { getUsdToUzsRate } from "../lib/exchangeRate";
 
 const router = Router();
@@ -9,16 +9,53 @@ router.get("/distribution/pricing", async (_req, res): Promise<void> => {
   const { rows } = await pool.query(`
     SELECT p.id,p.name,p.sku,p.unit_type,p.currency_type,p.in_production,
            CASE WHEN p.in_production THEN p.default_sale_price ELSE p.topmart_supply_price END supply,
-           p.topmart_markup_percent,m.narx
+           p.topmart_markup_percent,m.narx,p.topmart_bot_visible
     FROM products p JOIN distribution.mahsulotlar m ON m.sku=p.sku
     WHERE p.sku<>'' AND p.active AND p.in_sales AND m.faol=1 ORDER BY p.name`);
   res.json(GetDistributionPricingResponse.parse(rows.map(r => ({
     id: r.id, name: r.name, sku: r.sku, unit: r.unit_type,
     currency: r.currency_type, production: r.in_production,
+    botVisible: r.topmart_bot_visible,
     supplyPrice: r.supply == null ? null : Number(r.supply),
     retailPrice: Number(r.narx),
     markupPercent: r.topmart_markup_percent == null ? null : Number(r.topmart_markup_percent),
   }))));
+});
+
+router.put("/distribution/pricing/:id/bot-visibility", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const body = UpdateDistributionBotVisibilityBody.safeParse(req.body);
+  if (!Number.isSafeInteger(id) || id <= 0 || !body.success) {
+    res.status(400).json({ error: "Ko‘rsatish belgisi noto‘g‘ri." }); return;
+  }
+  const { rows: roles } = await pool.query("SELECT role FROM admin_users WHERE id=$1", [req.userId]);
+  if (roles[0]?.role !== "admin") {
+    res.status(403).json({ error: "Faqat administrator o‘zgartira oladi." }); return;
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      "SELECT topmart_bot_visible FROM products WHERE id=$1 AND active FOR UPDATE", [id]);
+    if (!rows.length) {
+      await client.query("ROLLBACK"); res.status(404).json({ error: "Mahsulot topilmadi." }); return;
+    }
+    if (rows[0].topmart_bot_visible !== body.data.expectedVisible) {
+      await client.query("ROLLBACK");
+      res.status(409).json({ error: "Belgi boshqa oynada o‘zgargan. Ro‘yxatni yangilang." }); return;
+    }
+    await client.query("UPDATE products SET topmart_bot_visible=$2 WHERE id=$1", [id, body.data.visible]);
+    await client.query(`INSERT INTO audit_logs (table_name,action,record_id,changed_by,old_data,new_data)
+      VALUES ('products','UPDATE',$1,$2,$3::jsonb,$4::jsonb)`,
+    [String(id), String(req.userId), JSON.stringify({ topmartBotVisible: rows[0].topmart_bot_visible }),
+      JSON.stringify({ topmartBotVisible: body.data.visible })]);
+    await client.query("COMMIT");
+    res.json({ visible: body.data.visible });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    req.log.error({ err: error }, "Bot visibility update failed");
+    res.status(503).json({ error: "Belgi saqlanmadi. Qayta urinib ko‘ring." });
+  } finally { client.release(); }
 });
 
 router.put("/distribution/pricing/:id", async (req, res): Promise<void> => {

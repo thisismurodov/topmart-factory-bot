@@ -5,6 +5,15 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+export interface BotVisibilityInput {
+  visible: boolean;
+  expectedVisible: boolean;
+}
+
+export interface BotVisibilityResult {
+  visible: boolean;
+}
+
 export type DistributionPricingInputExpectedCurrency = typeof DistributionPricingInputExpectedCurrency[keyof typeof DistributionPricingInputExpectedCurrency];
 
 
@@ -68,6 +77,7 @@ export interface DistributionPricing {
   /** @nullable */
   markupPercent: number | null;
   production: boolean;
+  botVisible: boolean;
 }
 
 export interface HealthStatus {

@@ -22,6 +22,8 @@ import type {
 import type {
   AdminUser,
   BatchList,
+  BotVisibilityInput,
+  BotVisibilityResult,
   ClaimExistingVehicleHandoffLabelsInput,
   CreateVehicleHandoffInput,
   CreateVehicleReconciliationInput,
@@ -189,6 +191,72 @@ export function useGetDistributionPricing<TData = Awaited<ReturnType<typeof getD
 
 
 
+
+export const getUpdateDistributionBotVisibilityUrl = (id: number,) => {
+
+
+
+
+  return `/api/distribution/pricing/${id}/bot-visibility`
+}
+
+export const updateDistributionBotVisibility = async (id: number,
+    botVisibilityInput: BotVisibilityInput, options?: RequestInit): Promise<BotVisibilityResult> => {
+
+  return customFetch<BotVisibilityResult>(getUpdateDistributionBotVisibilityUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      botVisibilityInput,)
+  }
+);}
+
+
+
+
+export const getUpdateDistributionBotVisibilityMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDistributionBotVisibility>>, TError,{id: number;data: BodyType<BotVisibilityInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateDistributionBotVisibility>>, TError,{id: number;data: BodyType<BotVisibilityInput>}, TContext> => {
+
+const mutationKey = ['updateDistributionBotVisibility'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateDistributionBotVisibility>>, {id: number;data: BodyType<BotVisibilityInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateDistributionBotVisibility(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateDistributionBotVisibilityMutationResult = NonNullable<Awaited<ReturnType<typeof updateDistributionBotVisibility>>>
+    export type UpdateDistributionBotVisibilityMutationBody = BodyType<BotVisibilityInput>
+    export type UpdateDistributionBotVisibilityMutationError = ErrorType<void>
+
+    export const useUpdateDistributionBotVisibility = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDistributionBotVisibility>>, TError,{id: number;data: BodyType<BotVisibilityInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateDistributionBotVisibility>>,
+        TError,
+        {id: number;data: BodyType<BotVisibilityInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateDistributionBotVisibilityMutationOptions(options));
+    }
 
 export const getUpdateDistributionPricingUrl = (id: number,) => {
 

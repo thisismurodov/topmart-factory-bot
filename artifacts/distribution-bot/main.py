@@ -2283,6 +2283,11 @@ def _show_sale_catalog(uid, data, text="📦 Mahsulot tanlang:"):
         data["available_product_ids"] = available_ids
         if not available_ids:
             text += "\nMashina omborida sotish uchun mahsulot qolmagan."
+    else:
+        rows, available_ids = refreshed_catalog(
+            data["mahsulotlar"], _get_bot_sale_products(), data["tanlangan"])
+        data["mahsulotlar"] = rows
+        data["available_product_ids"] = available_ids
     set_state(uid, "savdo_pick_mah", data)
     bot.send_message(uid, text, reply_markup=_mah_list_kb(
         data["mahsulotlar"], data["tanlangan"],
@@ -2522,14 +2527,20 @@ def _dokon_in_hudud_kb(uid, viloyat, hudud, page=0):
     kb.add("⬅️ Hududga qaytish","❌ Bekor qilish")
     return kb, total, page, pages
 
+def _get_bot_sale_products():
+    conn=get_db();c=conn.cursor()
+    try:
+        c.execute("SELECT id,nomi,narx,birlik FROM mahsulotlar WHERE faol=1 AND (COALESCE(sku,'')='' OR EXISTS (SELECT 1 FROM public.products p WHERE p.sku=mahsulotlar.sku AND p.in_sales=TRUE AND COALESCE((to_jsonb(p)->>'topmart_bot_visible')::boolean, TRUE))) ORDER BY nomi")
+        return c.fetchall()
+    finally:
+        conn.close()
+
 @bot.message_handler(func=lambda m:m.text=="📦 Tovar berish")
 def tovar_berish(msg):
     uid=msg.from_user.id; user=get_user(uid)
     if not user: return
     if check_pending(uid): return
-    conn=get_db();c=conn.cursor()
-    c.execute("SELECT id,nomi,narx,birlik FROM mahsulotlar WHERE faol=1 AND (COALESCE(sku,'')='' OR EXISTS (SELECT 1 FROM public.products p WHERE p.sku=mahsulotlar.sku AND p.in_sales=TRUE)) ORDER BY nomi")
-    mahsulotlar=c.fetchall(); conn.close()
+    mahsulotlar = _get_bot_sale_products()
     if _is_vehicle_distribution_pilot_user(user):
         try:
             mahsulotlar = get_vehicle_seller_products(uid)
@@ -2691,6 +2702,17 @@ def s_savdo_pick_mah(msg):
     mahsulotlar=data["mahsulotlar"]
     for i,(mid,nomi,narx,birlik) in enumerate(mahsulotlar,1):
         if (msg.text or "").startswith(f"{i}. {nomi} — "):
+            # Recheck an old keyboard against current visibility; never remove
+            # previously selected items or rewrite their quoted price.
+            try:
+                current = get_vehicle_seller_products(uid) if _flow_pilot(uid, data) else _get_bot_sale_products()
+            except VehiclePilotSaleError as exc:
+                bot.send_message(uid, "❗ " + str(exc))
+                return
+            if mid not in {row[0] for row in current}:
+                bot.send_message(uid, "❗ Bu mahsulot hozir botda savdo uchun mavjud emas.")
+                _show_sale_catalog(uid, data)
+                return
             if ("available_product_ids" in data
                     and mid not in data["available_product_ids"]):
                 bot.send_message(uid, "❗ Bu mahsulot mashina qoldig‘ida qolmagan.")

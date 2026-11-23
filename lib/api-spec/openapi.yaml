@@ -36,6 +36,35 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/DistributionPricing"
+  /distribution/pricing/{id}/bot-visibility:
+    put:
+      operationId: updateDistributionBotVisibility
+      tags: [products]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotVisibilityInput"
+      responses:
+        "200":
+          description: Saved without changing other sales channels or stock
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotVisibilityResult"
+        "400":
+          description: Invalid input
+        "403":
+          description: Administrator required
+        "404":
+          description: Product not found
+        "409":
+          description: Visibility changed in another session
+        "503":
+          description: Save failed
   /distribution/pricing/{id}:
     put:
       operationId: updateDistributionPricing
@@ -2087,6 +2116,17 @@ paths:
 
 components:
   schemas:
+    BotVisibilityInput:
+      type: object
+      required: [visible, expectedVisible]
+      properties:
+        visible: {type: boolean}
+        expectedVisible: {type: boolean}
+    BotVisibilityResult:
+      type: object
+      required: [visible]
+      properties:
+        visible: {type: boolean}
     DistributionPricingInput:
       type: object
       required: [supplyPrice, markupPercent, expectedRetailPrice, expectedSupplyPrice, expectedMarkupPercent, expectedCurrency, expectedProduction]
@@ -2102,7 +2142,7 @@ components:
         expectedProduction: {type: boolean}
     DistributionPricing:
       type: object
-      required: [id, name, sku, unit, currency, supplyPrice, retailPrice, markupPercent, production]
+      required: [id, name, sku, unit, currency, supplyPrice, retailPrice, markupPercent, production, botVisible]
       properties:
         id: {type: integer}
         name: {type: string}
@@ -2113,6 +2153,7 @@ components:
         retailPrice: {type: number}
         markupPercent: {type: [number, "null"]}
         production: {type: boolean}
+        botVisible: {type: boolean}
     HealthStatus:
       type: object
       properties:

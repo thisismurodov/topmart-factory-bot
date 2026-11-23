@@ -11,6 +11,8 @@ export * from './batch';
 export * from './batchList';
 export * from './batchPayrollMethod';
 export * from './batchPayrollStatus';
+export * from './botVisibilityInput';
+export * from './botVisibilityResult';
 export * from './claimExistingVehicleHandoffLabelsInput';
 export * from './createVehicleHandoffInput';
 export * from './createVehicleHandoffItemInput';

@@ -5,11 +5,13 @@ import { pricingFields } from "./pricing-calculation";
 import {
   useGetDistributionPricing,
   useUpdateDistributionPricing,
+  useUpdateDistributionBotVisibility,
   getGetDistributionPricingQueryKey,
   type DistributionPricing,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -165,6 +167,30 @@ function EditPricingDialog({ row, onClose }: { row: DistributionPricing; onClose
   );
 }
 
+function BotVisibilitySwitch({ row }: { row: DistributionPricing }) {
+  const mutation = useUpdateDistributionBotVisibility();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  return <div className="flex items-center gap-2">
+    <Switch checked={row.botVisible} disabled={mutation.isPending}
+      aria-label={`${row.name}: Top Mart savdo botida ko‘rsatish`}
+      data-testid={`switch-bot-visible-${row.id}`}
+      onCheckedChange={(visible) => mutation.mutate({
+        id: row.id, data: { visible, expectedVisible: row.botVisible },
+      }, {
+        onSuccess: async () => {
+          await qc.invalidateQueries({ queryKey: getGetDistributionPricingQueryKey() });
+          toast({ title: visible ? "Botda ko‘rsatiladi" : "Botdan yashirildi", description: row.name });
+        },
+        onError: async (error) => {
+          await qc.invalidateQueries({ queryKey: getGetDistributionPricingQueryKey() });
+          toast({ title: "Belgi saqlanmadi", description: error.message, variant: "destructive" });
+        },
+      })} />
+    <span className="text-xs text-muted-foreground">{row.botVisible ? "Ko‘rinadi" : "Yashirilgan"}</span>
+  </div>;
+}
+
 export function DistributionPricingSection() {
   const query = useGetDistributionPricing({ query: {
     queryKey: getGetDistributionPricingQueryKey(), staleTime: 0, refetchInterval: 60_000,
@@ -182,7 +208,7 @@ export function DistributionPricingSection() {
     <Card data-testid="section-distribution-pricing">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg"><Tags className="h-5 w-5" /> Top Mart narxlari</CardTitle>
-        <CardDescription>Diyor xarid narxi va unga qo'shiladigan ustama. Mashina sotuvchilari bilan bir xil katalog.</CardDescription>
+        <CardDescription>Diyor xarid narxi va unga qo'shiladigan ustama. “Botda ko‘rsatish” faqat yangi bot tanloviga ta’sir qiladi; agent ilovasi, qoldiq va savdo tarixi o‘zgarmaydi.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="relative max-w-sm">
@@ -213,10 +239,14 @@ export function DistributionPricingSection() {
                 <TableHead className="text-right">Diyor xarid narxi</TableHead>
                 <TableHead className="text-right">Ustama %</TableHead>
                 <TableHead className="text-right">Top Mart sotuv narxi</TableHead>
+                <TableHead>Botda ko‘rsatish</TableHead>
                 <TableHead className="w-12"><span className="sr-only">Amallar</span></TableHead>
               </TableRow></TableHeader>
               <TableBody>{rows.map((r) => (
                 <TableRow key={r.id} data-testid={`row-pricing-${r.id}`}>
+                  <TableCell className="py-2">
+                    <BotVisibilitySwitch row={r} />
+                  </TableCell>
                   <TableCell className="py-2">
                     <div className="font-medium">{r.name}</div>
                     <div className="text-xs text-muted-foreground"><span className="font-mono">{r.sku}</span> · {r.unit}{r.production ? " · ishlab chiqarish" : ""}</div>

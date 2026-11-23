@@ -119,6 +119,7 @@ def get_vehicle_seller_products(telegram_id):
             """SELECT m.id,m.nomi,m.narx,m.birlik
                FROM distribution.mahsulotlar m
                JOIN public.products p ON p.sku=m.sku AND p.active=TRUE AND p.in_sales=TRUE
+                 AND COALESCE((to_jsonb(p)->>'topmart_bot_visible')::boolean, TRUE)
                JOIN public.inventory i ON i.product=p.name AND i.warehouse_id=%s
                WHERE m.faol=1 AND COALESCE(m.sku,'')<>''
                  AND ((lower(btrim(m.birlik))='kg' AND i.weight_kg>0)

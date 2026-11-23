@@ -17,9 +17,24 @@ export const GetDistributionPricingResponseItem = zod.object({
   "supplyPrice": zod.number().nullable(),
   "retailPrice": zod.number(),
   "markupPercent": zod.number().nullable(),
-  "production": zod.boolean()
+  "production": zod.boolean(),
+  "botVisible": zod.boolean()
 })
 export const GetDistributionPricingResponse = zod.array(GetDistributionPricingResponseItem)
+
+
+export const UpdateDistributionBotVisibilityParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const UpdateDistributionBotVisibilityBody = zod.object({
+  "visible": zod.boolean(),
+  "expectedVisible": zod.boolean()
+})
+
+export const UpdateDistributionBotVisibilityResponse = zod.object({
+  "visible": zod.boolean()
+})
 
 
 export const UpdateDistributionPricingParams = zod.object({

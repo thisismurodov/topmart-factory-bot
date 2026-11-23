@@ -55,6 +55,32 @@ class CatalogRefreshTests(unittest.TestCase):
         ns["_show_sale_catalog"](700, data)
         ns["set_state"].assert_not_called()
 
+    def test_nonpilot_refresh_hides_product_without_removing_selected_cart(self):
+        tree = ast.parse((Path(__file__).parents[1] / "main.py").read_text())
+        fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_show_sale_catalog")
+        old = [(1, "Hidden", 100, "dona"), (2, "Visible", 200, "kg")]
+        ns = {"_flow_pilot": lambda uid, data: False,
+              "_get_bot_sale_products": lambda: [old[1]],
+              "refreshed_catalog": refreshed_catalog,
+              "set_state": Mock(), "bot": Mock(), "_mah_list_kb": Mock()}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), "handler", "exec"), ns)
+        data = {"mahsulotlar": old[:], "tanlangan": {1: 2}}
+        ns["_show_sale_catalog"](700, data)
+        self.assertEqual(data["available_product_ids"], {2})
+        self.assertEqual(data["tanlangan"], {1: 2})
+        self.assertEqual(data["mahsulotlar"], old)
+
+    def test_both_bot_catalog_queries_filter_master_visibility(self):
+        root = Path(__file__).parents[1]
+        for path, name in [(root / "main.py", "_get_bot_sale_products"),
+                           (root / "database/sales.py", "get_vehicle_seller_products")]:
+            tree = ast.parse(path.read_text())
+            fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+            sql = " ".join(n.value for n in ast.walk(fn)
+                           if isinstance(n, ast.Constant) and isinstance(n.value, str))
+            self.assertIn("topmart_bot_visible", sql)
+            self.assertIn("in_sales", sql)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,4 +20,5 @@ export interface DistributionPricing {
   /** @nullable */
   markupPercent: number | null;
   production: boolean;
+  botVisible: boolean;
 }

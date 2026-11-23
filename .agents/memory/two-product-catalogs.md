@@ -18,6 +18,14 @@ The user also requires bidirectional editing: entering a selling price calculate
 
 **How to apply:** Treat the last edited pricing field as authoritative and convert USD acquisition cost to UZS before calculating markup.
 
+## Top Mart bot-only visibility
+
+The user approved a separate visibility switch for the Top Mart sales bot. Hiding a product must not hide it from the Field agent app, delete its SKU, change stock, or change historical sales. Already selected cart items remain intact; new bot selections must respect the switch.
+
+**Why:** One product and one SKU must support different channel selections without duplicating the product or disabling all sales.
+
+**How to apply:** Keep the existing general sales eligibility independent of this bot-only setting. Hidden products remain manageable and can be shown again from the dashboard.
+
 ## Diyor / Top Mart pricing distinction
 
 External purchase receipt entry should suggest total acquisition cost from the dashboard's manually entered unit cost, multiplying by pieces for dona or measured kg for kg. The warehouse operator must be able to confirm or override it; absent cost requires manual entry, not a silently saved zero.

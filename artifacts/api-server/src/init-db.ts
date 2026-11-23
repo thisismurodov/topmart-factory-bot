@@ -90,6 +90,7 @@ export async function initDb(): Promise<void> {
   await pool.query(`
     ALTER TABLE IF EXISTS products
       ADD COLUMN IF NOT EXISTS in_sales BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS topmart_bot_visible BOOLEAN NOT NULL DEFAULT TRUE,
       ADD COLUMN IF NOT EXISTS in_production BOOLEAN NOT NULL DEFAULT TRUE,
       ADD COLUMN IF NOT EXISTS topmart_supply_price NUMERIC(12,2),
       ADD COLUMN IF NOT EXISTS topmart_markup_percent NUMERIC(12,4)

@@ -27,6 +27,12 @@ For kg products in the warehouse bot's vehicle-loading flow, ask for measured to
 
 **How to apply:** Display the division and rounding explanation. Six labels at 2.2833 kg and three at 2.2834 kg preserve this example's total. Preserve historical labels and existing inventory; other piece/box clients retain their existing behavior.
 
+The owner explicitly confirmed the kg-product label rule: “Oram soni / Kg / Shu usulda kg/oramsoni ishlaydi bu kglik mahsulotlarda” — divide measured total kg by roll count for label weights, even when individual rolls can differ.
+
+**Why:** The owner accepted the total-weight average after the difference from individually weighed roll labels was explained.
+
+**How to apply:** Keep total-kg/roll-count allocation for kg products; do not introduce mandatory individual-roll weighing. Label weights are allocated averages, not claims that each roll was separately weighed.
+
 The owner reaffirmed that dona products have a specified per-piece kg in the product profile; kg products commonly have “1 kg” in the profile, which is a sale-unit basis, not the weight of an actual roll. A roll named “4 kg” may weigh 4.3 kg or 3.8 kg. Do not add a mandatory measured-kg prompt to dona loading based on the earlier ambiguous approval.
 
 **Why:** The owner corrected that interpretation immediately: entering measured kg and package count is the kg-product label flow, not a replacement for dona-profile calculations.

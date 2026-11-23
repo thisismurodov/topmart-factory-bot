@@ -132,3 +132,17 @@ mtime_ms = 1792229496830
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/8f80a63b-5bd9-46de-bcbb-deeab5407252/35695780-0e22-4abe-bfe6-d571ab39b729"
 storage_version_token = "1792229577147413"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "hMpgvJuI1Uv0CDg0jS-bL"
+uri = "file://.local/state/vehicle-stock-audit.csv"
+type = "table"
+title = "Mashina ombori — har bir mahsulotning dona va kg tekshiruvi"
+description = "Jonli ombor va savdo yuklash hisobi solishtirildi. Har mahsulotning dona, kg va botda ko‘rinish holati."
+logical_id = "6008b185-a58f-4825-a34b-009209cd44e8"
+content_hash = "sha256:7375353992719b1cd43e4fb5c40f8135bcd6b9464dec35ae1bebcfb152d13177"
+size = 3558
+mtime_ms = 1795463886689
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/6008b185-a58f-4825-a34b-009209cd44e8/11616562-3f91-4107-9489-438b82e92e65"
+storage_version_token = "1795463936728699"
+content_type = "text/csv"

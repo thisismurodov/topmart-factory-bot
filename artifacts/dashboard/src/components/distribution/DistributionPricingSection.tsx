@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { authFetch } from "@/App";
+import { pricingFields } from "./pricing-calculation";
 import {
   useGetDistributionPricing,
   useUpdateDistributionPricing,
@@ -27,14 +29,30 @@ function decimals(raw: string) {
 function EditPricingDialog({ row, onClose }: { row: DistributionPricing; onClose: () => void }) {
   const [supply, setSupply] = useState(row.supplyPrice != null ? String(row.supplyPrice) : "");
   const [markup, setMarkup] = useState(row.markupPercent != null ? String(row.markupPercent) : "");
+  const [retail, setRetail] = useState(String(row.retailPrice));
+  const [priceSource, setPriceSource] = useState<"markup" | "retail">("retail");
+  const fx = useQuery<{ rate: number; stale: boolean; source: string }>({
+    queryKey: ["pricing-exchange-rate"],
+    enabled: row.currency === "USD",
+    queryFn: async () => {
+      const response = await authFetch("/api/exchange-rate");
+      if (!response.ok) throw new Error("Valyuta kursini olishda xato");
+      return response.json();
+    },
+    staleTime: 0,
+  });
+  const rate = row.currency === "UZS" ? 1
+    : fx.data?.source === "cbu.uz" && !fx.data.stale && fx.data.rate > 0 ? fx.data.rate : null;
   const { toast } = useToast();
   const qc = useQueryClient();
   const mutation = useUpdateDistributionPricing();
 
   const supplyNorm = supply.trim().replace(",", ".");
-  const markupNorm = markup.trim().replace(",", ".");
   const supplyNum = Number(supplyNorm);
+  const { basis, markupValue, retailValue } = pricingFields(priceSource, supplyNum, rate, markup, retail);
+  const markupNorm = markupValue.trim().replace(",", ".");
   const markupNum = Number(markupNorm);
+  const retailNum = Number(retailValue);
 
   let supplyError: string | null = null;
   if (!supplyNorm) supplyError = "Xarid narxini kiriting";
@@ -48,8 +66,10 @@ function EditPricingDialog({ row, onClose }: { row: DistributionPricing; onClose
   else if (markupNum > 10000) markupError = "Eng ko'pi 10 000%";
   else if (decimals(markupNorm) > 4) markupError = "Ko'pi bilan 4 kasr raqam";
 
-  const valid = !supplyError && !markupError;
-  const preview = valid ? supplyNum * (1 + markupNum / 100) : null;
+  const retailError = !retailValue.trim() || !Number.isSafeInteger(retailNum) || retailNum <= 0 || retailNum > 999999999
+    ? "Sotuv narxi 1–999 999 999 oralig‘ida butun so‘m bo‘lsin"
+    : basis !== null && retailNum < basis ? "Sotuv narxi kirim narxidan kam bo‘lmasin" : null;
+  const valid = !supplyError && !markupError && !retailError && rate !== null;
 
   const save = () => {
     if (!valid) return;
@@ -58,6 +78,8 @@ function EditPricingDialog({ row, onClose }: { row: DistributionPricing; onClose
         supplyPrice: supplyNum, markupPercent: markupNum, expectedRetailPrice: row.retailPrice,
         expectedSupplyPrice: row.supplyPrice, expectedMarkupPercent: row.markupPercent,
         expectedCurrency: row.currency, expectedProduction: row.production,
+        ...(priceSource === "retail" ? { retailPrice: retailNum } : {}),
+        ...(row.currency === "USD" && rate !== null ? { expectedExchangeRate: rate } : {}),
       } },
       {
         onSuccess: async () => {
@@ -97,20 +119,34 @@ function EditPricingDialog({ row, onClose }: { row: DistributionPricing; onClose
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="input-markup-percent">Ustama, % (xarid narxiga qo'shiladi)</Label>
-            <Input id="input-markup-percent" data-testid="input-markup-percent" inputMode="decimal" value={markup}
+            <Input id="input-markup-percent" data-testid="input-markup-percent" inputMode="decimal" value={markupValue}
               placeholder={row.markupPercent == null ? "Belgilanmagan" : undefined}
-              onChange={(e) => setMarkup(e.target.value)} aria-invalid={!!markupError} aria-describedby="markup-help" />
+              onChange={(e) => { setMarkup(e.target.value); setPriceSource("markup"); }} aria-invalid={!!markupError} aria-describedby="markup-help" />
             <p id="markup-help" className={`text-xs ${markupError && (markup || row.markupPercent == null) ? "text-destructive" : "text-muted-foreground"}`}>
               {markupError ?? "Sotuv = xarid x (1 + ustama/100). Bu marja emas."}
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="input-retail-price">Top Mart sotuv narxi (UZS)</Label>
+            <Input id="input-retail-price" data-testid="input-retail-price" inputMode="numeric"
+              value={retailValue} onChange={(e) => { setRetail(e.target.value); setPriceSource("retail"); }}
+              aria-invalid={!!retailError} aria-describedby="retail-help" />
+            <p id="retail-help" className={`text-xs ${retailError ? "text-destructive" : "text-muted-foreground"}`}>
+              {retailError ?? "Sotuv narxini yozsangiz ustama; ustamani yozsangiz sotuv narxi hisoblanadi."}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Kirim narxi o‘zgarsa, oxirgi kiritilgan {priceSource === "retail" ? "sotuv narxi" : "ustama"} saqlanadi.
             </p>
           </div>
           <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-1">
             <div className="flex justify-between"><span className="text-muted-foreground">Hozirgi saqlangan sotuv narxi</span>
               <span className="font-medium tabular-nums" data-testid="text-current-retail">{fmt(row.retailPrice)} UZS</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Hisob (taxminiy, {row.currency})</span>
-              <span className="tabular-nums" data-testid="text-preview-retail">{preview != null ? `${fmt(preview)} ${row.currency}` : "—"}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Yangi sotuv narxi</span>
+              <span className="tabular-nums" data-testid="text-preview-retail">{valid ? `${fmt(retailNum, 0)} UZS` : "—"}</span></div>
             {row.currency === "USD" && (
-              <p className="text-xs text-muted-foreground">USD xarid: UZS sotuv narxini server hisoblaydi, kurs bu yerda taxmin qilinmaydi.</p>
+              <p className="text-xs text-muted-foreground">
+                {rate === null ? "Ishonchli CBU kursi olinmaguncha saqlash yopiq." : `CBU kursi: 1 USD = ${fmt(rate)} UZS. Ustama so‘mga o‘girilgan kirim narxidan hisoblanadi.`}
+              </p>
             )}
           </div>
           <div className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200" role="note">

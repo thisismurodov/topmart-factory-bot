@@ -24,6 +24,13 @@ export interface DistributionPricingInput {
      * @maximum 10000
      */
   markupPercent: number;
+  /**
+     * @minimum 1
+     * @maximum 999999999
+     */
+  retailPrice?: number;
+  /** @exclusiveMinimum 0 */
+  expectedExchangeRate?: number;
   expectedRetailPrice: number;
   /** @nullable */
   expectedSupplyPrice: number | null;

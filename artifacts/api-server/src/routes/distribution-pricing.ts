@@ -31,7 +31,11 @@ router.put("/distribution/pricing/:id", async (req, res): Promise<void> => {
   if (roles[0]?.role !== "admin") {
     res.status(403).json({ error: "Narxni faqat administrator o‘zgartira oladi." }); return;
   }
-  const { supplyPrice, markupPercent, expectedRetailPrice } = body.data;
+  const { supplyPrice, expectedRetailPrice } = body.data;
+  let { markupPercent } = body.data;
+  if (body.data.retailPrice !== undefined && !Number.isSafeInteger(body.data.retailPrice)) {
+    res.status(400).json({ error: "Sotuv narxi butun so‘mda kiritilsin." }); return;
+  }
   if (supplyPrice <= 0 || !Number.isFinite(supplyPrice) ||
       !Number.isFinite(markupPercent) || !Number.isFinite(expectedRetailPrice) ||
       Math.abs(supplyPrice * 100 - Math.round(supplyPrice * 100)) > 0.00001 ||
@@ -61,8 +65,20 @@ router.put("/distribution/pricing/:id", async (req, res): Promise<void> => {
       if (fx.stale || fx.source !== "cbu.uz" || !Number.isFinite(fx.rate) || fx.rate <= 0)
         throw new Error("Ishonchli USD kursi yo‘q. Narx saqlanmadi.");
       rate = fx.rate;
+      if (body.data.expectedExchangeRate !== undefined && body.data.expectedExchangeRate !== rate) {
+        await client.query("ROLLBACK");
+        res.status(409).json({ error: "Valyuta kursi o‘zgardi. Oynani qayta ochib hisobni tekshiring." }); return;
+      }
     } else if (product.currency_type !== "UZS") throw new Error("Valyuta qo‘llab-quvvatlanmaydi.");
-    const retailPrice = Math.round(supplyPrice * (1 + markupPercent / 100) * rate);
+    const retailPrice = body.data.retailPrice ?? Math.round(supplyPrice * (1 + markupPercent / 100) * rate);
+    if (body.data.retailPrice !== undefined) {
+      const calculated = (retailPrice / (supplyPrice * rate) - 1) * 100;
+      if (calculated < 0 || calculated > 10000) {
+        await client.query("ROLLBACK");
+        res.status(400).json({ error: "Sotuv narxi kirim narxidan kam bo‘lmasin; ustama 10 000% dan oshmasin." }); return;
+      }
+      markupPercent = Math.round(calculated * 10000) / 10000;
+    }
     if (!Number.isSafeInteger(retailPrice) || retailPrice <= 0)
       throw new Error("Sotuv narxi musbat butun so‘m bo‘lishi kerak.");
     await client.query(`UPDATE products SET topmart_supply_price=$2,topmart_markup_percent=$3,

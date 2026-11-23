@@ -12,6 +12,12 @@ The user wants a dashboard products section showing acquisition price, Top Mart 
 
 **How to apply:** Keep acquisition and resale prices distinct; preserve historical receipt and sale prices. Existing 12% behavior is a legacy default, not a mandatory percentage for every product.
 
+The user also requires bidirectional editing: entering a selling price calculates markup; entering markup calculates the selling price.
+
+**Why:** The user wants to set either the final selling price or the percentage, not be forced to calculate one manually.
+
+**How to apply:** Treat the last edited pricing field as authoritative and convert USD acquisition cost to UZS before calculating markup.
+
 ## Diyor / Top Mart pricing distinction
 
 External purchase receipt entry should suggest total acquisition cost from the dashboard's manually entered unit cost, multiplying by pieces for dona or measured kg for kg. The warehouse operator must be able to confirm or override it; absent cost requires manual entry, not a silently saved zero.

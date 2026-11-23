@@ -20,7 +20,7 @@ const body = () => ({
   expectedSupplyPrice: 10000, expectedMarkupPercent: 10,
   expectedCurrency: "UZS", expectedProduction: true,
 });
-const save = (data = body()) => fetch(url + "/distribution/pricing/1", {
+const save = (data: ReturnType<typeof body> & { retailPrice?: number; expectedExchangeRate?: number } = body()) => fetch(url + "/distribution/pricing/1", {
   method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
 });
 const sqls = () => db.query.mock.calls.map(c => String(c[0]));
@@ -110,4 +110,24 @@ it("uses external acquisition price independently of production supply", async (
   product.in_production = false;
   product.default_sale_price = 999;
   expect((await save({ ...body(), expectedProduction: false })).status).toBe(200);
+});
+it("preserves entered retail exactly and derives markup on the server", async () => {
+  const response = await save({ ...body(), retailPrice: 12500, markupPercent: 0 });
+  expect(await response.json()).toEqual({ retailPrice: 12500 });
+  expect(db.query.mock.calls.find(c => String(c[0]).startsWith("UPDATE products"))?.[1]).toEqual([1, 10000, 25]);
+});
+it("derives USD markup after currency conversion", async () => {
+  product.currency_type = "USD";
+  const response = await save({ ...body(), supplyPrice: 2, retailPrice: 30000, expectedCurrency: "USD", expectedExchangeRate: 12500 });
+  expect(response.status).toBe(200);
+  expect(db.query.mock.calls.find(c => String(c[0]).startsWith("UPDATE products"))?.[1]).toEqual([1, 2, 20]);
+});
+it("rejects a changed exchange rate instead of saving an unexpected markup", async () => {
+  product.currency_type = "USD";
+  expect((await save({ ...body(), expectedCurrency: "USD", expectedExchangeRate: 12000 })).status).toBe(409);
+  expect(sqls().some(s => s.startsWith("UPDATE"))).toBe(false);
+});
+it.each([0, 10000.5, 9999999999, 9999])("rejects invalid or below-cost retail %s", async retailPrice => {
+  expect((await save({ ...body(), retailPrice })).status).toBe(400);
+  expect(sqls().some(s => s.startsWith("UPDATE"))).toBe(false);
 });

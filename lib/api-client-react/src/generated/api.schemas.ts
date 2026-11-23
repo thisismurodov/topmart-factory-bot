@@ -665,7 +665,16 @@ export interface VehicleReplenishmentRequestList {
   requests: VehicleReplenishmentRequest[];
 }
 
+export type VehicleReturnableLabelUnit = typeof VehicleReturnableLabelUnit[keyof typeof VehicleReturnableLabelUnit];
+
+
+export const VehicleReturnableLabelUnit = {
+  dona: 'dona',
+  kg: 'kg',
+} as const;
+
 export interface VehicleReturnableLabel {
+  unit: VehicleReturnableLabelUnit;
   labelClaimId: number;
   productionLabelId: number;
   barcode: string;
@@ -705,7 +714,16 @@ export interface CreateVehicleReturnInput {
 
 export interface VehicleReturnTransitionInput { [key: string]: unknown }
 
+export type VehicleReturnItemUnit = typeof VehicleReturnItemUnit[keyof typeof VehicleReturnItemUnit];
+
+
+export const VehicleReturnItemUnit = {
+  dona: 'dona',
+  kg: 'kg',
+} as const;
+
 export interface VehicleReturnItem {
+  unit: VehicleReturnItemUnit;
   id: number;
   labelClaimId: number;
   productionLabelId: number;

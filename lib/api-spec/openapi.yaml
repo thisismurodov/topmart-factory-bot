@@ -3025,8 +3025,9 @@ components:
 
     VehicleReturnableLabel:
       type: object
-      required: [labelClaimId, productionLabelId, barcode, handoffId, handoffItemId, mahsulotId, publicProductId, productName, sku, unitWeightKg, piecesInLabel, remainingQuantity, remainingWeightKg, destinationWarehouseId]
+      required: [labelClaimId, productionLabelId, barcode, handoffId, handoffItemId, mahsulotId, publicProductId, productName, sku, unitWeightKg, piecesInLabel, remainingQuantity, remainingWeightKg, destinationWarehouseId, unit]
       properties:
+        unit: {type: string, enum: [dona, kg]}
         labelClaimId: { type: integer }
         productionLabelId: { type: integer }
         barcode: { type: string }
@@ -3067,8 +3068,9 @@ components:
       properties: {}
     VehicleReturnItem:
       type: object
-      required: [id, labelClaimId, productionLabelId, barcode, handoffId, handoffItemId, mahsulotId, publicProductId, productName, sku, unitWeightKg, returnQuantity, returnWeightKg, destinationWarehouseId, movementReference]
+      required: [id, labelClaimId, productionLabelId, barcode, handoffId, handoffItemId, mahsulotId, publicProductId, productName, sku, unitWeightKg, returnQuantity, returnWeightKg, destinationWarehouseId, movementReference, unit]
       properties:
+        unit: {type: string, enum: [dona, kg]}
         id: { type: integer }
         labelClaimId: { type: integer }
         productionLabelId: { type: integer }

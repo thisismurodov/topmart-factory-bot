@@ -5,6 +5,7 @@ import path from "node:path";
 import pg from "pg";
 import express from "express";
 import http from "node:http";
+import { readPilotWeeklySummary } from "../src/routes/vehicle-distribution/weekly-summary-service";
 import { createVehicleReturnRouter } from "../src/routes/vehicle-distribution/return-router";
 import {
   applyReconciliationInTx,
@@ -91,6 +92,7 @@ beforeAll(async () => {
     CREATE TABLE products (
       id SERIAL PRIMARY KEY,name TEXT UNIQUE NOT NULL,sku TEXT NOT NULL,weight NUMERIC NOT NULL,
       active BOOLEAN NOT NULL DEFAULT TRUE,in_sales BOOLEAN NOT NULL DEFAULT TRUE,
+      unit_type TEXT NOT NULL DEFAULT 'dona',
       in_production BOOLEAN NOT NULL DEFAULT FALSE
     );
     CREATE TABLE inventory (
@@ -132,7 +134,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await pool.query(`
-    TRUNCATE distribution.vehicle_reconciliation_items,distribution.vehicle_reconciliations,
+    TRUNCATE distribution.vehicle_sale_allocations,distribution.vehicle_reconciliation_items,distribution.vehicle_reconciliations,
       distribution.vehicle_return_items,distribution.vehicle_returns,
       distribution.vehicle_unit_events,distribution.vehicle_label_claims,
       distribution.vehicle_handoff_items,distribution.vehicle_handoffs,
@@ -519,6 +521,44 @@ describe("F9 exact-pilot vehicle returns", () => {
     )).rows[0];
     expect(Number(sourceInventory.quantity)).toBe(54);
     expect(Number(sourceInventory.weight_kg)).toBe(19.5);
+  });
+
+  it("returns the exact audited remainder of an 8kg / 120-piece package", async () => {
+    await pool.query(`UPDATE distribution.vehicle_label_claims
+      SET pieces_in_label=120,remaining_quantity=70,unit_weight_kg=0.0667,
+          corrected_total_weight_kg=8 WHERE id=1;
+      UPDATE inventory SET quantity=70,weight_kg=4.6667 WHERE warehouse_id=1 AND product='Product A'`);
+    const ret = await transaction(c => createReturnInTx(c, {
+      barcodes: ["TMRETURNLABELAAAA"], operationKey: "corrected-total-return", notes: null,
+    }, actor));
+    expect(ret.items[0].returnWeightKg).toBe(4.6667);
+    await transaction(c => markReturnHandedBackInTx(c, ret.id, actor));
+    await transaction(c => transferReturnStockInTx(c, ret.id, actor));
+    const inventory = (await pool.query("SELECT quantity,weight_kg FROM inventory WHERE warehouse_id=1 AND product='Product A'")).rows[0];
+    expect(Number(inventory.quantity)).toBe(0);
+    expect(Number(inventory.weight_kg)).toBe(0);
+  });
+
+  it("returns only unsold kg without inventing inventory pieces", async () => {
+    await pool.query(`UPDATE products SET unit_type='kg' WHERE id=1;
+      UPDATE distribution.vehicle_label_claims SET status='sold',remaining_quantity=0 WHERE id=5;
+      UPDATE inventory SET quantity=0,weight_kg=1.25 WHERE warehouse_id=1 AND product='Product A';
+      INSERT INTO distribution.vehicle_sale_allocations
+       (handoff_id,savdo_id,savdo_tafsilot_id,mahsulot_id,product_name,product_sku,vehicle_id,
+        allocated_quantity,allocated_weight_kg,label_claim_id,operation_key)
+      VALUES (1,1,1,1,'Product A','SKU-A',1,1,0.75,1,'kg-before-return')`);
+    const ret = await transaction(c => createReturnInTx(c, {
+      barcodes: ["TMRETURNLABELAAAA"], operationKey: "kg-return", notes: null,
+    }, actor));
+    expect(ret.items[0]).toMatchObject({ unit: "kg", returnWeightKg: 1.25 });
+    await transaction(c => markReturnHandedBackInTx(c, ret.id, actor));
+    await transaction(c => transferReturnStockInTx(c, ret.id, actor));
+    const inventory = (await pool.query("SELECT quantity,weight_kg FROM inventory WHERE warehouse_id=1 AND product='Product A'")).rows[0];
+    expect(Number(inventory.quantity)).toBe(0);
+    expect(Number(inventory.weight_kg)).toBe(0);
+    expect(Number((await pool.query("SELECT quantity FROM stock_movements WHERE reference LIKE 'vehicle-return:%'")).rows[0].quantity)).toBe(0);
+    const summary = await transaction(c => readPilotWeeklySummary(c));
+    expect(summary.products.length).toBeGreaterThan(0);
   });
 
   it("insufficient stock rolls back every item and prepared cancel releases exactly once", async () => {

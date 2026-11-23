@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { CLAIM_REMAINING_WEIGHT_SQL } from "./claim-balance";
 import type { PoolClient } from "pg";
 import {
   HandoffConflictError,
@@ -27,6 +28,7 @@ type Pilot = {
 };
 
 export type ReturnItem = {
+  unit: "dona" | "kg";
   id: number;
   labelClaimId: number;
   productionLabelId: number;
@@ -122,11 +124,13 @@ async function items(client: PoolClient, id: number): Promise<ReturnItem[]> {
     `SELECT id,label_claim_id,production_label_id,barcode,handoff_id,handoff_item_id,
              mahsulot_id,public_product_id,product_name,sku,unit_weight_kg,
              return_quantity,return_weight_kg,
-            destination_warehouse_id,movement_reference
+            destination_warehouse_id,movement_reference,
+            (SELECT p.unit_type FROM public.products p WHERE p.id=public_product_id) unit_type
        FROM distribution.vehicle_return_items WHERE return_id=$1 ORDER BY id`,
     [id],
   );
   return rows.map((r) => ({
+    unit: r.unit_type,
     id: Number(r.id), labelClaimId: Number(r.label_claim_id),
     productionLabelId: Number(r.production_label_id), barcode: String(r.barcode),
     handoffId: Number(r.handoff_id), handoffItemId: Number(r.handoff_item_id),
@@ -185,7 +189,8 @@ export async function listReturnableLabels(client: PoolClient, search?: string) 
     `SELECT c.id label_claim_id,c.production_label_id,c.barcode,c.handoff_id,c.handoff_item_id,
              c.mahsulot_id,c.sku,c.unit_weight_kg,c.pieces_in_label,
              c.remaining_quantity,h.source_warehouse_id destination_warehouse_id,
-            p.id public_product_id,p.name product_name
+            p.id public_product_id,p.name product_name,p.unit_type,
+            ${CLAIM_REMAINING_WEIGHT_SQL} remaining_weight_kg
        FROM distribution.vehicle_label_claims c
        JOIN distribution.vehicle_handoffs h ON h.id=c.handoff_id
        JOIN distribution.mahsulotlar d ON d.id=c.mahsulot_id AND d.faol=1 AND d.sku=c.sku
@@ -200,14 +205,14 @@ export async function listReturnableLabels(client: PoolClient, search?: string) 
     [pilot.vehicleId, q],
   );
   return { vehicleId: pilot.vehicleId, labels: rows.map((r) => ({
+    unit: r.unit_type,
     labelClaimId: Number(r.label_claim_id), productionLabelId: Number(r.production_label_id),
     barcode: String(r.barcode), handoffId: Number(r.handoff_id),
     handoffItemId: Number(r.handoff_item_id), mahsulotId: Number(r.mahsulot_id),
     sku: String(r.sku), unitWeightKg: Number(r.unit_weight_kg),
     piecesInLabel: Number(r.pieces_in_label),
     remainingQuantity: Number(r.remaining_quantity),
-    remainingWeightKg:
-      Number(r.remaining_quantity) * Number(r.unit_weight_kg),
+    remainingWeightKg: Number(r.remaining_weight_kg),
     destinationWarehouseId: Number(r.destination_warehouse_id),
     publicProductId: Number(r.public_product_id), productName: String(r.product_name),
   })) };
@@ -274,6 +279,13 @@ export async function createReturnInTx(
   for (const c of claims) {
     const pp = await client.query(`SELECT id,name,sku FROM public.products WHERE sku=$1 AND active=TRUE`, [c.sku]);
     if (pp.rows.length !== 1) throw new ReturnConflictError(`SKU ${c.sku} does not map uniquely`);
+    const balance = await client.query(
+      `SELECT ${CLAIM_REMAINING_WEIGHT_SQL} remaining_weight_kg
+       FROM distribution.vehicle_label_claims c JOIN public.products p ON p.id=$2
+       WHERE c.id=$1`, [c.id, pp.rows[0].id]);
+    c.remaining_weight_kg = balance.rows[0]?.remaining_weight_kg;
+    if (!Number.isFinite(Number(c.remaining_weight_kg)) || Number(c.remaining_weight_kg) <= 0)
+      throw new ReturnConflictError(`Label ${c.barcode} weight balance is invalid`);
     resolved.push({ c, p: pp.rows[0] });
   }
   const ins = await client.query(
@@ -295,7 +307,7 @@ export async function createReturnInTx(
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
       [returnId,c.id,c.production_label_id,c.barcode,c.handoff_id,c.handoff_item_id,
        c.mahsulot_id,p.id,p.name,p.sku,c.unit_weight_kg,c.remaining_quantity,
-       Number(c.remaining_quantity) * Number(c.unit_weight_kg),
+       c.remaining_weight_kg,
        c.source_warehouse_id,movementReference],
     );
     await client.query(
@@ -387,6 +399,10 @@ export async function transferReturnStockInTx(client: PoolClient, id: number, ac
   if (claims.rows.length !== its.length || claims.rows.some((c) => c.status !== "return_reserved" || Number(c.return_id) !== id))
     throw new ReturnConflictError("Return claims are no longer reserved");
   for (const it of [...its].sort((a, b) => a.productName.localeCompare(b.productName) || a.destinationWarehouseId - b.destinationWarehouseId)) {
+    const product = await client.query("SELECT unit_type FROM public.products WHERE id=$1 AND sku=$2", [it.publicProductId,it.sku]);
+    if (!product.rows.length || !["kg","dona"].includes(product.rows[0].unit_type))
+      throw new ReturnConflictError("Return product unit is invalid");
+    const stockQuantity = product.rows[0].unit_type === "kg" ? 0 : it.returnQuantity;
     await client.query(
       `SELECT id FROM public.inventory WHERE product=$1 AND warehouse_id IN ($2,$3)
        ORDER BY warehouse_id FOR UPDATE`,
@@ -395,7 +411,7 @@ export async function transferReturnStockInTx(client: PoolClient, id: number, ac
     const dec = await client.query(
       `UPDATE public.inventory SET quantity=quantity-$3,weight_kg=weight_kg-$4,updated_at=NOW()
         WHERE warehouse_id=$1 AND product=$2 AND quantity>=$3 AND COALESCE(weight_kg,0)>=$4`,
-      [pilot.vehicleWarehouseId,it.productName,it.returnQuantity,it.returnWeightKg],
+      [pilot.vehicleWarehouseId,it.productName,stockQuantity,it.returnWeightKg],
     );
     if (dec.rowCount !== 1) throw new ReturnConflictError(`Insufficient vehicle inventory for ${it.productName}`);
     await client.query(
@@ -404,13 +420,13 @@ export async function transferReturnStockInTx(client: PoolClient, id: number, ac
        ON CONFLICT (warehouse_id,product) DO UPDATE SET
          quantity=inventory.quantity+EXCLUDED.quantity,
          weight_kg=COALESCE(inventory.weight_kg,0)+EXCLUDED.weight_kg,updated_at=NOW()`,
-      [it.destinationWarehouseId,it.productName,it.returnQuantity,it.returnWeightKg],
+      [it.destinationWarehouseId,it.productName,stockQuantity,it.returnWeightKg],
     );
     await client.query(
       `INSERT INTO public.stock_movements
        (product,quantity,movement_type,from_warehouse_id,to_warehouse_id,note,created_by,product_type,weight_kg,reference)
        VALUES ($1,$2,'TRANSFER',$3,$4,$5,$6,'finished',$7,$8)`,
-      [it.productName,it.returnQuantity,pilot.vehicleWarehouseId,
+      [it.productName,stockQuantity,pilot.vehicleWarehouseId,
        it.destinationWarehouseId, `Vehicle return ${id}, label ${it.barcode}`,
        actor.ref,it.returnWeightKg,it.movementReference],
     );

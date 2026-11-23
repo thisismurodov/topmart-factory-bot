@@ -194,6 +194,8 @@ describe("F10 package-aware claim aggregation", () => {
       sku: "SKU-PACK",
       unit_weight_kg: 0.23,
       remaining_quantity,
+      unit_type: "dona",
+      remaining_weight_kg: remaining_quantity * 0.23,
       return_status: null,
       public_product_id: 7,
       product_name: "Pack product",

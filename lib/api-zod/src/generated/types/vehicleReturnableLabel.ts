@@ -5,8 +5,10 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+import type { VehicleReturnableLabelUnit } from './vehicleReturnableLabelUnit';
 
 export interface VehicleReturnableLabel {
+  unit: VehicleReturnableLabelUnit;
   labelClaimId: number;
   productionLabelId: number;
   barcode: string;

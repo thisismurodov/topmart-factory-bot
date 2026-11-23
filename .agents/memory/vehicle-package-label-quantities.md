@@ -32,3 +32,11 @@ Replenishment targets must not cap vehicle loading. Keep real source-stock guard
 **Why:** The user explicitly asked to remove the loading limit after a multi-product cart failed at final submission.
 
 **How to apply:** Targets may still support replenishment recommendations. Preserve failed carts on re-entry and archive legacy dona package inputs for correction rather than silently converting them to pieces.
+
+## Kg allocation and cutover boundary
+
+Kg claim balances use measured package total minus append-only allocated weight. The integer claim remainder is a package-presence marker, not kg. For kg allocations/events, quantity denotes package participation; only allocated weight is kg stock authority. Partial sales may reference the same package more than once.
+
+**Why:** Existing claim remainder and return quantity are integer package counts, while kg sale allocations already store exact four-decimal weight. Reinterpreting those counts as kg would corrupt inventory and summaries.
+
+**How to apply:** Close a kg claim only when its weight is exhausted. Kg returns move weight and zero inventory pieces. Aggregate report kg from allocation/return weights, not event count times nominal unit weight. Refuse inventory/claim weight mismatches until an approved physical-count cutover; never assign old unallocated sales to arbitrary packages.

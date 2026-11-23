@@ -1935,6 +1935,7 @@ export const listVehicleReturnableLabelsResponseLabelsItemUnitWeightKgExclusiveM
 export const ListVehicleReturnableLabelsResponse = zod.object({
   "vehicleId": zod.number(),
   "labels": zod.array(zod.object({
+  "unit": zod.enum(['dona', 'kg']),
   "labelClaimId": zod.number(),
   "productionLabelId": zod.number(),
   "barcode": zod.string(),
@@ -1979,6 +1980,7 @@ export const ListVehicleReturnsResponse = zod.object({
   "createdAt": zod.string(),
   "updatedAt": zod.string(),
   "items": zod.array(zod.object({
+  "unit": zod.enum(['dona', 'kg']),
   "id": zod.number(),
   "labelClaimId": zod.number(),
   "productionLabelId": zod.number(),
@@ -2037,6 +2039,7 @@ export const CreateVehicleReturnResponse = zod.object({
   "createdAt": zod.string(),
   "updatedAt": zod.string(),
   "items": zod.array(zod.object({
+  "unit": zod.enum(['dona', 'kg']),
   "id": zod.number(),
   "labelClaimId": zod.number(),
   "productionLabelId": zod.number(),
@@ -2084,6 +2087,7 @@ export const GetVehicleReturnResponse = zod.object({
   "createdAt": zod.string(),
   "updatedAt": zod.string(),
   "items": zod.array(zod.object({
+  "unit": zod.enum(['dona', 'kg']),
   "id": zod.number(),
   "labelClaimId": zod.number(),
   "productionLabelId": zod.number(),
@@ -2135,6 +2139,7 @@ export const MarkVehicleReturnHandedBackResponse = zod.object({
   "createdAt": zod.string(),
   "updatedAt": zod.string(),
   "items": zod.array(zod.object({
+  "unit": zod.enum(['dona', 'kg']),
   "id": zod.number(),
   "labelClaimId": zod.number(),
   "productionLabelId": zod.number(),
@@ -2186,6 +2191,7 @@ export const TransferVehicleReturnStockResponse = zod.object({
   "createdAt": zod.string(),
   "updatedAt": zod.string(),
   "items": zod.array(zod.object({
+  "unit": zod.enum(['dona', 'kg']),
   "id": zod.number(),
   "labelClaimId": zod.number(),
   "productionLabelId": zod.number(),
@@ -2237,6 +2243,7 @@ export const CancelVehicleReturnResponse = zod.object({
   "createdAt": zod.string(),
   "updatedAt": zod.string(),
   "items": zod.array(zod.object({
+  "unit": zod.enum(['dona', 'kg']),
   "id": zod.number(),
   "labelClaimId": zod.number(),
   "productionLabelId": zod.number(),

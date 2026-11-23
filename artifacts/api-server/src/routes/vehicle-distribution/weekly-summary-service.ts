@@ -1,3 +1,4 @@
+import { CLAIM_REMAINING_WEIGHT_SQL } from "./claim-balance";
 import type { PoolClient } from "pg";
 import {
   PILOT_AGENT_NAME,
@@ -225,7 +226,8 @@ export async function readPilotWeeklySummary(
   }
 
   const claims = await client.query(
-    `SELECT c.id,c.status,c.sku,c.unit_weight_kg,c.remaining_quantity,
+    `SELECT c.id,c.status,c.sku,c.unit_weight_kg,c.remaining_quantity,p.unit_type,
+             ${CLAIM_REMAINING_WEIGHT_SQL} remaining_weight_kg,
              r.status return_status,
             p.id public_product_id,p.name product_name,p.sku canonical_sku,p.active,
             m.faol mahsulot_active,m.sku mahsulot_sku,
@@ -256,8 +258,8 @@ export async function readPilotWeeklySummary(
       continue;
     }
     const p = getProduct(products, r);
-    const remainingQuantity = Number(r.remaining_quantity);
-    const remainingWeight = remainingQuantity * Number(r.unit_weight_kg);
+    const remainingQuantity = r.unit_type === "kg" ? 0 : Number(r.remaining_quantity);
+    const remainingWeight = Number(r.remaining_weight_kg);
     if (r.status === "loaded" || r.return_status === "prepared") {
       p.physicalLabels += 1;
       add(p.claims, remainingQuantity, remainingWeight);
@@ -284,6 +286,15 @@ export async function readPilotWeeklySummary(
 
   const events = await client.query(
     `SELECT e.id,e.event_type,e.quantity,e.sku,e.mahsulot_id,
+            p.unit_type,
+            CASE WHEN e.event_type='sale' THEN
+              (SELECT a.allocated_weight_kg FROM distribution.vehicle_sale_allocations a
+               WHERE e.operation_key=a.operation_key||':event')
+            WHEN e.event_type='return' THEN
+              (SELECT ri.return_weight_kg FROM distribution.vehicle_return_items ri
+               WHERE e.operation_key='vehicle-return:'||ri.return_id||':item:'||ri.id)
+            ELSE COALESCE(c.corrected_total_weight_kg,
+              ABS(e.quantity)*COALESCE(c.unit_weight_kg,hi.unit_weight_kg)) END exact_weight_kg,
             COALESCE(c.unit_weight_kg,hi.unit_weight_kg) unit_weight_kg,
             p.id public_product_id,p.name product_name,p.sku canonical_sku,p.active,
             m.faol mahsulot_active,m.sku mahsulot_sku,
@@ -316,8 +327,10 @@ export async function readPilotWeeklySummary(
       continue;
     }
     const sign = r.event_type === "load" ? 1 : -1;
-    const q = Math.abs(Number(r.quantity)) * sign;
-    add(getProduct(products, r).events, q, Math.abs(q) * Number(r.unit_weight_kg) * sign);
+    const q = r.unit_type === "kg" ? 0 : Math.abs(Number(r.quantity)) * sign;
+    const weight = r.exact_weight_kg == null
+      ? Math.abs(Number(r.quantity)) * Number(r.unit_weight_kg) : Number(r.exact_weight_kg);
+    add(getProduct(products, r).events, q, weight * sign);
   }
 
   const movements = await client.query(
@@ -412,7 +425,7 @@ export async function readPilotWeeklySummary(
   const productRows = [...products.values()]
     .sort((a, b) => a.sku.localeCompare(b.sku))
     .map((p) => {
-      const indeterminate = p.handedBack.quantity !== 0;
+      const indeterminate = p.handedBack.quantity !== 0 || p.handedBack.weightKg !== 0;
       const claimVariance = {
         quantity: round3(p.inventory.quantity - p.claims.quantity),
         weightKg: roundWeight(p.inventory.weightKg - p.claims.weightKg),

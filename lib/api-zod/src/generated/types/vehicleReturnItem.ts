@@ -5,8 +5,10 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+import type { VehicleReturnItemUnit } from './vehicleReturnItemUnit';
 
 export interface VehicleReturnItem {
+  unit: VehicleReturnItemUnit;
   id: number;
   labelClaimId: number;
   productionLabelId: number;

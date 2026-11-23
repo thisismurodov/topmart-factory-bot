@@ -99,7 +99,7 @@ function LabelCard({ label, checked, onCheckedChange }: {
         <span className="block break-all font-mono text-sm font-semibold text-slate-800">{label.barcode}</span>
         <span className="mt-1 block break-words text-sm">{label.productName} <span className="font-mono text-xs text-slate-500">· {label.sku}</span></span>
         <span className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
-          <span>Qolgan: {label.remainingQuantity.toLocaleString("uz-UZ")} dona</span>
+          <span>Qolgan: {label.remainingQuantity.toLocaleString("uz-UZ")} {label.unit === "kg" ? "qadoq" : "dona"}</span>
           <span>Qolgan vazn: {formatWeight(label.remainingWeightKg)}</span>
           <span>Yorliq sig‘imi: {label.piecesInLabel.toLocaleString("uz-UZ")} dona</span>
           <span>Asl manba: Ombor #{label.destinationWarehouseId}</span>
@@ -173,7 +173,7 @@ export function VehicleReturns({ active }: { active: boolean }) {
     () => (labels.data?.labels || []).filter((label) => selected.has(label.barcode)),
     [labels.data, selected],
   );
-  const totalPieces = selectedLabels.reduce((total, label) => total + label.remainingQuantity, 0);
+  const totalPieces = selectedLabels.reduce((total, label) => total + (label.unit === "kg" ? 0 : label.remainingQuantity), 0);
   const totalWeight = selectedLabels.reduce((total, label) => total + label.remainingWeightKg, 0);
 
   useEffect(() => {
@@ -360,7 +360,7 @@ export function VehicleReturns({ active }: { active: boolean }) {
             {!returns.data?.returns.length ? (
               <div data-testid="status-no-return-history" className="rounded-md border border-dashed p-8 text-center text-sm text-slate-500"><History className="mx-auto mb-2 h-7 w-7 opacity-40" /> Qaytarish tarixi yo‘q.</div>
             ) : returns.data.returns.map((value) => {
-              const quantity = value.items.reduce((sum, item) => sum + item.returnQuantity, 0);
+              const quantity = value.items.reduce((sum, item) => sum + (item.unit === "kg" ? 0 : item.returnQuantity), 0);
               const weight = value.items.reduce((sum, item) => sum + item.returnWeightKg, 0);
               return (
                 <Card key={value.id} data-testid={`card-return-${value.id}`}>
@@ -377,7 +377,7 @@ export function VehicleReturns({ active }: { active: boolean }) {
                       <table className="w-full min-w-[580px] text-left text-sm">
                         <caption className="sr-only">Qaytarish #{value.id} yorliqlari</caption>
                         <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="p-2 font-medium">Shtrix-kod</th><th className="p-2 font-medium">Mahsulot / SKU</th><th className="p-2 font-medium">Asl manba</th><th className="p-2 text-right font-medium">Miqdor</th><th className="p-2 text-right font-medium">Vazn</th></tr></thead>
-                        <tbody>{value.items.map((item) => <tr key={item.id} className="border-t"><td className="break-all p-2 font-mono text-xs">{item.barcode}</td><td className="p-2">{item.productName}<span className="block font-mono text-xs text-slate-500">{item.sku}</span></td><td className="p-2">Ombor #{item.destinationWarehouseId}</td><td className="p-2 text-right">{item.returnQuantity.toLocaleString("uz-UZ")} dona</td><td className="p-2 text-right">{formatWeight(item.returnWeightKg)}</td></tr>)}</tbody>
+                        <tbody>{value.items.map((item) => <tr key={item.id} className="border-t"><td className="break-all p-2 font-mono text-xs">{item.barcode}</td><td className="p-2">{item.productName}<span className="block font-mono text-xs text-slate-500">{item.sku}</span></td><td className="p-2">Ombor #{item.destinationWarehouseId}</td><td className="p-2 text-right">{item.returnQuantity.toLocaleString("uz-UZ")} {item.unit === "kg" ? "qadoq" : "dona"}</td><td className="p-2 text-right">{formatWeight(item.returnWeightKg)}</td></tr>)}</tbody>
                       </table>
                     </div>
                     {value.notes && <p className="break-words text-sm"><span className="text-slate-500">Izoh:</span> {value.notes}</p>}

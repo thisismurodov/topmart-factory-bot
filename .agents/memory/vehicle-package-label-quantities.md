@@ -27,6 +27,12 @@ For kg products in the warehouse bot's vehicle-loading flow, ask for measured to
 
 **How to apply:** Display the division and rounding explanation. Six labels at 2.2833 kg and three at 2.2834 kg preserve this example's total. Preserve historical labels and existing inventory; other piece/box clients retain their existing behavior.
 
+The owner reaffirmed that dona products have a specified per-piece kg in the product profile; kg products commonly have “1 kg” in the profile, which is a sale-unit basis, not the weight of an actual roll. A roll named “4 kg” may weigh 4.3 kg or 3.8 kg. Do not add a mandatory measured-kg prompt to dona loading based on the earlier ambiguous approval.
+
+**Why:** The owner corrected that interpretation immediately: entering measured kg and package count is the kg-product label flow, not a replacement for dona-profile calculations.
+
+**How to apply:** Preserve dona count → profile/verified-receipt weight and package-capacity labels; preserve kg measured total → physical package count. Do not overwrite dona product profiles using vehicle physical-count averages. The owner confirmed Perchatka Zebra packaging is 12 sale units.
+
 Replenishment targets must not cap vehicle loading. Keep real source-stock guards and shared locking, but do not compare package counts or requested pieces against a target as a maximum.
 
 **Why:** The user explicitly asked to remove the loading limit after a multi-product cart failed at final submission.

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { pool } from "@workspace/db";
-import { UpdateDistributionPricingBody } from "@workspace/api-zod";
+import { UpdateDistributionPricingBody, GetDistributionPricingResponse } from "@workspace/api-zod";
 import { getUsdToUzsRate } from "../lib/exchangeRate";
 
 const router = Router();
@@ -12,13 +12,13 @@ router.get("/distribution/pricing", async (_req, res): Promise<void> => {
            p.topmart_markup_percent,m.narx
     FROM products p JOIN distribution.mahsulotlar m ON m.sku=p.sku
     WHERE p.sku<>'' AND p.active AND p.in_sales AND m.faol=1 ORDER BY p.name`);
-  res.json(rows.map(r => ({
+  res.json(GetDistributionPricingResponse.parse(rows.map(r => ({
     id: r.id, name: r.name, sku: r.sku, unit: r.unit_type,
     currency: r.currency_type, production: r.in_production,
     supplyPrice: r.supply == null ? null : Number(r.supply),
     retailPrice: Number(r.narx),
     markupPercent: r.topmart_markup_percent == null ? null : Number(r.topmart_markup_percent),
-  })));
+  }))));
 });
 
 router.put("/distribution/pricing/:id", async (req, res): Promise<void> => {
@@ -45,7 +45,13 @@ router.put("/distribution/pricing/:id", async (req, res): Promise<void> => {
     const product = rows[0];
     if (!product) { await client.query("ROLLBACK"); res.status(404).json({ error: "Mahsulot topilmadi." }); return; }
     const { rows: catalog } = await client.query("SELECT id,narx FROM distribution.mahsulotlar WHERE sku=$1 FOR UPDATE", [product.sku]);
-    if (!product.sku || catalog.length !== 1 || Number(catalog[0].narx) !== expectedRetailPrice) {
+    const oldSupply = product.in_production ? product.default_sale_price : product.topmart_supply_price;
+    const numericOrNull = (value: unknown) => value == null ? null : Number(value);
+    if (!product.sku || catalog.length !== 1 || Number(catalog[0].narx) !== expectedRetailPrice ||
+        numericOrNull(oldSupply) !== body.data.expectedSupplyPrice ||
+        numericOrNull(product.topmart_markup_percent) !== body.data.expectedMarkupPercent ||
+        product.currency_type !== body.data.expectedCurrency ||
+        product.in_production !== body.data.expectedProduction) {
       await client.query("ROLLBACK");
       res.status(409).json({ error: "Narx yoki katalog bog‘lanishi o‘zgargan. Ro‘yxatni yangilang." }); return;
     }

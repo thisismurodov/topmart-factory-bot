@@ -2089,11 +2089,15 @@ components:
   schemas:
     DistributionPricingInput:
       type: object
-      required: [supplyPrice, markupPercent, expectedRetailPrice]
+      required: [supplyPrice, markupPercent, expectedRetailPrice, expectedSupplyPrice, expectedMarkupPercent, expectedCurrency, expectedProduction]
       properties:
         supplyPrice: {type: number, exclusiveMinimum: 0, maximum: 999999999}
         markupPercent: {type: number, minimum: 0, maximum: 10000}
         expectedRetailPrice: {type: number}
+        expectedSupplyPrice: {type: [number, "null"]}
+        expectedMarkupPercent: {type: [number, "null"]}
+        expectedCurrency: {type: string, enum: [UZS, USD]}
+        expectedProduction: {type: boolean}
     DistributionPricing:
       type: object
       required: [id, name, sku, unit, currency, supplyPrice, retailPrice, markupPercent, production]

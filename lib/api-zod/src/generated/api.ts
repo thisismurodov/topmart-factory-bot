@@ -37,7 +37,11 @@ export const updateDistributionPricingBodyMarkupPercentMax = 10000;
 export const UpdateDistributionPricingBody = zod.object({
   "supplyPrice": zod.number().gt(updateDistributionPricingBodySupplyPriceExclusiveMin).max(updateDistributionPricingBodySupplyPriceMax),
   "markupPercent": zod.number().min(updateDistributionPricingBodyMarkupPercentMin).max(updateDistributionPricingBodyMarkupPercentMax),
-  "expectedRetailPrice": zod.number()
+  "expectedRetailPrice": zod.number(),
+  "expectedSupplyPrice": zod.number().nullable(),
+  "expectedMarkupPercent": zod.number().nullable(),
+  "expectedCurrency": zod.enum(['UZS', 'USD']),
+  "expectedProduction": zod.boolean()
 })
 
 export const UpdateDistributionPricingResponse = zod.object({

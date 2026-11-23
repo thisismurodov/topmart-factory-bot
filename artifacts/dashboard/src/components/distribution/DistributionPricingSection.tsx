@@ -54,7 +54,11 @@ function EditPricingDialog({ row, onClose }: { row: DistributionPricing; onClose
   const save = () => {
     if (!valid) return;
     mutation.mutate(
-      { id: row.id, data: { supplyPrice: supplyNum, markupPercent: markupNum, expectedRetailPrice: row.retailPrice } },
+      { id: row.id, data: {
+        supplyPrice: supplyNum, markupPercent: markupNum, expectedRetailPrice: row.retailPrice,
+        expectedSupplyPrice: row.supplyPrice, expectedMarkupPercent: row.markupPercent,
+        expectedCurrency: row.currency, expectedProduction: row.production,
+      } },
       {
         onSuccess: async () => {
           await Promise.all([
@@ -126,7 +130,9 @@ function EditPricingDialog({ row, onClose }: { row: DistributionPricing; onClose
 }
 
 export function DistributionPricingSection() {
-  const query = useGetDistributionPricing();
+  const query = useGetDistributionPricing({ query: {
+    queryKey: getGetDistributionPricingQueryKey(), staleTime: 0, refetchInterval: 60_000,
+  } });
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<DistributionPricing | null>(null);
 

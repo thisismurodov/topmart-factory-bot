@@ -5,6 +5,14 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+export type DistributionPricingInputExpectedCurrency = typeof DistributionPricingInputExpectedCurrency[keyof typeof DistributionPricingInputExpectedCurrency];
+
+
+export const DistributionPricingInputExpectedCurrency = {
+  UZS: 'UZS',
+  USD: 'USD',
+} as const;
+
 export interface DistributionPricingInput {
   /**
      * @maximum 999999999
@@ -17,6 +25,12 @@ export interface DistributionPricingInput {
      */
   markupPercent: number;
   expectedRetailPrice: number;
+  /** @nullable */
+  expectedSupplyPrice: number | null;
+  /** @nullable */
+  expectedMarkupPercent: number | null;
+  expectedCurrency: DistributionPricingInputExpectedCurrency;
+  expectedProduction: boolean;
 }
 
 export type DistributionPricingUnit = typeof DistributionPricingUnit[keyof typeof DistributionPricingUnit];

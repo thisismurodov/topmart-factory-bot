@@ -121,6 +121,8 @@ beforeAll(async () => {
       unit_type TEXT NOT NULL DEFAULT 'dona',
       currency_type TEXT NOT NULL DEFAULT 'UZS',
       default_sale_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+      topmart_supply_price NUMERIC(12,2),
+      topmart_markup_percent NUMERIC(12,4),
       weight NUMERIC(12,3) NOT NULL DEFAULT 1,
       roll_length_m NUMERIC(12,2) NOT NULL DEFAULT 0,
       rate NUMERIC(12,2) NOT NULL DEFAULT 0,

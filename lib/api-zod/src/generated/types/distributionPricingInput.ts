@@ -5,6 +5,7 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+import type { DistributionPricingInputExpectedCurrency } from './distributionPricingInputExpectedCurrency';
 
 export interface DistributionPricingInput {
   /**
@@ -18,4 +19,10 @@ export interface DistributionPricingInput {
      */
   markupPercent: number;
   expectedRetailPrice: number;
+  /** @nullable */
+  expectedSupplyPrice: number | null;
+  /** @nullable */
+  expectedMarkupPercent: number | null;
+  expectedCurrency: DistributionPricingInputExpectedCurrency;
+  expectedProduction: boolean;
 }

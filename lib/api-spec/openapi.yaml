@@ -48,11 +48,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [supplyPrice, markupPercent, expectedRetailPrice]
-              properties:
-                supplyPrice: {type: number, exclusiveMinimum: 0, maximum: 999999999}
-                markupPercent: {type: number, minimum: 0, maximum: 10000}
-                expectedRetailPrice: {type: number}
+              $ref: "#/components/schemas/DistributionPricingInput"
       responses:
         "200":
           description: Saved
@@ -2091,6 +2087,26 @@ paths:
 
 components:
   schemas:
+    DistributionPricingInput:
+      type: object
+      required: [supplyPrice, markupPercent, expectedRetailPrice]
+      properties:
+        supplyPrice: {type: number, exclusiveMinimum: 0, maximum: 999999999}
+        markupPercent: {type: number, minimum: 0, maximum: 10000}
+        expectedRetailPrice: {type: number}
+    DistributionPricing:
+      type: object
+      required: [id, name, sku, unit, currency, supplyPrice, retailPrice, markupPercent, production]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        sku: {type: string}
+        unit: {type: string, enum: [dona, kg]}
+        currency: {type: string, enum: [UZS, USD]}
+        supplyPrice: {type: [number, "null"]}
+        retailPrice: {type: number}
+        markupPercent: {type: [number, "null"]}
+        production: {type: boolean}
     HealthStatus:
       type: object
       properties:

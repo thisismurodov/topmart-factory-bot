@@ -32,6 +32,8 @@ import type {
   DailyChartPoint,
   DashboardMonthly,
   DashboardToday,
+  DistributionPricing,
+  DistributionPricingInput,
   ErrorResponse,
   GetBatchesParams,
   GetDashboardMonthlyParams,
@@ -72,6 +74,7 @@ import type {
   SaleList,
   SaleStatusInput,
   TopmartLabelReceipt,
+  UpdateDistributionPricing200,
   VehicleDailySales,
   VehicleDistributionBootstrapInput,
   VehicleDistributionPilot,
@@ -115,6 +118,143 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+
+export const getGetDistributionPricingUrl = () => {
+
+
+
+
+  return `/api/distribution/pricing`
+}
+
+export const getDistributionPricing = async ( options?: RequestInit): Promise<DistributionPricing[]> => {
+
+  return customFetch<DistributionPricing[]>(getGetDistributionPricingUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDistributionPricingQueryKey = () => {
+    return [
+    `/api/distribution/pricing`
+    ] as const;
+    }
+
+
+export const getGetDistributionPricingQueryOptions = <TData = Awaited<ReturnType<typeof getDistributionPricing>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDistributionPricing>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDistributionPricingQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDistributionPricing>>> = ({ signal }) => getDistributionPricing({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDistributionPricing>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDistributionPricingQueryResult = NonNullable<Awaited<ReturnType<typeof getDistributionPricing>>>
+export type GetDistributionPricingQueryError = ErrorType<unknown>
+
+
+
+export function useGetDistributionPricing<TData = Awaited<ReturnType<typeof getDistributionPricing>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDistributionPricing>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDistributionPricingQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getUpdateDistributionPricingUrl = (id: number,) => {
+
+
+
+
+  return `/api/distribution/pricing/${id}`
+}
+
+export const updateDistributionPricing = async (id: number,
+    distributionPricingInput: DistributionPricingInput, options?: RequestInit): Promise<UpdateDistributionPricing200> => {
+
+  return customFetch<UpdateDistributionPricing200>(getUpdateDistributionPricingUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      distributionPricingInput,)
+  }
+);}
+
+
+
+
+export const getUpdateDistributionPricingMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDistributionPricing>>, TError,{id: number;data: BodyType<DistributionPricingInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateDistributionPricing>>, TError,{id: number;data: BodyType<DistributionPricingInput>}, TContext> => {
+
+const mutationKey = ['updateDistributionPricing'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateDistributionPricing>>, {id: number;data: BodyType<DistributionPricingInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateDistributionPricing(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateDistributionPricingMutationResult = NonNullable<Awaited<ReturnType<typeof updateDistributionPricing>>>
+    export type UpdateDistributionPricingMutationBody = BodyType<DistributionPricingInput>
+    export type UpdateDistributionPricingMutationError = ErrorType<unknown>
+
+    export const useUpdateDistributionPricing = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDistributionPricing>>, TError,{id: number;data: BodyType<DistributionPricingInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateDistributionPricing>>,
+        TError,
+        {id: number;data: BodyType<DistributionPricingInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateDistributionPricingMutationOptions(options));
+    }
 
 export const getGetTopmartFinanceUrl = (params: GetTopmartFinanceParams,) => {
   const normalizedParams = new URLSearchParams();

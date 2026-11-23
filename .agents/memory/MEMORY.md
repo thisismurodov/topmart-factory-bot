@@ -1,4 +1,5 @@
 - [Vehicle warehouse design boundaries](vehicle-warehouse-design-scope.md) — Damas redesign: frontend only, real data, no estimated totals or production deploy.
+- [Vehicle warehouse rebuild](vehicle-rebuild-intent.md) — later full architecture rebuild includes products/pricing; user has physical counts, no implicit live reset.
 - [Arzon Lenta sales unit](arzon-lenta-unit.md) — “Arzon Lenta 85 metr” kilogrammda sotiladi; nomidagi metr savdo birligi emas.
 - [Version freeze intent](version-freeze-intent.md) — readiness across all sections before stopping feature updates; reporting alone does not authorize changes.
 - [Python bot setup on Replit](python-bot-setup.md) — Python not pre-installed; must use installProgrammingLanguage before installLanguagePackages; packages land in .pythonlibs via uv.

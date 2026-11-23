@@ -8,6 +8,43 @@
 import * as zod from 'zod';
 
 
+export const GetDistributionPricingResponseItem = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "sku": zod.string(),
+  "unit": zod.enum(['dona', 'kg']),
+  "currency": zod.enum(['UZS', 'USD']),
+  "supplyPrice": zod.number().nullable(),
+  "retailPrice": zod.number(),
+  "markupPercent": zod.number().nullable(),
+  "production": zod.boolean()
+})
+export const GetDistributionPricingResponse = zod.array(GetDistributionPricingResponseItem)
+
+
+export const UpdateDistributionPricingParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const updateDistributionPricingBodySupplyPriceExclusiveMin = 0;
+export const updateDistributionPricingBodySupplyPriceMax = 999999999;
+
+export const updateDistributionPricingBodyMarkupPercentMin = 0;
+export const updateDistributionPricingBodyMarkupPercentMax = 10000;
+
+
+
+export const UpdateDistributionPricingBody = zod.object({
+  "supplyPrice": zod.number().gt(updateDistributionPricingBodySupplyPriceExclusiveMin).max(updateDistributionPricingBodySupplyPriceMax),
+  "markupPercent": zod.number().min(updateDistributionPricingBodyMarkupPercentMin).max(updateDistributionPricingBodyMarkupPercentMax),
+  "expectedRetailPrice": zod.number()
+})
+
+export const UpdateDistributionPricingResponse = zod.object({
+  "retailPrice": zod.number()
+})
+
+
 export const GetTopmartFinanceQueryParams = zod.object({
   "from": zod.coerce.string(),
   "to": zod.coerce.string()

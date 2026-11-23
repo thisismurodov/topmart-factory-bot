@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authFetch } from "@/App";
 import { useToast } from "@/hooks/use-toast";
 import { SalesBotProductsSection } from "@/components/distribution/SalesBotProductsSection";
+import { DistributionPricingSection } from "@/components/distribution/DistributionPricingSection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -244,6 +245,7 @@ export default function TopMartProductsTab() {
 
   return (
     <div className="space-y-6">
+      <DistributionPricingSection />
       <ExternalPurchaseHistory />
       <SalesBotProductsSection onCreateMaster={() => setCreateOpen(true)} />
       {createOpen && <CreateExternalProductDialog open={createOpen} onClose={() => setCreateOpen(false)} />}

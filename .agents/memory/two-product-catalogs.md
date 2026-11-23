@@ -4,6 +4,14 @@ description: One master product with module flags; sales catalog is a downstream
 ---
 # Master product / projection decision
 
+## User-controlled Top Mart markup
+
+The user wants a dashboard products section showing acquisition price, Top Mart selling price, and an editable per-product percentage. They clarified the percentage means profit added on top of acquisition cost (markup), not gross margin divided by selling price. Saved prices must feed the sales bot.
+
+**Why:** The user wants to decide the markup in the dashboard rather than keep a fixed 12% rule.
+
+**How to apply:** Keep acquisition and resale prices distinct; preserve historical receipt and sale prices. Existing 12% behavior is a legacy default, not a mandatory percentage for every product.
+
 ## Diyor / Top Mart pricing distinction
 
 External purchase receipt entry should suggest total acquisition cost from the dashboard's manually entered unit cost, multiplying by pieces for dona or measured kg for kg. The warehouse operator must be able to confirm or override it; absent cost requires manual entry, not a silently saved zero.

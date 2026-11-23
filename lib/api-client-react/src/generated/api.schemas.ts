@@ -5,6 +5,50 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+export interface DistributionPricingInput {
+  /**
+     * @maximum 999999999
+     * @exclusiveMinimum 0
+     */
+  supplyPrice: number;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  markupPercent: number;
+  expectedRetailPrice: number;
+}
+
+export type DistributionPricingUnit = typeof DistributionPricingUnit[keyof typeof DistributionPricingUnit];
+
+
+export const DistributionPricingUnit = {
+  dona: 'dona',
+  kg: 'kg',
+} as const;
+
+export type DistributionPricingCurrency = typeof DistributionPricingCurrency[keyof typeof DistributionPricingCurrency];
+
+
+export const DistributionPricingCurrency = {
+  UZS: 'UZS',
+  USD: 'USD',
+} as const;
+
+export interface DistributionPricing {
+  id: number;
+  name: string;
+  sku: string;
+  unit: DistributionPricingUnit;
+  currency: DistributionPricingCurrency;
+  /** @nullable */
+  supplyPrice: number | null;
+  retailPrice: number;
+  /** @nullable */
+  markupPercent: number | null;
+  production: boolean;
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -1141,6 +1185,10 @@ export interface InventoryItem {
   stockQty: number;
   stockKg: number;
 }
+
+export type UpdateDistributionPricing200 = {
+  retailPrice: number;
+};
 
 export type GetTopmartFinanceParams = {
 from: string;

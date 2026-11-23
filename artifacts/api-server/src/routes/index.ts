@@ -29,6 +29,7 @@ import packerProductAssignmentsRouter from "./packer-product-assignments";
 import omborRouter, { warehouseAdjustmentRouter } from "./ombor";
 import auditRouter from "./audit";
 import distributionRouter, { distributionSuggestionsRouter } from "./distribution";
+import distributionPricingRouter from "./distribution-pricing";
 import fieldRouter from "./field";
 import vehicleDistributionRouter from "./vehicle-distribution";
 import vehicleHandoffRouter from "./vehicle-distribution/handoff-router";
@@ -108,6 +109,7 @@ router.use(productMaterialsRouter);
 router.use(packerProductAssignmentsRouter);
 router.use(auditRouter);
 router.use(distributionRouter);
+router.use(distributionPricingRouter);
 router.use(vehicleDistributionRouter);
 
 export default router;

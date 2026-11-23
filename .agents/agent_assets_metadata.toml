@@ -146,3 +146,17 @@ mtime_ms = 1795463886689
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/6008b185-a58f-4825-a34b-009209cd44e8/11616562-3f91-4107-9489-438b82e92e65"
 storage_version_token = "1795463936728699"
 content_type = "text/csv"
+
+[[outputs]]
+id = "lT1T3h3gF_DL8sN7e4Fe4"
+uri = "file://.local/state/vehicle-loading-profile-audit.csv"
+type = "table"
+title = "Yangi yuklash uchun vazn va pachka sozlamalari"
+description = "65 mahsulot: kartadagi dona vazni, sanoqdagi o‘rtacha vazn, pachkadagi son va C-03 tizim qoldig‘i. Hech qanday jonli sozlama o‘zgartirilmadi."
+logical_id = "6466d296-9397-4bbf-8369-a0948cf24059"
+content_hash = "sha256:53f176b60b992ed76ec1f16af6438b571b0f65834a2941696b9fe7e2f52e8ad3"
+size = 5698
+mtime_ms = 1795464281783
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/6466d296-9397-4bbf-8369-a0948cf24059/5c1ba19e-476e-4f91-be74-2f2620d1cb9a"
+storage_version_token = "1795464386656337"
+content_type = "text/csv"

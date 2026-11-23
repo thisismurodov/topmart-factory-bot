@@ -112,12 +112,18 @@ function EditPricingDialog({ row, onClose }: { row: DistributionPricing; onClose
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
           <div className="space-y-1.5">
-            <Label htmlFor="input-supply-price">Diyor xarid narxi ({row.currency})</Label>
+            <Label htmlFor="input-supply-price">{row.production ? "Diyor kirim narxi" : "Tashqi xarid kirim narxi"} ({row.currency})</Label>
             <Input id="input-supply-price" data-testid="input-supply-price" inputMode="decimal" value={supply}
               onChange={(e) => setSupply(e.target.value)} aria-invalid={!!supplyError} aria-describedby="supply-help" />
             <p id="supply-help" className={`text-xs ${supplyError && supply ? "text-destructive" : "text-muted-foreground"}`}>
               {supplyError && supply ? supplyError : `Valyuta (${row.currency}) bu yerda o'zgartirilmaydi.`}
             </p>
+            {!row.production && row.lastPurchaseUnitCost != null && (
+              <p className="text-xs text-muted-foreground">
+                Oxirgi tashqi xarid: {fmt(row.lastPurchaseUnitCost)} UZS / {row.unit}.
+                {row.supplySource === "receipt" ? " Kirim narxi shu hujjatdan olindi." : " Qo‘lda belgilangan narx alohida saqlanadi."}
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="input-markup-percent">Ustama, % (xarid narxiga qo'shiladi)</Label>
@@ -236,7 +242,7 @@ export function DistributionPricingSection() {
             <Table>
               <TableHeader><TableRow>
                 <TableHead>Mahsulot</TableHead>
-                <TableHead className="text-right">Diyor xarid narxi</TableHead>
+                <TableHead className="text-right">Kirim narxi</TableHead>
                 <TableHead className="text-right">Ustama %</TableHead>
                 <TableHead className="text-right">Top Mart sotuv narxi</TableHead>
                 <TableHead>Botda ko‘rsatish</TableHead>
@@ -254,6 +260,14 @@ export function DistributionPricingSection() {
                   <TableCell className="py-2 text-right tabular-nums whitespace-nowrap" data-testid={`text-supply-${r.id}`}>
                     {r.supplyPrice == null ? <span className="text-muted-foreground">—</span> : <>{fmt(r.supplyPrice)}{" "}
                       <span className={r.currency === "USD" ? "rounded bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-800 dark:bg-sky-900/40 dark:text-sky-200" : "text-xs text-muted-foreground"}>{r.currency}</span></>}
+                    <div className="text-xs text-muted-foreground">
+                      {({ diyor: "Diyor", manual: "Qo‘lda belgilangan", receipt: "Oxirgi tashqi xariddan", profile: "Mahsulot kartasidan", unset: "Belgilanmagan" })[r.supplySource]}
+                    </div>
+                    {!r.production && r.lastPurchaseUnitCost != null && r.supplySource !== "receipt" && (
+                      <div className="text-xs text-muted-foreground">
+                        Oxirgi xarid: {fmt(r.lastPurchaseUnitCost)} UZS / {r.unit}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="py-2 text-right tabular-nums" data-testid={`text-markup-${r.id}`}>
                     {r.markupPercent == null ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">belgilanmagan</span> : `${fmt(r.markupPercent, 4)}%`}

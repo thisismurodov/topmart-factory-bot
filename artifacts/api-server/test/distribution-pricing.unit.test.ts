@@ -142,6 +142,28 @@ it("uses external acquisition price independently of production supply", async (
   product.default_sale_price = 999;
   expect((await save({ ...body(), expectedProduction: false })).status).toBe(200);
 });
+it("lists external receipt acquisition cost with its source", async () => {
+  db.query.mockResolvedValueOnce({ rows: [{
+    ...product, id: 1, name: "External", sku: "EXT", unit_type: "dona",
+    in_production: false, topmart_supply_price: null, cost_price: 0,
+    unit_cost: "2500", narx: "3000",
+  }] });
+  const response = await fetch(url + "/distribution/pricing");
+  expect(response.status).toBe(200);
+  const [row] = await response.json();
+  expect(row.supplyPrice).toBe(2500);
+  expect(row.lastPurchaseUnitCost).toBe(2500);
+  expect(row.supplySource).toBe("receipt");
+});
+it("allows editing an external price initialized from a receipt", async () => {
+  product.in_production = false;
+  product.topmart_supply_price = null;
+  const original = db.query.getMockImplementation()!;
+  db.query.mockImplementation(async (sql: string, ...args: unknown[]) =>
+    sql.startsWith("SELECT receipt.unit_cost") ? { rows: [{ unit_cost: "2500" }] } : original(sql, ...args));
+  const response = await save({ ...body(), expectedProduction: false, expectedSupplyPrice: 2500 });
+  expect(response.status).toBe(200);
+});
 it("preserves entered retail exactly and derives markup on the server", async () => {
   const response = await save({ ...body(), retailPrice: 12500, markupPercent: 0 });
   expect(await response.json()).toEqual({ retailPrice: 12500 });

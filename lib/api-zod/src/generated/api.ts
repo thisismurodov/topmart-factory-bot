@@ -18,7 +18,9 @@ export const GetDistributionPricingResponseItem = zod.object({
   "retailPrice": zod.number(),
   "markupPercent": zod.number().nullable(),
   "production": zod.boolean(),
-  "botVisible": zod.boolean()
+  "botVisible": zod.boolean(),
+  "lastPurchaseUnitCost": zod.number().nullable(),
+  "supplySource": zod.enum(['diyor', 'manual', 'receipt', 'profile', 'unset'])
 })
 export const GetDistributionPricingResponse = zod.array(GetDistributionPricingResponseItem)
 

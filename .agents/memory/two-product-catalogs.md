@@ -26,6 +26,14 @@ The user approved a separate visibility switch for the Top Mart sales bot. Hidin
 
 **How to apply:** Keep the existing general sales eligibility independent of this bot-only setting. Hidden products remain manageable and can be shown again from the dashboard.
 
+## External receipt price display
+
+Use the latest receipt's unit cost as an external acquisition-price suggestion only when no explicit Top Mart acquisition price exists. Show the receipt cost separately when an explicit price exists. Receipt totals are UZS; never label them as USD based on the product profile.
+
+**Why:** Receipt entry must not silently replace a deliberately configured price or reprice the sales catalog. Acquisition display had omitted receipt costs altogether.
+
+**How to apply:** Divide receipt total by pieces for dona or measured weight for kg, order by receipt time then ID, and preserve receipt history.
+
 ## Diyor / Top Mart pricing distinction
 
 External purchase receipt entry should suggest total acquisition cost from the dashboard's manually entered unit cost, multiplying by pieces for dona or measured kg for kg. The warehouse operator must be able to confirm or override it; absent cost requires manual entry, not a silently saved zero.

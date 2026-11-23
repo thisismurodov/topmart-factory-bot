@@ -65,6 +65,17 @@ export const DistributionPricingCurrency = {
   USD: 'USD',
 } as const;
 
+export type DistributionPricingSupplySource = typeof DistributionPricingSupplySource[keyof typeof DistributionPricingSupplySource];
+
+
+export const DistributionPricingSupplySource = {
+  diyor: 'diyor',
+  manual: 'manual',
+  receipt: 'receipt',
+  profile: 'profile',
+  unset: 'unset',
+} as const;
+
 export interface DistributionPricing {
   id: number;
   name: string;
@@ -78,6 +89,9 @@ export interface DistributionPricing {
   markupPercent: number | null;
   production: boolean;
   botVisible: boolean;
+  /** @nullable */
+  lastPurchaseUnitCost: number | null;
+  supplySource: DistributionPricingSupplySource;
 }
 
 export interface HealthStatus {

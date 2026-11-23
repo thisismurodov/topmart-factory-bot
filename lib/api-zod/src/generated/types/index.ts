@@ -28,6 +28,7 @@ export * from './distributionPricing';
 export * from './distributionPricingCurrency';
 export * from './distributionPricingInput';
 export * from './distributionPricingInputExpectedCurrency';
+export * from './distributionPricingSupplySource';
 export * from './distributionPricingUnit';
 export * from './errorResponse';
 export * from './getBatchesParams';

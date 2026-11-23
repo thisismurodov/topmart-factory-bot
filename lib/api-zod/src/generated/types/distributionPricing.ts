@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { DistributionPricingCurrency } from './distributionPricingCurrency';
+import type { DistributionPricingSupplySource } from './distributionPricingSupplySource';
 import type { DistributionPricingUnit } from './distributionPricingUnit';
 
 export interface DistributionPricing {
@@ -21,4 +22,7 @@ export interface DistributionPricing {
   markupPercent: number | null;
   production: boolean;
   botVisible: boolean;
+  /** @nullable */
+  lastPurchaseUnitCost: number | null;
+  supplySource: DistributionPricingSupplySource;
 }

@@ -2142,7 +2142,7 @@ components:
         expectedProduction: {type: boolean}
     DistributionPricing:
       type: object
-      required: [id, name, sku, unit, currency, supplyPrice, retailPrice, markupPercent, production, botVisible]
+      required: [id, name, sku, unit, currency, supplyPrice, retailPrice, markupPercent, production, botVisible, lastPurchaseUnitCost, supplySource]
       properties:
         id: {type: integer}
         name: {type: string}
@@ -2154,6 +2154,8 @@ components:
         markupPercent: {type: [number, "null"]}
         production: {type: boolean}
         botVisible: {type: boolean}
+        lastPurchaseUnitCost: {type: [number, "null"]}
+        supplySource: {type: string, enum: [diyor, manual, receipt, profile, unset]}
     HealthStatus:
       type: object
       properties:

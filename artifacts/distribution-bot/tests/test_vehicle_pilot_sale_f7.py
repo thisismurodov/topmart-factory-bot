@@ -93,6 +93,34 @@ def _db():
 
 
 class VehiclePilotSaleF7(unittest.TestCase):
+    def test_shared_profiles_partially_sell_kg_and_exhaust_exact_label_weight(self):
+        self._second_seller()
+        self._exec("UPDATE distribution.mahsulotlar SET birlik='kg' WHERE id=%s", (self.mid,))
+        self._exec("UPDATE public.inventory SET quantity=0,weight_kg=6.25 WHERE warehouse_id=%s", (self.warehouse,))
+        self._exec("""UPDATE distribution.vehicle_label_claims SET
+                     pieces_in_label=1,remaining_quantity=1,unit_weight_kg=6.25
+                     WHERE id=%s""", (self.claims[0],))
+        first_key = str(uuid.uuid4())
+        for seller, quantity, key in [(700, Decimal("2.125"), first_key),
+                                      (700, Decimal("2.125"), first_key),
+                                      (701, Decimal("4.125"), str(uuid.uuid4()))]:
+            create_vehicle_pilot_sale(self.shop, seller, [(self.mid, quantity, 1000)],
+                quantity * 1000, "naqd", None, 0, key)
+        self.assertEqual(self.scalar("SELECT weight_kg FROM public.inventory WHERE warehouse_id=%s", (self.warehouse,)), 0)
+        self.assertEqual(self.scalar("SELECT quantity FROM public.inventory WHERE warehouse_id=%s", (self.warehouse,)), 0)
+        self.assertEqual(self.scalar("SELECT SUM(allocated_weight_kg) FROM distribution.vehicle_sale_allocations"), Decimal("6.25"))
+        self.assertEqual(self.scalar("SELECT COUNT(*) FROM distribution.savdolar"), 2)
+        self.assertEqual(self.scalar("SELECT status FROM distribution.vehicle_label_claims WHERE id=%s", (self.claims[0],)), "sold")
+
+    def test_legacy_kg_ledger_mismatch_fails_without_writing_sale(self):
+        self._exec("UPDATE distribution.mahsulotlar SET birlik='kg' WHERE id=%s", (self.mid,))
+        self._exec("UPDATE public.inventory SET quantity=0,weight_kg=99 WHERE warehouse_id=%s", (self.warehouse,))
+        with self.assertRaisesRegex(VehiclePilotSaleError, "Fizik sanoq"):
+            create_vehicle_pilot_sale(self.shop, 700, [(self.mid, 1, 1000)],
+                1000, "naqd", None, 0, str(uuid.uuid4()))
+        self.assertEqual(self.scalar("SELECT COUNT(*) FROM distribution.savdolar"), 0)
+        self.assertEqual(self.scalar("SELECT weight_kg FROM public.inventory WHERE warehouse_id=%s", (self.warehouse,)), 99)
+
     def _second_seller(self):
         self._exec("INSERT INTO distribution.delivery_agents(name,telegram_id,faol) VALUES('Navruzbek Test',701,1)")
         self._exec("INSERT INTO distribution.users(telegram_id,name,role) VALUES(701,'Second profile','agent')")

@@ -2,6 +2,18 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 
+def remaining_kg_claim_weight(unit_weight, pieces, allocated_weight, corrected_total=None):
+    """Kg packages retain a presence marker; allocations consume their measured kg."""
+    unit_weight, pieces, allocated_weight = map(
+        lambda x: Decimal(str(x)), (unit_weight, pieces, allocated_weight))
+    total = (Decimal(str(corrected_total)) if corrected_total is not None
+             else unit_weight * pieces)
+    if (not all(x.is_finite() for x in (total, allocated_weight, unit_weight, pieces))
+            or total <= 0 or pieces <= 0 or allocated_weight < 0 or allocated_weight > total):
+        raise ValueError("Yuklangan qadoqning kg hisobi mos emas. Sanoq bilan solishtirish kerak.")
+    return total - allocated_weight
+
+
 def allocated_claim_weight(unit_weight, pieces, remaining, allocated, corrected_total=None):
     unit_weight, pieces, remaining, allocated = map(
         lambda x: Decimal(str(x)), (unit_weight, pieces, remaining, allocated))

@@ -11,7 +11,7 @@ from decimal import Decimal, InvalidOperation
 import psycopg2
 
 from .connection import transaction
-from .claim_weight import allocated_claim_weight
+from .claim_weight import allocated_claim_weight, remaining_kg_claim_weight
 from .customers import update_dokon_repeat, update_balans_delta
 from .replenishment_delivery import configured_recipient_ids
 
@@ -119,6 +119,7 @@ def get_vehicle_seller_products(telegram_id):
             """SELECT m.id,m.nomi,m.narx,m.birlik
                FROM distribution.mahsulotlar m
                JOIN public.products p ON p.sku=m.sku AND p.active=TRUE AND p.in_sales=TRUE
+                 AND COALESCE((to_jsonb(p)->>'topmart_bot_visible')::boolean, TRUE)
                JOIN public.inventory i ON i.product=p.name AND i.warehouse_id=%s
                WHERE m.faol=1 AND COALESCE(m.sku,'')<>''
                  AND ((lower(btrim(m.birlik))='kg' AND i.weight_kg>0)
@@ -428,11 +429,44 @@ def _create_vehicle_pilot_once(dokon_id, agent_id, items, jami, tolov, foto,
                 raise VehiclePilotSaleError("Mahsulotning mashinaga yuklash izi topilmadi.")
             if unit == "kg":
                 c.execute(
+                    """SELECT label_claim_id,SUM(allocated_weight_kg)
+                       FROM distribution.vehicle_sale_allocations
+                       WHERE label_claim_id=ANY(%s) GROUP BY label_claim_id""",
+                    ([claim[0] for claim in claims],))
+                used = dict(c.fetchall())
+                balances = []
+                for claim in claims:
+                    try:
+                        balance = remaining_kg_claim_weight(
+                            claim[5], claim[6], used.get(claim[0], 0), claim[9])
+                    except ValueError as exc:
+                        raise VehiclePilotSaleError(str(exc)) from exc
+                    balances.append((claim, balance))
+                # Old inventory-only kg sales cannot be guessed onto labels.
+                # Block mismatched stock until an approved physical cutover.
+                if sum((b for _, b in balances), Decimal("0")) != Decimal(str(inv[2])):
+                    raise VehiclePilotSaleError(
+                        "Mashina va etiketka kg qoldig'i mos emas: %s. Fizik sanoq bilan solishtirish kerak."
+                        % product_name)
+                selected = []
+                remaining_to_allocate = Decimal(qty)
+                for claim, balance in balances:
+                    weight = min(remaining_to_allocate, balance)
+                    if weight > 0:
+                        # Quantity is package participation for kg labels;
+                        # allocated_weight_kg is the only kg stock authority.
+                        selected.append((claim, 1, weight))
+                        remaining_to_allocate -= weight
+                    if remaining_to_allocate == 0:
+                        break
+                if remaining_to_allocate:
+                    raise VehiclePilotSaleError("Yuklangan etiketkalarda kg yetarli emas.")
+                c.execute(
                     """UPDATE public.inventory SET weight_kg=weight_kg-%s,updated_at=NOW()
                        WHERE id=%s AND weight_kg>=%s""", (qty, inv[0], qty))
                 if c.rowcount != 1:
                     raise VehiclePilotSaleError("Mashinada kg qoldiq yetarli emas: %s." % product_name)
-                mapped[mapped.index(line)] = line + ([], qty, Decimal(str(inv[2])) - qty)
+                mapped[mapped.index(line)] = line + (selected, qty, Decimal(str(inv[2])) - qty)
                 continue
             selected = []
             remaining_to_allocate = Decimal(qty)
@@ -508,7 +542,21 @@ def _create_vehicle_pilot_once(dokon_id, agent_id, items, jami, tolov, foto,
                     (handoff_id, sid, detail_id, mid, product_name, sku, vehicle_id,
                      allocated_quantity, allocated_weight, label_id, barcode,
                      load_event_id, claim_id, unit_key))
-                c.execute(
+                if unit == "kg":
+                    c.execute(
+                        """UPDATE distribution.vehicle_label_claims cl
+                           SET remaining_quantity=CASE WHEN
+                             COALESCE(cl.corrected_total_weight_kg,cl.unit_weight_kg*cl.pieces_in_label)
+                             = (SELECT SUM(a.allocated_weight_kg) FROM distribution.vehicle_sale_allocations a
+                                WHERE a.label_claim_id=cl.id) THEN 0 ELSE remaining_quantity END,
+                             status=CASE WHEN
+                             COALESCE(cl.corrected_total_weight_kg,cl.unit_weight_kg*cl.pieces_in_label)
+                             = (SELECT SUM(a.allocated_weight_kg) FROM distribution.vehicle_sale_allocations a
+                                WHERE a.label_claim_id=cl.id) THEN 'sold' ELSE 'loaded' END,
+                             updated_at=NOW()
+                           WHERE cl.id=%s AND cl.status='loaded'""", (claim_id,))
+                else:
+                    c.execute(
                     """UPDATE distribution.vehicle_label_claims
                         SET remaining_quantity=remaining_quantity-%s,
                             status=CASE WHEN remaining_quantity-%s=0 THEN 'sold'

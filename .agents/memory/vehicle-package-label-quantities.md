@@ -40,3 +40,11 @@ Kg claim balances use measured package total minus append-only allocated weight.
 **Why:** Existing claim remainder and return quantity are integer package counts, while kg sale allocations already store exact four-decimal weight. Reinterpreting those counts as kg would corrupt inventory and summaries.
 
 **How to apply:** Close a kg claim only when its weight is exhausted. Kg returns move weight and zero inventory pieces. Aggregate report kg from allocation/return weights, not event count times nominal unit weight. Refuse inventory/claim weight mismatches until an approved physical-count cutover; never assign old unallocated sales to arbitrary packages.
+
+## Physical opening stock provenance
+
+Owner-authorized physical opening stock is not a purchase, production run, printed-label confirmation, or transfer out of C-03. Never invent one of those events to make sales accept the stock. Preserve historical sales and passports; retire prior active claims with an audit trail.
+
+**Why:** The owner supplied an exhaustive count and explicitly confirmed it represents the current balance even after disclosed later-timestamped movements. Original source warehouses and physical label identities were not supplied. Inventing C-03 provenance would make returns move stock to an unverified destination.
+
+**How to apply:** Opening accounting passports remain unprinted. Self-source opening records deliberately fail existing vehicle-to-vehicle return gates; establish verified return provenance before enabling those returns. Keep unknown-price new products out of the sales catalog until the owner supplies prices. Do not automatically re-enable deliberately hidden products during a stock reset.

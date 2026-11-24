@@ -174,3 +174,17 @@ mtime_ms = 1795488656735
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/b0e3ad06-6446-40f9-9385-f028b416f3d4/8294f991-5ee3-48fb-ab01-fb463fe9dd0e"
 storage_version_token = "1795488669687986"
 content_type = "text/csv"
+
+[[outputs]]
+id = "g8SdW9L2Rjsiq0MdcInLs"
+uri = "file://.local/state/C03-sanoq-20261124-140150.xlsx"
+type = "table"
+title = "C-03 ombori — qoldiq va haqiqiy sanoq jadvali"
+description = "24-noyabr 14:01:50 (Toshkent). 77 ta raqamlangan mahsulot: tizimdagi dona va kg, haqiqiy sanoq uchun bo‘sh ustunlar."
+logical_id = "a977c2c4-dfe5-43cf-9ee6-e11ce8d4a206"
+content_hash = "sha256:078c548a11f8617bc4e53bef3a00e7b927438938b4a73a15689b4d93ff09f293"
+size = 11435
+mtime_ms = 1795510927691
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/a977c2c4-dfe5-43cf-9ee6-e11ce8d4a206/0a035fc7-fb9d-4085-99e2-f2210cd59b8d"
+storage_version_token = "1795510940598696"
+content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

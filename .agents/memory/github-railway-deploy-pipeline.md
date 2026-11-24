@@ -13,6 +13,12 @@ description: How workspace code reaches Railway; stale-lock pitfall that silentl
 - For a sales-bot-only release, preserve remote main and unrelated service changes by building an audited bot-only tree on top of current remote main, then pin the sales service to it.
   **Why:** The workspace includes independent API/warehouse work; a broad push could deploy unapproved changes to those services. Pinning also means later main pushes will not automatically update the sales service.
   **How to apply:** Inspect and explicitly update the sales service's pinned source on subsequent releases. Never assume a main push or a redeploy includes new code.
+
+The warehouse Telegram service can also be pinned to a separate release commit rather than following `main`.
+
+**Why:** The owner authorized a warehouse-bot-only release; a push to shared main could also restart the API. A later main-based deployment could silently omit the physical-count weight calculation.
+
+**How to apply:** Inspect the actual warehouse service source before releasing. Build on the current live release or incorporate its changes when integrating back to main. Do not reconnect to main blindly.
 - Verify the warehouse bot's actual API upstream, not just deployment status. Replit and Railway host separate API instances; releasing one does not establish which one the bot calls.
   **Why:** Replit production logs contained a warehouse handoff request even while release verification had focused on Railway. Do not claim end-to-end completion without checking the actual upstream.
 - The owner (Elyorbek) commits to GitHub main from outside the workspace (e.g. 04-avg savdo-bot pagination+search). ALWAYS `git fetch` and inspect `main..origin/main` before pushing; merge and preserve their commits, never force-push.

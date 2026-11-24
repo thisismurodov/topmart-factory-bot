@@ -5,6 +5,7 @@ import threading
 import uuid
 
 from .connection import transaction
+from . import replenishment_policy
 
 ENV_NAME = "VEHICLE_REPLENISHMENT_TELEGRAM_CHAT_IDS"
 SCHEMA_APPROVAL_ENV_NAME = "VEHICLE_DISTRIBUTION_SCHEMA_APPROVED"
@@ -42,6 +43,8 @@ def configured_recipient_ids(environ=None):
 
 def claim_retryable(limit=10):
     """Claim due rows transactionally, then return them after locks are released."""
+    if not replenishment_policy.target_requests_enabled():
+        return []
     limit = max(1, min(int(limit), 50))
     claim_token = uuid.uuid4().hex
     with transaction() as c:
@@ -156,6 +159,8 @@ def _message(row):
 
 def deliver_retryable(bot, markup_factory, limit=10):
     """Perform network sends for a claimed batch. The caller supplies TeleBot."""
+    if not replenishment_policy.target_requests_enabled():
+        return 0
     if not vehicle_schema_approved():
         return 0
     configured = set(configured_recipient_ids())

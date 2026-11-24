@@ -102,7 +102,7 @@ def _replenishment_ack_markup(outbox_id):
     return kb
 
 def run_replenishment_delivery():
-    """Retry durable low-stock notifications without blocking bot polling."""
+    """Deliver daily preparation lists; legacy target alerts are disabled."""
     while True:
         try:
             deliver_retryable(bot, _replenishment_ack_markup)
@@ -5210,11 +5210,8 @@ def _vehicle_route_end_check(uid):
               f"📅 {today} · Marshrut yakunlandi ({covered}/{planned} dokon)\n\n"
               f"📦 Bugun sotildi:\n"+("\n".join(sold_lines) if sold_lines else "  —")+"\n\n"
               f"📊 Mashinada qoldi:\n"+("\n".join(left_lines) if left_lines else "  —"))
-        if created:
-            text+=("\n\n🔴 Avto to'ldirish so'rovi ochildi (omborchiga boradi):\n"+
-                   "\n".join(f"  • {n} — {d} dona" for n,d in created))
-        else:
-            text+="\n\n✅ Zaxira me'yorida — yangi to'ldirish so'rovi ochilmadi."
+        text+=("\n\nOmborchi uchun ikkala profilning jami sotuvlarini yuborish: "
+               "«✅ Kun savdosini yakunlash». Yuklash miqdori maqsad bilan cheklanmaydi.")
         bot.send_message(uid,text)
     except Exception as exc:
         log.exception("Route-end check failed: %s",exc)

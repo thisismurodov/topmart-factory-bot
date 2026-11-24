@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 import psycopg2
 
 from .connection import transaction
+from . import replenishment_policy
 from .claim_weight import allocated_claim_weight, remaining_kg_claim_weight
 from .customers import update_dokon_repeat, update_balans_delta
 from .replenishment_delivery import configured_recipient_ids
@@ -238,6 +239,8 @@ def _create_auto_replenishment_request(c, *, sale_id, detail_id, agent_id,
     not add a later advisory lock here: the open-request partial unique index is
     the concurrency arbiter and an equivalent winner must not fail the sale.
     """
+    if not replenishment_policy.target_requests_enabled():
+        return
     c.execute(
         """SELECT id,target_quantity,min_quantity
              FROM distribution.vehicle_stock_targets

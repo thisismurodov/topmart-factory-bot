@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from .connection import get_db, transaction
+from . import replenishment_policy
 from .replenishment_delivery import configured_recipient_ids
 
 log = logging.getLogger(__name__)
@@ -270,6 +271,12 @@ def route_end_replenishment(vehicle_id, requested_by_tid, vehicle_warehouse_id,
     dedup jim yutadi). Qaytaradi: [(product_name, deficit_int), ...] faqat
     YANGI ochilganlar.
     """
+    if not replenishment_policy.target_requests_enabled():
+        if _marker is None:
+            return []
+        delivery_agent_id, chat_id, payload = _marker
+        return try_insert_route_report(
+            vehicle_id, route_date, delivery_agent_id, chat_id, payload), []
     created = []
     with transaction() as c:
         if _marker is not None:

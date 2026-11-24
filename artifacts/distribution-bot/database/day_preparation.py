@@ -56,8 +56,9 @@ def read_rows(cursor, warehouse_id, day):
 
 
 def chunks_for(rows, day, revision):
-    header = (f"DM-001 — TAYYORLAB QO‘YISH KERAK\n{day} · ro‘yxat {revision}\n"
-              "Ikkala profilning jami sotuvlari. Avvalgi shu kunlik ro‘yxat o‘rniga.\n\n")
+    header = (f"DM-001 — C-03 DAN TAYYORLASH RO‘YXATI\n{day} · ro‘yxat {revision}\n"
+              "Ikkala profilning jami sotuvlari. Avvalgi shu kunlik ro‘yxat o‘rniga.\n"
+              "Bu sotilgan miqdorlar, majburiy yuklash maqsadi emas.\n\n")
     lines = [f"• {r['name']} — {format(Decimal(r['quantity']), 'f').rstrip('0').rstrip('.') if '.' in format(Decimal(r['quantity']), 'f') else r['quantity']} {r['unit']}"
              for r in rows] or ["Bugun sotuv yo‘q."]
     chunks, text = [], header
@@ -66,7 +67,8 @@ def chunks_for(rows, day, revision):
             chunks.append(text)
             text = header
         text += line + "\n"
-    chunks.append(text + "\nBu ro‘yxat ombor qoldig‘ini o‘zgartirmaydi.")
+    chunks.append(text + "\nZaruratga qarab ko‘proq yoki kamroq yuklash mumkin. "
+                  "Bu ro‘yxat ombor qoldig‘ini o‘zgartirmaydi.")
     return chunks
 
 

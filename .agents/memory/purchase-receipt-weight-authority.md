@@ -20,3 +20,9 @@ Foydalanuvchi bitta mahsulotni tuzatish bilan cheklanmasdan, keyingi tashqi xari
 **Why:** Haqiqiy kg va dona kirimda mavjud bo‘lsa ham, yuklashda 1 kg standart profil qiymati ishlatilgan.
 
 **How to apply:** Yangi kirimdan keyingi yuklash hamda avval ochilgan savatni tasdiqlash yo‘lini birga hisobga oling. Turli kirimlar vazni mos kelmasa taxminiy etiketka yaratish o‘rniga aniq ogohlantiring.
+
+C-03 uchun tasdiqlangan fizik sanoq ombor qoldig‘ini belgilaydi, lekin o‘zi xarid kirimi yoki har bir partiyaning dona vazni tasdig‘i emas. Kg mahsulotida sanalgan o‘ramlar fizik sanoq sifatida saqlanadi; ular sotuv donalariga qo‘shilmaydi.
+
+**Why:** Egasi o‘zi sanagan dona va jami kg asosida omborni tenglashtirishni so‘radi. Sanoq farqi bilan kirim partiyalarining tarkibi bir xil ma’lumot emas.
+
+**How to apply:** Sanoqdan keyin donali mahsulot yuklanishini ombor qoldig‘idan alohida tekshiring. Profilga mos kelmasa, haqiqiy yuklashdagi partiya vaznini aniqlash yo‘lini saqlang; sanoqdagi o‘rtachani avtomatik o‘lchangan dona vazni deb qabul qilmang.

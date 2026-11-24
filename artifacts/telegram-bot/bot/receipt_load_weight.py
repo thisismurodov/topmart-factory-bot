@@ -2,6 +2,7 @@
 from decimal import Decimal
 import re
 from .database import get_conn
+from .confirmed_count_lot import read_lot
 
 D = Decimal
 TOLERANCE = D("0.0001")
@@ -51,8 +52,9 @@ def documented_movements(rows):
         yield dict(row)
 
 
-def receipt_weight(movements, stock_qty, stock_kg, requested):
-    lots = []
+def receipt_weight(movements, stock_qty, stock_kg, requested, *, opening_lot=None):
+    counted = list(opening_lot) if opening_lot is not None else None
+    lots = [counted] if counted is not None else []
     for row in movements:
         if row["weight_kg"] is None or row["quantity"] is None:
             raise ValueError("Kirim/chiqim hujjatida vazn yoki dona soni yo‘q.")
@@ -60,12 +62,14 @@ def receipt_weight(movements, stock_qty, stock_kg, requested):
         if qty < 0 or kg < 0 or qty != qty.to_integral_value():
             raise ValueError("Kirim tarixi miqdori noto‘g‘ri.")
         direction = row["direction"]
+        if opening_lot and row.get("reason") in ("physical_count_adjustment", "physical_count_reset", "physical_count"):
+            raise ValueError("Keyingi inventarizatsiya bor; sanoq vaznini qayta tekshirish kerak.")
         if qty == 0:
             # A measured correction is attributable only while exactly one
             # receipt remains; never distribute a correction across mixed lots.
             if kg == 0:
                 continue
-            if len(lots) != 1:
+            if len(lots) != 1 or lots[0] is counted:
                 raise ValueError("Vazn tuzatishining qaysi kirimga tegishli ekani aniq emas.")
             lots[0][1] += kg if direction == "in" else -kg
             if lots[0][1] <= 0:
@@ -144,7 +148,7 @@ def apply_receipt_corrections(rows):
     return result
 
 
-def get_receipt_load_weight(warehouse_id, product, quantity):
+def get_receipt_load_weight(warehouse_id, product, quantity, *, confirmed_sku=None):
     with get_conn() as (conn, cur):
         conn.set_session(readonly=True, isolation_level="REPEATABLE READ")
         cur.execute("""SELECT quantity,weight_kg FROM inventory
@@ -153,6 +157,8 @@ def get_receipt_load_weight(warehouse_id, product, quantity):
         inventories = cur.fetchall()
         if len(inventories) != 1:
             raise ValueError("Mahsulot qoldig‘i aniq topilmadi.")
+        opening_lot, after_id = (None, 0) if confirmed_sku is None else read_lot(
+            cur, warehouse_id, product, confirmed_sku)
         cur.execute("""SELECT m.id,m.created_at,m.reference,m.reason,m.movement_type,
             m.from_warehouse_id,m.to_warehouse_id,m.quantity,m.weight_kg,
             CASE WHEN m.to_warehouse_id=%s THEN 'in' ELSE 'out' END AS direction,
@@ -174,11 +180,12 @@ def get_receipt_load_weight(warehouse_id, product, quantity):
                   AND s.topmart_warehouse_id=m.to_warehouse_id
                   AND item.product_name=m.product
             ) si ON TRUE
-            WHERE m.product=%s AND m.product_type='finished'
+            WHERE m.product=%s AND m.product_type='finished' AND m.id>%s
               AND (m.from_warehouse_id=%s OR m.to_warehouse_id=%s)
             ORDER BY m.created_at,m.id""",
-            (warehouse_id, warehouse_id, product, warehouse_id, warehouse_id))
+            (warehouse_id, warehouse_id, product, after_id, warehouse_id, warehouse_id))
         stock = inventories[0]
         rows = sorted(apply_receipt_corrections(list(documented_movements(cur.fetchall()))),
                       key=lambda row: (row["created_at"], row["id"]))
-        return receipt_weight(rows, stock["quantity"], stock["weight_kg"], quantity)
+        return receipt_weight(rows, stock["quantity"], stock["weight_kg"], quantity,
+                              opening_lot=opening_lot)

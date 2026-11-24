@@ -25,6 +25,26 @@ class ReceiptWeightTests(unittest.TestCase):
         rows = self.rows + [entry(780, "19.89", "out")]
         self.assertEqual(receipt_weight(rows, 972, "20.25", 96), D("2.0000"))
 
+    def test_counted_stock_exhausts_before_new_receipt_at_its_own_weight(self):
+        opening = (D(145), D("33.35"))
+        rows = [entry(140, "32.20", "out"), entry(50, "13")]
+        self.assertEqual(receipt_weight(rows, 55, "14.15", 5, opening_lot=opening), D("1.15"))
+        with self.assertRaisesRegex(ValueError, "5 dona"):
+            receipt_weight(rows, 55, "14.15", 6, opening_lot=opening)
+        rows.append(entry(5, "1.15", "out"))
+        self.assertEqual(receipt_weight(rows, 50, 13, 5, opening_lot=opening), D("1.30"))
+
+    def test_count_does_not_justify_arbitrary_future_movements(self):
+        opening = (D(145), D("33.35"))
+        for row in (entry(10, "2.60", receipt=False),
+                    entry(0, "0.5", receipt=False),
+                    entry(10, "2.60", "out"),
+                    dict(entry(10, "2.30", "out"), reason="physical_count_adjustment")):
+            sign = 1 if row["direction"] == "in" else -1
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                receipt_weight([row], 145+sign*row["quantity"],
+                               opening[1]+sign*D(row["weight_kg"]), 1, opening_lot=opening)
+
     def test_stale_stock_or_unexplained_ledger_is_rejected(self):
         with self.assertRaises(ValueError):
             receipt_weight(self.rows, 1752, "44.676", 96)

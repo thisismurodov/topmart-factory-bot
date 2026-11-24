@@ -28,6 +28,7 @@ from ..database import (
 from ..keyboards import admin_reply_keyboard, omborchi_reply_keyboard
 from ..vehicle_label_pdf import build_batch_session_pdf
 from ..receipt_load_weight import get_receipt_load_weight
+from ..confirmed_count_lot import applies as uses_confirmed_count
 
 (MENU, SOURCE, PRODUCT, QUANTITY, WEIGHT, CART, REVIEW, EXISTING, WARNING) = range(9)
 ENTRY_TEXT = "🚚 Mashinani to‘ldirish"
@@ -326,6 +327,25 @@ async def choose_product(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     return WEIGHT
 
 
+def _piece_load_kg(warehouse_id, product, qty):
+    # Always replay confirmed lots, including when a mixture happens to have
+    # the same average weight as the global profile.
+    if uses_confirmed_count(warehouse_id, product.get("sku")):
+        return get_receipt_load_weight(warehouse_id, product["name"], qty,
+                                       confirmed_sku=product["sku"])
+    try:
+        unit = Decimal(str(product.get("unit_weight_kg")))
+        if not unit.is_finite() or unit <= 0:
+            raise ValueError
+    except (ValueError, InvalidOperation, TypeError):
+        raise ValueError("Avtomatik dona vazni aniqlanmagan. Haqiqiy dona vaznini tekshirtiring.")
+    if product.get("available_weight_kg") is not None:
+        stock = Decimal(str(product["available_weight_kg"]))
+        if abs(stock - unit * Decimal(str(product["available_quantity"]))) > Decimal("0.001"):
+            return get_receipt_load_weight(warehouse_id, product["name"], qty)
+    return (unit * qty).quantize(Decimal("0.0001"))
+
+
 async def enter_quantity(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     if not _admin(update.effective_user.id) or "vh" not in context.user_data:
         await update.message.reply_text("❌ Sessiya eskirgan.")
@@ -343,27 +363,21 @@ async def enter_quantity(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             return QUANTITY
         qty = int(text)
         try:
-            unit_weight = Decimal(str(p.get("unit_weight_kg")))
             pieces = int(p.get("pieces_per_box") or 1)
-            if not unit_weight.is_finite() or unit_weight <= 0 or pieces <= 0:
+            if pieces <= 0:
                 raise ValueError
         except (ValueError, InvalidOperation, TypeError):
-            await update.message.reply_text("Avtomatik dona vazni aniqlanmagan yoki kirimlar vazni farq qiladi. Yuklashni davom ettirmang; shu mahsulotning haqiqiy dona vaznini tekshirtiring.")
+            await update.message.reply_text("Qutidagi dona soni noto‘g‘ri, mahsulot kartasini tekshiring.")
             return QUANTITY
         count = (qty + pieces - 1) // pieces
         if count > 100:
             await update.message.reply_text("Bir yuklashda ko‘pi bilan 100 ta etiketka. Dona sonini kamaytiring.")
             return QUANTITY
-        total = (unit_weight * qty).quantize(Decimal("0.0001"))
-        if p.get("available_weight_kg") is not None:
-            stock_weight = Decimal(str(p["available_weight_kg"]))
-            stock_qty = Decimal(str(p["available_quantity"]))
-            if abs(stock_weight - unit_weight * stock_qty) > Decimal("0.001"):
-                try:
-                    total = get_receipt_load_weight(int(state["warehouse"]["id"]), p["name"], qty)
-                except ValueError as exc:
-                    await update.message.reply_text(str(exc))
-                    return QUANTITY
+        try:
+            total = _piece_load_kg(int(state["warehouse"]["id"]), p, qty)
+        except ValueError as exc:
+            await update.message.reply_text(str(exc))
+            return QUANTITY
         state.setdefault("cart", []).append({
             "mahsulot_id": int(p["mahsulot_id"]), "name": p["name"],
             "quantity": qty, "weight": float(total), "pieces_per_box": pieces,
@@ -523,20 +537,12 @@ async def confirm_create(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         if item.get("unit_type") == "kg" or item.get("measured_packages"):
             continue
         product = fresh.get(int(item["mahsulot_id"]))
-        unit = Decimal(str(product.get("unit_weight_kg") or 0)) if product else Decimal(0)
-        expected = (unit * item["quantity"]).quantize(Decimal("0.0001"))
-        stock_mismatch = bool(product and product.get("available_weight_kg") is not None
-                              and abs(Decimal(str(product["available_weight_kg"]))
-                                      - unit * Decimal(str(product["available_quantity"]))) > Decimal("0.001"))
-        if stock_mismatch:
-            try:
-                expected = get_receipt_load_weight(int(state["warehouse"]["id"]),
-                                                   product["name"], item["quantity"])
-                stock_mismatch = False
-            except ValueError:
-                pass
-        if (unit <= 0 or expected != Decimal(str(item["weight"])).quantize(Decimal("0.0001"))
-                or stock_mismatch
+        try:
+            expected = _piece_load_kg(int(state["warehouse"]["id"]), product,
+                                      item["quantity"]) if product else None
+        except ValueError:
+            expected = None
+        if (not product or expected != Decimal(str(item["weight"])).quantize(Decimal("0.0001"))
                 or item["quantity"] > float(product.get("available_quantity", 0))):
             await q.answer(
                 "Kirim/vazn yoki qoldiq o‘zgargan. Orqaga qaytib, shu tovarni savatdan o‘chiring va qayta qo‘shing.",

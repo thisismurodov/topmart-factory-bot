@@ -26,3 +26,9 @@ C-03 uchun tasdiqlangan fizik sanoq ombor qoldig‘ini belgilaydi, lekin o‘zi 
 **Why:** Egasi o‘zi sanagan dona va jami kg asosida omborni tenglashtirishni so‘radi. Sanoq farqi bilan kirim partiyalarining tarkibi bir xil ma’lumot emas.
 
 **How to apply:** Sanoqdan keyin donali mahsulot yuklanishini ombor qoldig‘idan alohida tekshiring. Profilga mos kelmasa, haqiqiy yuklashdagi partiya vaznini aniqlash yo‘lini saqlang; sanoqdagi o‘rtachani avtomatik o‘lchangan dona vazni deb qabul qilmang.
+
+**2026-11-24 C-03 sanog‘iga istisno:** Egasi faqat shu sanalgan qoldiq uchun bir donalik vaznlarni alohida tasdiqladi: 10x10 Strupa Rangli 115 g; 20 x 5 strupa 230 g; Nuxta Arqon O‘rta va Nuxta Lenta Kichik 300 g dan; Perchatka Kofe 48 g, Qora Nuxta 25 g, Salat 40 g; Reja ip PP 115 gramm 110 g.
+
+**Why:** Egasi sanoq paytida tovarlarni tortganini aytdi va sakkiz vaznning har birini “huddi shunday” deb tasdiqladi. Bu global mahsulot profili yoki barcha kelgusi kirimlar uchun tasdiq emas.
+
+**How to apply:** Faqat tegishli sanoq qoldig‘i sarflanayotganda shu vaznlar ishlatiladi; yangi partiyalar o‘z kirim hujjatlaridan hisoblanadi.

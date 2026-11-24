@@ -35,6 +35,16 @@ def _ctx(state):
 
 
 class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
+    def test_counted_sku_always_checks_fifo_even_if_profile_matches_average(self):
+        from decimal import Decimal
+        p = {"name": "20 x 5 strupa", "sku": "20-X-5-STRUPA", "unit_weight_kg": "0.25",
+             "available_weight_kg": "25", "available_quantity": 100}
+        with patch.object(vh, "get_receipt_load_weight", return_value=Decimal("1.15")) as lookup:
+            self.assertEqual(vh._piece_load_kg(9, p, 5), Decimal("1.15"))
+            lookup.assert_called_once_with(9, p["name"], 5, confirmed_sku=p["sku"])
+            lookup.reset_mock()
+            self.assertEqual(vh._piece_load_kg(4, p, 5), Decimal("1.25"))
+            lookup.assert_not_called()
     async def test_receipt_weight_for_400_sacks_and_mixed_stock_guard(self):
         product = {"mahsulot_id": 9, "name": "Vayenni Qop", "unit_type": "dona",
                    "available_quantity": 1000, "available_weight_kg": "47.625",

@@ -160,3 +160,17 @@ mtime_ms = 1795464281783
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/6466d296-9397-4bbf-8369-a0948cf24059/5c1ba19e-476e-4f91-be74-2f2620d1cb9a"
 storage_version_token = "1795464386656337"
 content_type = "text/csv"
+
+[[outputs]]
+id = "T3x8LezAtW1ojA4Lk3wT2"
+uri = "file://.local/state/vehicle-before-load-20261124-075055.csv"
+type = "table"
+title = "Yuklashdan oldingi mashina qoldig‘i"
+description = "24-noyabr 07:50:55, Toshkent vaqti. Har bir mahsulotning dona va kg qoldig‘i; jami 388,69 kg."
+logical_id = "b0e3ad06-6446-40f9-9385-f028b416f3d4"
+content_hash = "sha256:25c008c0d7ff43f67ba0659e44542830c5b4496e9ee81a4a9f49e3c5fa75e9a9"
+size = 5929
+mtime_ms = 1795488656735
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/b0e3ad06-6446-40f9-9385-f028b416f3d4/8294f991-5ee3-48fb-ab01-fb463fe9dd0e"
+storage_version_token = "1795488669687986"
+content_type = "text/csv"

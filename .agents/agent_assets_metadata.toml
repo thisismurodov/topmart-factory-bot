@@ -188,3 +188,17 @@ mtime_ms = 1795510927691
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/a977c2c4-dfe5-43cf-9ee6-e11ce8d4a206/0a035fc7-fb9d-4085-99e2-f2210cd59b8d"
 storage_version_token = "1795510940598696"
 content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+[[outputs]]
+id = "q_DGhvyx12gaKr3Hjn0fr"
+uri = "file://.local/state/C03-sanoq-taqqoslash-20261124.csv"
+type = "table"
+title = "C-03: haqiqiy sanoq va tizim qoldig‘i"
+description = "77 ta mahsulot bo‘yicha tizim va real dona/kg, har qatorning farqi. Kg mahsulotlarning fizik soni sotuv donasiga qo‘shilmagan."
+logical_id = "afe461a8-5d8b-416e-8f4a-a8460de56376"
+content_hash = "sha256:eefe69ba76dbc12c54e899ebde16c6b3cc3472a2a3fa2fe018a84e710ec76c2d"
+size = 3695
+mtime_ms = 1795530831559
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/afe461a8-5d8b-416e-8f4a-a8460de56376/cc655a46-e69a-4351-9109-fdd4b2b98f7a"
+storage_version_token = "1795530862721691"
+content_type = "text/csv"

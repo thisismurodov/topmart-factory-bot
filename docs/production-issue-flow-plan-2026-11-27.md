@@ -159,12 +159,14 @@ Hammasi vaqtinchalik alohida bazada (prod sxemasi nusxasi), keyin pilot.
 
 ---
 
-## 7. Sizdan javob kerak bo‘lgan savollar
+## 7. Foydalanuvchi javoblari (2026-11-28) — reja shularga moslandi
 
-1. Chiqimda «umumiy qoldiq kamayadi» — omborlardagi qoldiq kamayib, bo‘limga o‘tadimi (korxona jami o‘zgarmaydi, partiyada sarflanadi)? Yoki chiqimning o‘zi sarf hisoblanadimi?
-2. «Mahsulot standarti» va «ishlab chiqarish me’yorlari» — qaysi ma’lumotlar? (masalan: 1 dona vazni, 1 kg xomashyodan chiqish, chiqindi %).
-3. Qoldiq tekshiruvida mashina (DM-001) va C-03 (Top Mart) qoldig‘i ham hisoblansinmi?
-4. Chiqimda «Sotuv» tanlansa — mavjud sotuv oqimiga o‘tkazsakmi yoki omborchi uchun alohida sotuv kerakmi?
-5. Bo‘limda biriktirilgan xodim bo‘lmasa (hozir 3 ta bo‘limda 0) — to‘xtatilsinmi?
-6. Passport pilot uchun retsept: 1 kg Passport Strupa / 16 talik uchun necha kg Passport Tola ip? 24 talik uchun? Qaysi bo‘lim ishlab chiqaradi?
-7. Qaysi tur/ruxsat qiymatlarini men taklif qilaman (A bosqich hisobotida), siz tasdiqlaysizmi — yoki 190 mahsulotni o‘zingiz dashboardda belgilaysizmi?
+1. **Qoldiq harakati:** chiqimda tanlangan ombor −, tanlangan ishlab chiqaruvchi bo‘lim +. Xodimdan mahsulot qabul qilinganda kg belgilanadi → xodimga maosh yoziladi → kirim uchun ombor tanlanadi → o‘sha omborga +. Sotuvda xomashyo ham, tayyor mahsulot ham korxonadan chiqib ketadi.
+2. **Standart va me’yor:** mahsulot standarti, ishlab chiqarish me’yori (1 kg xomashyodan chiqish, dona vazni, chiqindi %), texnik talablar — profilda saqlanadi va chiqimda ko‘rsatiladi.
+3. **DM-001 mashina va C-03** qoldiq tekshiruvidan butunlay mustasno.
+4. **Sotuv** → mavjud sotuv jarayoni; xomashyo, yarim tayyor va tayyor mahsulot ham sotiladi (`can_be_sold` bo‘yicha).
+5. **Bo‘lim avtomatik emas — tanlanadi**; ro‘yxatda faqat xodim biriktirilgan bo‘limlar chiqadi.
+6. **Passport:** 1 kg mahsulot = 1 kg Passport Tola ip; bo‘lim chiqimda tanlanadi (masalan Strupa bo‘limi).
+7. **190 mahsulot uchun taklif hisoboti bekor.** Real sanoqdagi mahsulotlarning turi/ruxsatlarini foydalanuvchi o‘zi dashboard profilidan to‘g‘rilaydi; agent tizimni tayyorlaydi. A bosqichi (dry-run hisobot) olib tashlandi.
+
+Natijada o‘zgargan joylar: 3-bo‘lim 6-qadam (DM-001/C-03 yo‘q), 8-qadam (bo‘lim tanlanadi, faqat xodimli bo‘limlar), test №14–15 (xodimsiz bo‘lim ro‘yxatda chiqmaydi), test №7 (mashina/C-03 hisobga olinmaydi).

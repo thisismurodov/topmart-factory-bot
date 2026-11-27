@@ -170,3 +170,71 @@ Hammasi vaqtinchalik alohida bazada (prod sxemasi nusxasi), keyin pilot.
 7. **190 mahsulot uchun taklif hisoboti bekor.** Real sanoqdagi mahsulotlarning turi/ruxsatlarini foydalanuvchi o‘zi dashboard profilidan to‘g‘rilaydi; agent tizimni tayyorlaydi. A bosqichi (dry-run hisobot) olib tashlandi.
 
 Natijada o‘zgargan joylar: 3-bo‘lim 6-qadam (DM-001/C-03 yo‘q), 8-qadam (bo‘lim tanlanadi, faqat xodimli bo‘limlar), test №14–15 (xodimsiz bo‘lim ro‘yxatda chiqmaydi), test №7 (mashina/C-03 hisobga olinmaydi).
+
+---
+
+## 8. Yagona faol tizim: arxitektura va cutover rejasi (2026-11-28, egasi tasdig‘i kutilmoqda)
+
+Manba: `attached_assets/Pasted-CRITICAL-ARCHITECTURE-REQUIREMENT-SINGLE-ACTIVE-SYSTEM-…txt` va 282-topshiriq uchun 10 ta aniqlik.
+Bu bo‘lim 2-bo‘limdagi «compat qatlam» va «mahsulot bo‘yicha bosqichma-bosqich o‘tish (`uses_issue_flow`)» g‘oyalarini **bekor qiladi**: eski va yangi mexanizm parallel ishlamaydi.
+
+### 8.1 Hozirgi parallel yozish yo‘llari (kod tahlili)
+| Eski mexanizm | Kim yozadi | Cutoverdan keyin |
+|---|---|---|
+| `raw_materials.current_stock` | bot partiya BOM ayirishi, API `raw-materials`, `ombor`, `ai` yo‘llari | yozish o‘chiriladi; jadval faqat o‘qish (tarix) |
+| `product_materials` (nom orqali BOM) | API `product-materials`, bot partiya | o‘chiriladi → `product_recipes` (ID) |
+| `wip_movements` (bo‘lim ledgeri) | dashboard Material Flow (`ombor`), flowGraph/departmentDetail o‘qiydi | yozish o‘chiriladi; tarix read-only |
+| `inventory` + `stock_movements` | bot kirim/chiqim/partiya, API ombor/inventory-v2/sales/topmart, C-03 tuzatish | **yagona ledger** sifatida qoladi |
+
+### 8.2 Maqsadli yagona model
+- **Katalog:** faqat `products`; har bir mahsulot bitta `product_id`. Xomashyo ham `products` qatori (`product_kind=RAW_MATERIAL`). Eski «ishlab chiqarishda» (`in_production`) belgisi faqat partiya/maosh ro‘yxati uchun qoladi; yangi tur va 3 ruxsat bilan aralashmaydi.
+- **Joylar:** konteyner, ayvon, general + **bo‘lim joyi** (har bir `production_line` uchun bitta `warehouses` qatori, `kind='department'`). Shunda bo‘lim qoldig‘i ham shu ledgerda.
+- **Ledger:** har bir operatsiya `stock_movements` da bitta harakat (`product_id` majburiy), `inventory` (joy × product_id) qoldig‘ini shu tranzaksiyada o‘zgartiradi:
+  - Kirim: IN → konteyner
+  - Chiqim ishlab chiqarishga: TRANSFER konteyner → bo‘lim joyi (`production_order_id`)
+  - Partiya: komponent bo‘yicha CONSUME (bo‘lim joyidan, retsept × kiritilgan kg) + tayyor mahsulot IN → tanlangan konteyner; maosh avvalgidek
+  - Sotuv: OUT (xomashyo, yarim tayyor, tayyor — `can_be_sold`)
+  - Transfer: TRANSFER
+- **Korxona umumiy qoldig‘i** = Σ `inventory` (bo‘lim joylari ham). Alohida «global stock» ustuni yo‘q → umumiy va konteyner qoldig‘i doim mos.
+- **Takroriy so‘rov:** har bir yozuvchi endpoint/bot amali `idempotency_key` (UNIQUE) bilan; qayta yuborilsa avvalgi natija qaytadi.
+- **Retsept:** `product_recipes(product_id, component_product_id, qty_per_unit, unit)`; `unit` ∈ {kg, dona, metr, …} CHECK; komponent sarfi komponentning ombor birligida hisoblanadi, birlik mos kelmasa retsept saqlanmaydi (aralash birlik yo‘q).
+- **Profil maydonlari va ma’nosi:**
+  - `standard_text` — mahsulot standarti (matn, hisobda ishlatilmaydi)
+  - `technical_requirements` — texnik talablar (matn)
+  - `unit_weight_kg` — 1 dona vazni; dona↔kg o‘tkazish uchun
+  - `norm_output_per_input` — 1 birlik xomashyodan chiqadigan mahsulot (masalan Passport 1 kg → 1 kg)
+  - `waste_pct` — kutilgan chiqindi %; ko‘rsatish va ogohlantirish uchun, ledgerdan avtomatik ayirmaydi
+- **Audit:** profil, ruxsat, retsept o‘zgarishlari `audit_logs` ga eski/yangi qiymat bilan, o‘sha tranzaksiyada.
+
+### 8.3 Bir martalik migratsiya
+1. To‘liq backup (`pg_dump`, tekshirilgan restore).
+2. `migration_runs` jadvali: har qadam kaliti bilan; qayta ishga tushirilsa bajarilgan qadam o‘tkazib yuboriladi (ikki marta ko‘chmaydi).
+3. `raw_materials` → `products`: faqat **aniq** moslik (normallashtirilgan nom + birlik + material bir xil) avtomatik bog‘lanadi; o‘xshash/noaniq nomlar `migration_review` ro‘yxatiga tushadi va egasi qo‘lda belgilamaguncha cutover to‘xtaydi.
+4. Barcha ledger jadvallari (`inventory`, `stock_movements`, `batches`, sotuv qatorlari) ga `product_id` to‘ldiriladi; to‘ldirilmagan qator qolsa — to‘xtash.
+5. `product_materials` → `product_recipes` (o‘z-o‘zini sarflovchi 3 qator ko‘chirilmaydi).
+6. Bo‘lim joylari yaratiladi. Ochilish qoldig‘i: **konteyner `inventory` (real sanoq) asosiy**; `raw_materials.current_stock` qoldiq sifatida ko‘chirilmaydi, farqi reconciliation hisobotida ko‘rsatiladi.
+7. Tekshiruv: mahsulot soni, retseptlar, har joy × mahsulot qoldig‘i migratsiyadan oldin/keyin teng; tarixiy hisobotlar avvalgi raqamni beradi.
+
+### 8.4 Cutover ketma-ketligi (faqat egasi GO bergandan keyin)
+1. Oldindan: prod nusxasida (lokal klon) to‘liq repetitsiya + barcha testlar yashil.
+2. Yozishni to‘xtatish: `system_mode='maintenance'` bayrog‘i — bot, API, dashboard yozuvchi amallarni rad etadi.
+3. Oxirgi backup.
+4. Migratsiya.
+5. Reconciliation hisobot (eski vs yangi qoldiq, joy × mahsulot) — egasi ko‘radi.
+6. Bot, API, dashboard **bir vaqtda** yangi relizga (bot release branch ham).
+7. Smoke testlar o‘tgach `system_mode='active'`.
+**Rollback:** yozish to‘xtatiladi → 3-qadamdagi backup restore → oldingi reliz teglariga qaytish (bot release branch, API, dashboard). Cutoverdan keyin yangi yozuvlar bo‘lsa, ular rollbackdan oldin eksport qilinadi.
+
+### 8.5 Qabul shartlari → tekshiruv
+1. Bir mahsulot = bitta product_id → SQL: nom/birlik dubllari yo‘q, `product_id IS NULL` qator yo‘q.
+2. Bir operatsiya = bitta harakat → test: har amaldan keyin aniq harakatlar soni.
+3. Umumiy = Σ joylar → yagona manba bo‘lgani uchun tuzilish bo‘yicha; reconciliation testi.
+4. Eski mexanizmdan yozuv yo‘q → `raw_materials`, `product_materials`, `wip_movements` ga yozishni bloklovchi trigger + statik test (eski yozuvchi SQL kodda yo‘q).
+5. Bot, API, dashboard bir xil → bir xil endpoint/SQL funksiyalar; uch tomonlama solishtirish testi.
+6. Tarixiy hisobotlar → oldingi/keyingi raqamlar teng.
+7. Takroriy so‘rov → idempotency testi.
+
+### 8.6 Egasi qaror qilishi kerak
+1. Ochilish qoldig‘i sifatida konteynerlardagi real sanoq olinadi, `raw_materials.current_stock` ko‘chirilmaydi — rozimisiz?
+2. Cutover vaqtida bot va dashboard qancha vaqt yozuvsiz turishi mumkin (taxminan 30–60 daqiqa)? Qaysi kun/soat qulay?
+3. Bo‘limga berilgan xomashyo partiyada ishlatilmay qolsa — bo‘limda qoladi (keyingi kunga o‘tadi). To‘g‘rimi?

@@ -70,7 +70,7 @@ export default function ExternalPurchasePage() {
         body={<>{product?.name} · <span className="num">{fmtNum(result.quantity)} dona · {fmtNum(Number(result.totalWeightKg))} kg</span>
           {result.replayed && <div className="mt-1 text-[12.5px]">Qayta yozilmadi — qoldiq o'zgarmadi.</div>}</>}>
         <PrimaryBtn testId="button-new-purchase" onClick={() => { setResult(null); setProduct(null); setQty(''); setKg(''); setCost(''); setRef(''); mut.reset(); }}>Yana xarid</PrimaryBtn>
-        <Link href="/tarix" className="flex h-12 items-center justify-center rounded-xl border border-border bg-card text-[15px] font-bold">Tarixni ko'rish</Link>
+        <Link href="/" className="flex h-12 items-center justify-center rounded-xl border border-border bg-card text-[15px] font-bold">Amallarga qaytish</Link>
       </Done>
     );
   }

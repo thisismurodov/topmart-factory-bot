@@ -4,10 +4,6 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
-import StockPage from '@/pages/stock';
-import LocationPage from '@/pages/location';
-import ProductPage from '@/pages/product';
-import HistoryPage from '@/pages/history';
 import ActionsPage from '@/pages/actions';
 import MovePage from '@/pages/move';
 import ExternalPurchasePage from '@/pages/external';
@@ -24,10 +20,7 @@ function Router() {
     <AuthGate>
       <RoutedErrorBoundary>
         <Switch>
-          <Route path="/" component={StockPage} />
-          <Route path="/joy/:id" component={LocationPage} />
-          <Route path="/mahsulot/:id" component={ProductPage} />
-          <Route path="/tarix" component={HistoryPage} />
+          <Route path="/" component={ActionsPage} />
           <Route path="/amal" component={ActionsPage} />
           <Route path="/amal/tashqi-xarid" component={ExternalPurchasePage} />
           <Route path="/amal/:type" component={MovePage} />

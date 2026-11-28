@@ -10,7 +10,7 @@ import {
 import { useStock } from '@/hooks/use-stock';
 import { SearchBox, Panel, SectionLabel, ListSkeleton, Empty, InlineError, TypeTag } from '@/components/ui-bits';
 import { NumField, TextField, PrimaryBtn, ErrorNote, Done, StickyBar } from '@/components/write-bits';
-import { fmtNum, locationTypeLabel, norm, qtyText } from '@/lib/format';
+import { fmtNum, norm, qtyText } from '@/lib/format';
 import { moveSlug, moveTitle, newOpId, canReceive, canSend, cleanDecimal, moveErrorText, errBody, isDefiniteReject, type MoveType } from '@/lib/write';
 import { haptic } from '@/lib/telegram';
 import { cn } from '@/lib/utils';
@@ -117,7 +117,7 @@ function MoveFlow({ type }: { type: MoveType }) {
         <div className="mt-1 text-[12.5px]">{needFrom && from?.name}{needFrom && needTo && ' \u2192 '}{needTo && to?.name}</div>
       </>}>
         <PrimaryBtn testId="button-new-basket" onClick={reset}>Yana {moveTitle[type].toLowerCase()}</PrimaryBtn>
-        <Link href="/tarix" className="flex h-12 items-center justify-center rounded-xl border border-border bg-card text-[15px] font-bold" data-testid="link-history-after">Tarixni ko'rish</Link>
+        <Link href="/" className="flex h-12 items-center justify-center rounded-xl border border-border bg-card text-[15px] font-bold" data-testid="link-actions-after">Amallarga qaytish</Link>
       </Done>
     );
   }
@@ -130,24 +130,8 @@ function MoveFlow({ type }: { type: MoveType }) {
       <div className="screen">
         <Header type={type} />
         {from && <Picked label="Qayerdan" loc={from} onChange={() => { setFromId(null); setToId(null); changeLines(() => []); }} />}
-        <SectionLabel right={allowed.length + ' ta'}>{pickingFrom ? 'Qayerdan?' : 'Qayerga?'}</SectionLabel>
-        {allowed.length === 0 ? <Empty title="Mos joy yo'q" /> : (
-          <Panel>
-            {allowed.map((l, i) => (
-              <button key={l.id} type="button" data-testid={'pick-location-' + l.id} style={{ animationDelay: Math.min(i, 14) * 22 + 'ms' }}
-                onClick={() => { haptic(); pickingFrom ? setFromId(l.id) : setToId(l.id); }}
-                className="rise flex w-full items-center gap-3 px-3.5 py-3 text-left active:bg-muted/70">
-                <Container className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold">{l.name}</span>
-                  <span className="text-[12px] text-muted-foreground">{locationTypeLabel[l.locationType] ?? l.locationType}</span>
-                </span>
-                <span className="num text-[12px] text-muted-foreground">{l.productCount} mahsulot</span>
-              </button>
-            ))}
-          </Panel>
-        )}
-        <p className="mt-3 px-1 text-[12px] text-muted-foreground">C-03 va mashinalar bu yerda yo'q — ular o'z jarayonlari orqali o'zgaradi.</p>
+        <LocationPicker key={pickingFrom ? 'from' : 'to'} title={pickingFrom ? 'Qayerdan?' : 'Qayerga?'} locs={allowed}
+          onPick={(id) => { haptic(); pickingFrom ? setFromId(id) : setToId(id); }} />
       </div>
     );
   }
@@ -282,6 +266,46 @@ function MoveFlow({ type }: { type: MoveType }) {
 function lineText(l: Line) {
   if (l.product.unitType === 'kg') return `${fmtNum(Number(l.quantity), 0)} qop \u00b7 ${fmtNum(Number(l.weightKg), 4)} kg`;
   return `${fmtNum(Number(l.quantity))} dona`;
+}
+
+/** Joy tanlash: mahsulot bor joylar tepada, bo'sh joylar yig'ib qo'yilgan, ko'p bo'lsa qidiruv. */
+function LocationPicker({ title, locs, onPick }: { title: string; locs: OmborAppLocation[]; onPick: (id: number) => void }) {
+  const [q, setQ] = useState('');
+  const [showEmpty, setShowEmpty] = useState(false);
+  const t = norm(q);
+  const list = t ? locs.filter((l) => norm(l.name).includes(t)) : locs;
+  const sorted = [...list].sort((a, b) => b.productCount - a.productCount || a.name.localeCompare(b.name, 'uz', { numeric: true }));
+  const busy = sorted.filter((l) => l.productCount > 0);
+  const empty = sorted.filter((l) => l.productCount <= 0);
+  const openEmpty = showEmpty || !!t || busy.length === 0;
+  const row = (l: OmborAppLocation, i: number) => (
+    <button key={l.id} type="button" data-testid={'pick-location-' + l.id} style={{ animationDelay: Math.min(i, 14) * 22 + 'ms' }}
+      onClick={() => onPick(l.id)}
+      className="rise flex w-full items-center gap-3 px-3.5 py-3 text-left active:bg-muted/70">
+      <Container className="h-4 w-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{l.name}</span>
+      {l.productCount > 0 && <span className="num text-[12px] text-muted-foreground">{l.productCount} xil</span>}
+    </button>
+  );
+  return (
+    <>
+      <SectionLabel>{title}</SectionLabel>
+      {locs.length > 8 && <div className="mb-2"><SearchBox value={q} onChange={setQ} placeholder="Joy nomi" testId="input-location-search" /></div>}
+      {sorted.length === 0 ? <Empty title="Mos joy yo'q" /> : (
+        <>
+          {busy.length > 0 && <Panel>{busy.map(row)}</Panel>}
+          {empty.length > 0 && (openEmpty ? (
+            <Panel className={busy.length > 0 ? 'mt-2' : undefined}>{empty.map(row)}</Panel>
+          ) : (
+            <button type="button" onClick={() => setShowEmpty(true)} data-testid="button-show-empty"
+              className="mt-2 h-11 w-full rounded-xl border border-dashed border-border text-[13.5px] font-semibold text-muted-foreground active:bg-muted/70">
+              Bo'sh joylar ({empty.length})
+            </button>
+          ))}
+        </>
+      )}
+    </>
+  );
 }
 
 function Header({ type }: { type: MoveType }) {

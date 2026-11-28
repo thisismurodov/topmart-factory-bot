@@ -290,6 +290,12 @@ def init_db() -> None:
         cur.execute("""
             CREATE INDEX IF NOT EXISTS idx_sale_payments_sale ON sale_payments(sale_id)
         """)
+        # Nasiya to'lovi idempotentligi (API yagona savdo yozuvchisi bilan bir xil).
+        cur.execute("ALTER TABLE sale_payments ADD COLUMN IF NOT EXISTS operation_key TEXT")
+        cur.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_sale_payments_operation_key
+              ON sale_payments(operation_key) WHERE operation_key IS NOT NULL
+        """)
         cur.execute("""
             CREATE TABLE IF NOT EXISTS raw_materials (
                 id            SERIAL PRIMARY KEY,
@@ -2238,29 +2244,8 @@ def add_customer(name: str, phone: str = "", company: str = "") -> int:
 
 # ── Sales ─────────────────────────────────────────────────────────────────────
 
-def create_sale(
-    customer_id: int,
-    customer_name: str,
-    product: str,
-    quantity: int,
-    weight_kg: float,
-    unit_price: float,
-    total_amount: float,
-    currency: str = "uzs",
-    note: str = "",
-) -> int:
-    with get_conn() as (conn, cur):
-        cur.execute(
-            """INSERT INTO sales
-               (customer_id, customer_name, product, quantity, weight_kg,
-                unit_price, total_amount, currency, status, note)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'pending',%s)
-               RETURNING id""",
-            (customer_id, customer_name, product, quantity,
-             weight_kg, unit_price, total_amount, currency, note),
-        )
-        return cur.fetchone()["id"]
-
+# Savdo yozish (sales/sale_items/sale_payments) cutoverdan keyin FAQAT API yagona
+# savdo yozuvchisi orqali: api_client.create_sale / add_sale_payment (Mini App bilan bir xil).
 
 def get_recent_sales(limit: int = 10) -> list[dict]:
     with get_conn() as (conn, cur):
@@ -2356,42 +2341,6 @@ def get_sale_product_unit(name: str) -> str:
         row = cur.fetchone()
     return row["unit_type"] if row else "dona"
 
-
-def create_sale_multi(
-    customer_id: int,
-    customer_name: str,
-    status: str,
-    note: str,
-    items: list[dict],
-) -> int:
-    """
-    Transaction ichida sales + sale_items yaratadi.
-    items: [{"product_name", "sale_type", "quantity", "unit_price", "currency", "line_total"}, ...]
-    """
-    total = sum(float(it["line_total"]) for it in items)
-    with get_conn() as (conn, cur):
-        cur.execute(
-            """INSERT INTO sales (customer_id, customer_name, status, note, total_amount)
-               VALUES (%s, %s, %s, %s, %s) RETURNING id""",
-            (customer_id, customer_name, status, note, total),
-        )
-        sale_id = cur.fetchone()["id"]
-        for it in items:
-            cur.execute(
-                """INSERT INTO sale_items
-                   (sale_id, product_name, sale_type, quantity, unit_price, currency, line_total)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                (
-                    sale_id,
-                    it["product_name"],
-                    it.get("sale_type", "dona"),
-                    float(it["quantity"]),
-                    float(it["unit_price"]),
-                    it.get("currency", "UZS"),
-                    float(it["line_total"]),
-                ),
-            )
-        return sale_id
 
 
 def add_sale_product(name: str, code: str = "", unit: str = "dona", currency: str = "uzs") -> bool:
@@ -2533,54 +2482,6 @@ def get_customer_debt_sales(customer_id: int) -> list[dict]:
             ORDER BY created_at DESC
         """, (customer_id,))
         return cur.fetchall()
-
-
-def add_debt_payment(
-    sale_id: int, amount: float, currency: str = "USD", note: str = ""
-) -> dict:
-    """Savdoga to'lov qo'shadi: paid_amount oshadi, debt_amount kamayadi.
-
-    Returns:
-        ok=True  → {ok, paid, new_debt, status}
-        ok=False → {ok, error}
-    """
-    with get_conn() as (conn, cur):
-        cur.execute(
-            "SELECT id, total_amount, paid_amount, debt_amount, status FROM sales WHERE id = %s",
-            (sale_id,),
-        )
-        sale = cur.fetchone()
-        if not sale:
-            return {"ok": False, "error": "Savdo topilmadi"}
-
-        current_debt = float(sale["debt_amount"] or 0)
-        if current_debt <= 0:
-            return {"ok": False, "error": "Bu savdoda nasiya yo'q"}
-        if amount > current_debt + 0.01:
-            return {"ok": False, "error": f"Summa nasiyadan ko'p ({current_debt:,.2f})"}
-
-        new_paid = float(sale["paid_amount"] or 0) + amount
-        new_debt = max(0.0, round(current_debt - amount, 2))
-        new_status = "paid" if new_debt < 0.01 else "partial"
-
-        cur.execute("""
-            UPDATE sales
-               SET paid_amount = %s,
-                   debt_amount = %s,
-                   status      = %s
-             WHERE id = %s
-        """, (new_paid, new_debt, new_status, sale_id))
-
-        # sale_payments jadvaliga yozamiz (agar jadval mavjud bo'lsa)
-        try:
-            cur.execute("""
-                INSERT INTO sale_payments (sale_id, amount, currency, note)
-                VALUES (%s, %s, %s, %s)
-            """, (sale_id, amount, currency, note))
-        except Exception:
-            pass  # jadval hali yaratilmagan bo'lsa (eski muhit), o'tkazib yuboramiz
-
-        return {"ok": True, "paid": amount, "new_debt": new_debt, "status": new_status}
 
 
 # ══════════════════════════════════════════════════════════════════════════════

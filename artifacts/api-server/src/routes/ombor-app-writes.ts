@@ -19,7 +19,7 @@ const TYPES = new Set<MovementType>(["IN", "OUT", "TRANSFER"]);
 const TYPE_LABEL: Record<MovementType, string> = { IN: "kirim", OUT: "chiqim", TRANSFER: "o‘tkazish" };
 
 /** ombor-app.ts routeri /ombor-app/* uchun auth'ni allaqachon bajargan bo'lishi mumkin. */
-function ensureOmborUser(req: Request, res: Response, next: NextFunction): void {
+export function ensureOmborUser(req: Request, res: Response, next: NextFunction): void {
   if ((req as OmborAppRequest).omborUser) {
     next();
     return;
@@ -159,7 +159,7 @@ router.get("/ombor-app/external-products", ensureOmborUser, listExternalProducts
 router.post("/ombor-app/external-purchases", ensureOmborUser, createExternalPurchaseHandler);
 
 // ── Bot: record_movement shu yerga keladi (WAREHOUSE_BOT_KEY, faqat bot) ─────
-function requireWarehouseBotKey(req: Request, res: Response, next: NextFunction): void {
+export function requireWarehouseBotKey(req: Request, res: Response, next: NextFunction): void {
   const expected = process.env.WAREHOUSE_BOT_KEY;
   const provided = req.headers["x-warehouse-bot-key"];
   if (typeof expected === "string" && expected && typeof provided === "string" && provided) {

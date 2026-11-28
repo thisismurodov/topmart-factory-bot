@@ -2979,3 +2979,235 @@ export const CreateOmborAppExternalPurchaseResponse = zod.object({
 })
 
 
+/**
+ * @summary Sellable products with server price, tiers, currency and sellable stock (admin)
+ */
+export const GetOmborAppSalesCatalogResponseItem = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "sku": zod.string(),
+  "unitType": zod.enum(['dona', 'kg']),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "tiers": zod.array(zod.object({
+  "minQuantity": zod.number(),
+  "maxQuantity": zod.number(),
+  "price": zod.number(),
+  "currency": zod.string()
+})),
+  "available": zod.number().describe('Sellable stock (pieces or kg) outside C-03, vehicles and department locations')
+})
+export const GetOmborAppSalesCatalogResponse = zod.array(GetOmborAppSalesCatalogResponseItem)
+
+
+/**
+ * @summary Search customers for a sale (admin; Top Mart customer excluded)
+ */
+export const GetOmborAppSaleCustomersQueryParams = zod.object({
+  "q": zod.coerce.string().optional()
+})
+
+export const GetOmborAppSaleCustomersResponseItem = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "phone": zod.string(),
+  "company": zod.string()
+})
+export const GetOmborAppSaleCustomersResponse = zod.array(GetOmborAppSaleCustomersResponseItem)
+
+
+/**
+ * @summary Create a customer (same name + phone returns the existing one)
+ */
+export const createOmborAppSaleCustomerBodyNameMin = 2;
+export const createOmborAppSaleCustomerBodyNameMax = 100;
+
+export const createOmborAppSaleCustomerBodyPhoneMax = 40;
+
+
+
+export const CreateOmborAppSaleCustomerBody = zod.object({
+  "name": zod.string().min(createOmborAppSaleCustomerBodyNameMin).max(createOmborAppSaleCustomerBodyNameMax),
+  "phone": zod.string().max(createOmborAppSaleCustomerBodyPhoneMax).optional()
+})
+
+export const CreateOmborAppSaleCustomerResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "phone": zod.string(),
+  "company": zod.string()
+})
+
+
+/**
+ * @summary Sales for today or the last 7 days (Tashkent), optionally for one customer
+ */
+export const GetOmborAppSalesQueryParams = zod.object({
+  "period": zod.enum(['today', 'week']).optional(),
+  "customerId": zod.coerce.number().optional()
+})
+
+export const GetOmborAppSalesResponseItem = zod.object({
+  "id": zod.number(),
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "currency": zod.string(),
+  "paymentType": zod.string(),
+  "totalAmount": zod.number(),
+  "paidAmount": zod.number(),
+  "debtAmount": zod.number(),
+  "status": zod.string(),
+  "createdAt": zod.string(),
+  "itemCount": zod.number()
+})
+export const GetOmborAppSalesResponse = zod.array(GetOmborAppSalesResponseItem)
+
+
+/**
+ * @summary Create a sale via the single sale writer (stock deducted through the warehouse ledger)
+ */
+export const createOmborAppSaleBodyClientOpIdMin = 8;
+export const createOmborAppSaleBodyClientOpIdMax = 80;
+
+export const createOmborAppSaleBodyNoteMax = 300;
+
+export const createOmborAppSaleBodyItemsMax = 100;
+
+
+
+export const CreateOmborAppSaleBody = zod.object({
+  "clientOpId": zod.string().min(createOmborAppSaleBodyClientOpIdMin).max(createOmborAppSaleBodyClientOpIdMax),
+  "customerId": zod.number(),
+  "paymentType": zod.enum(['naqd', 'nasiya', 'aralash']),
+  "paidAmount": zod.string().nullish().describe('Only for aralash'),
+  "note": zod.string().max(createOmborAppSaleBodyNoteMax).optional(),
+  "items": zod.array(zod.object({
+  "productId": zod.number(),
+  "quantity": zod.string().describe('Pieces (integer) or kg (up to 3 decimals)')
+})).min(1).max(createOmborAppSaleBodyItemsMax)
+})
+
+export const CreateOmborAppSaleResponse = zod.object({
+  "replayed": zod.boolean(),
+  "receiptSent": zod.boolean(),
+  "sale": zod.object({
+  "id": zod.number(),
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "currency": zod.string(),
+  "paymentType": zod.string(),
+  "totalAmount": zod.number(),
+  "paidAmount": zod.number(),
+  "debtAmount": zod.number(),
+  "status": zod.string(),
+  "note": zod.string(),
+  "createdAt": zod.string(),
+  "items": zod.array(zod.object({
+  "productName": zod.string(),
+  "saleType": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "currency": zod.string(),
+  "lineTotal": zod.number()
+}))
+})
+})
+
+
+/**
+ * @summary One sale with its lines
+ */
+export const GetOmborAppSaleParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetOmborAppSaleResponse = zod.object({
+  "id": zod.number(),
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "currency": zod.string(),
+  "paymentType": zod.string(),
+  "totalAmount": zod.number(),
+  "paidAmount": zod.number(),
+  "debtAmount": zod.number(),
+  "status": zod.string(),
+  "note": zod.string(),
+  "createdAt": zod.string(),
+  "items": zod.array(zod.object({
+  "productName": zod.string(),
+  "saleType": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "currency": zod.string(),
+  "lineTotal": zod.number()
+}))
+})
+
+
+/**
+ * @summary Accept a debt payment (same rules as the bot; idempotent by clientOpId)
+ */
+export const CreateOmborAppSalePaymentParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const createOmborAppSalePaymentBodyClientOpIdMin = 8;
+export const createOmborAppSalePaymentBodyClientOpIdMax = 80;
+
+
+
+export const CreateOmborAppSalePaymentBody = zod.object({
+  "clientOpId": zod.string().min(createOmborAppSalePaymentBodyClientOpIdMin).max(createOmborAppSalePaymentBodyClientOpIdMax),
+  "amount": zod.string()
+})
+
+export const CreateOmborAppSalePaymentResponse = zod.object({
+  "saleId": zod.number(),
+  "amount": zod.number(),
+  "currency": zod.string(),
+  "paidAmount": zod.number(),
+  "debtAmount": zod.number(),
+  "status": zod.string(),
+  "replayed": zod.boolean()
+})
+
+
+/**
+ * @summary Debtors with open debt per currency
+ */
+export const GetOmborAppDebtsResponse = zod.object({
+  "customerCount": zod.number(),
+  "totalUsd": zod.number(),
+  "totalUzs": zod.number(),
+  "customers": zod.array(zod.object({
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "phone": zod.string(),
+  "debtUsd": zod.number(),
+  "debtUzs": zod.number(),
+  "saleCount": zod.number(),
+  "oldestSale": zod.string()
+}))
+})
+
+
+/**
+ * @summary Open-debt sales of one customer
+ */
+export const GetOmborAppCustomerDebtsParams = zod.object({
+  "customerId": zod.coerce.number()
+})
+
+export const GetOmborAppCustomerDebtsResponseItem = zod.object({
+  "id": zod.number(),
+  "totalAmount": zod.number(),
+  "paidAmount": zod.number(),
+  "debtAmount": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string(),
+  "note": zod.string(),
+  "createdAt": zod.string()
+})
+export const GetOmborAppCustomerDebtsResponse = zod.array(GetOmborAppCustomerDebtsResponseItem)
+
+

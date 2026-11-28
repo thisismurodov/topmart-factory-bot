@@ -11,6 +11,9 @@ import HistoryPage from '@/pages/history';
 import ActionsPage from '@/pages/actions';
 import MovePage from '@/pages/move';
 import ExternalPurchasePage from '@/pages/external';
+import SalesPage, { SaleDetailPage } from '@/pages/sales';
+import SaleNewPage from '@/pages/sale-new';
+import DebtsPage, { CustomerDebtsPage } from '@/pages/debts';
 import { AuthGate } from '@/components/auth-gate';
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 
@@ -28,6 +31,11 @@ function Router() {
           <Route path="/amal" component={ActionsPage} />
           <Route path="/amal/tashqi-xarid" component={ExternalPurchasePage} />
           <Route path="/amal/:type" component={MovePage} />
+          <Route path="/savdo" component={SalesPage} />
+          <Route path="/savdo/yangi" component={SaleNewPage} />
+          <Route path="/savdo/nasiya" component={DebtsPage} />
+          <Route path="/savdo/nasiya/:customerId" component={CustomerDebtsPage} />
+          <Route path="/savdo/:id" component={SaleDetailPage} />
           <Route component={NotFound} />
         </Switch>
       </RoutedErrorBoundary>

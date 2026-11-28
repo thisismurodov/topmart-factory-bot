@@ -108,10 +108,19 @@ def _internal_request(
 def _warehouse_request(
     method: str, path: str, payload: dict | None = None, chat_id: int | None = None,
 ) -> tuple[bool, object]:
+    ok, body, _status = _warehouse_request_ex(method, path, payload, chat_id)
+    return ok, body
+
+
+def _warehouse_request_ex(
+    method: str, path: str, payload: dict | None = None, chat_id: int | None = None,
+) -> tuple[bool, object, int | None]:
+    """(ok, javob yoki xato matni, HTTP status). status=None — tarmoq/timeout:
+    server yozgan-yozmagani NOMA'LUM, qayta urinishda o'sha kalit ishlatilsin."""
     if not API_BASE_URL:
-        return False, "API_BASE_URL o'rnatilmagan"
+        return False, "API_BASE_URL o'rnatilmagan", 0
     if not WAREHOUSE_BOT_KEY:
-        return False, "WAREHOUSE_BOT_KEY o'rnatilmagan"
+        return False, "WAREHOUSE_BOT_KEY o'rnatilmagan", 0
     headers = {
         "Content-Type": "application/json",
         "x-warehouse-bot-key": WAREHOUSE_BOT_KEY,
@@ -125,16 +134,35 @@ def _warehouse_request(
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             raw = resp.read().decode("utf-8")
-            return True, json.loads(raw) if raw else {}
+            return True, json.loads(raw) if raw else {}, getattr(resp, "status", 200)
     except urllib.error.HTTPError as exc:
         try:
             body = json.loads(exc.read().decode("utf-8"))
-            return False, body.get("error") or f"HTTP {exc.code}"
+            return False, body.get("error") or f"HTTP {exc.code}", exc.code
         except Exception:
-            return False, f"HTTP {exc.code}"
+            return False, f"HTTP {exc.code}", exc.code
     except Exception as exc:
         _log.warning("warehouse %s %s so'rovida xato: %s", method, path, exc)
-        return False, str(exc)
+        return False, str(exc), None
+
+
+def is_definite_reject(status: int | None) -> bool:
+    """Server so'rovni yozmasdan rad etgan holatlar. 5xx / tarmoq — natija noma'lum."""
+    return status is not None and (status == 0 or 400 <= status < 500 or status == 503)
+
+
+def create_sale(payload: dict, chat_id: int) -> tuple[bool, object, int | None]:
+    """Savdo — yagona savdo yozuvchisi (API saleWriter; Mini App bilan bir xil).
+    payload: {operationKey, customerId, items:[{productId, quantity}], paymentType, paidAmount?, note?}"""
+    return _warehouse_request_ex("POST", "/ombor-bot/sales", payload, chat_id=chat_id)
+
+
+def add_sale_payment(sale_id: int, amount: str, operation_key: str, chat_id: int,
+                     note: str = "Bot orqali to'lov") -> tuple[bool, object, int | None]:
+    """Nasiya to'lovi — yagona yozuvchi (bot add_debt_payment qoidalari serverda)."""
+    return _warehouse_request_ex("POST", f"/ombor-bot/sales/{int(sale_id)}/payments", {
+        "amount": amount, "operationKey": operation_key, "note": note,
+    }, chat_id=chat_id)
 
 
 def list_external_purchase_products(chat_id: int) -> tuple[bool, object]:

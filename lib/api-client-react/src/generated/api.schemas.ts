@@ -5,6 +5,178 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+export interface OmborAppSaleTier {
+  minQuantity: number;
+  maxQuantity: number;
+  price: number;
+  currency: string;
+}
+
+export type OmborAppSaleProductUnitType = typeof OmborAppSaleProductUnitType[keyof typeof OmborAppSaleProductUnitType];
+
+
+export const OmborAppSaleProductUnitType = {
+  dona: 'dona',
+  kg: 'kg',
+} as const;
+
+export interface OmborAppSaleProduct {
+  id: number;
+  name: string;
+  sku: string;
+  unitType: OmborAppSaleProductUnitType;
+  price: number;
+  currency: string;
+  tiers: OmborAppSaleTier[];
+  /** Sellable stock (pieces or kg) outside C-03, vehicles and department locations */
+  available: number;
+}
+
+export interface OmborAppSaleCustomer {
+  id: number;
+  name: string;
+  phone: string;
+  company: string;
+}
+
+export interface OmborAppSaleCustomerInput {
+  /**
+     * @minLength 2
+     * @maxLength 100
+     */
+  name: string;
+  /** @maxLength 40 */
+  phone?: string;
+}
+
+export interface OmborAppSaleItemInput {
+  productId: number;
+  /** Pieces (integer) or kg (up to 3 decimals) */
+  quantity: string;
+}
+
+export type OmborAppSaleInputPaymentType = typeof OmborAppSaleInputPaymentType[keyof typeof OmborAppSaleInputPaymentType];
+
+
+export const OmborAppSaleInputPaymentType = {
+  naqd: 'naqd',
+  nasiya: 'nasiya',
+  aralash: 'aralash',
+} as const;
+
+export interface OmborAppSaleInput {
+  /**
+     * @minLength 8
+     * @maxLength 80
+     */
+  clientOpId: string;
+  customerId: number;
+  paymentType: OmborAppSaleInputPaymentType;
+  /**
+     * Only for aralash
+     * @nullable
+     */
+  paidAmount?: string | null;
+  /** @maxLength 300 */
+  note?: string;
+  /**
+     * @minItems 1
+     * @maxItems 100
+     */
+  items: OmborAppSaleItemInput[];
+}
+
+export interface OmborAppSaleItem {
+  productName: string;
+  saleType: string;
+  quantity: number;
+  unitPrice: number;
+  currency: string;
+  lineTotal: number;
+}
+
+export interface OmborAppSale {
+  id: number;
+  customerId: number;
+  customerName: string;
+  currency: string;
+  paymentType: string;
+  totalAmount: number;
+  paidAmount: number;
+  debtAmount: number;
+  status: string;
+  note: string;
+  createdAt: string;
+  items: OmborAppSaleItem[];
+}
+
+export interface OmborAppSaleResult {
+  replayed: boolean;
+  receiptSent: boolean;
+  sale: OmborAppSale;
+}
+
+export interface OmborAppSaleSummary {
+  id: number;
+  customerId: number;
+  customerName: string;
+  currency: string;
+  paymentType: string;
+  totalAmount: number;
+  paidAmount: number;
+  debtAmount: number;
+  status: string;
+  createdAt: string;
+  itemCount: number;
+}
+
+export interface OmborAppSalePaymentInput {
+  /**
+     * @minLength 8
+     * @maxLength 80
+     */
+  clientOpId: string;
+  amount: string;
+}
+
+export interface OmborAppSalePaymentResult {
+  saleId: number;
+  amount: number;
+  currency: string;
+  paidAmount: number;
+  debtAmount: number;
+  status: string;
+  replayed: boolean;
+}
+
+export interface OmborAppDebtCustomer {
+  customerId: number;
+  customerName: string;
+  phone: string;
+  debtUsd: number;
+  debtUzs: number;
+  saleCount: number;
+  oldestSale: string;
+}
+
+export interface OmborAppDebtSummary {
+  customerCount: number;
+  totalUsd: number;
+  totalUzs: number;
+  customers: OmborAppDebtCustomer[];
+}
+
+export interface OmborAppDebtSale {
+  id: number;
+  totalAmount: number;
+  paidAmount: number;
+  debtAmount: number;
+  currency: string;
+  status: string;
+  note: string;
+  createdAt: string;
+}
+
 export type OmborAppMeRole = typeof OmborAppMeRole[keyof typeof OmborAppMeRole];
 
 
@@ -1817,5 +1989,22 @@ export const GetOmborAppMovementsType = {
   OUT: 'OUT',
   TRANSFER: 'TRANSFER',
   BASELINE: 'BASELINE',
+} as const;
+
+export type GetOmborAppSaleCustomersParams = {
+q?: string;
+};
+
+export type GetOmborAppSalesParams = {
+period?: GetOmborAppSalesPeriod;
+customerId?: number;
+};
+
+export type GetOmborAppSalesPeriod = typeof GetOmborAppSalesPeriod[keyof typeof GetOmborAppSalesPeriod];
+
+
+export const GetOmborAppSalesPeriod = {
+  today: 'today',
+  week: 'week',
 } as const;
 

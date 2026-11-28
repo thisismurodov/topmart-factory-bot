@@ -313,6 +313,12 @@ async function initDbOnClient(): Promise<void> {
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_sale_payments_sale ON sale_payments(sale_id)`);
+  // Nasiya to'lovi idempotentligi (Mini App / bot qayta yuborsa ikkinchi to'lov yozilmaydi).
+  await pool.query(`ALTER TABLE sale_payments ADD COLUMN IF NOT EXISTS operation_key TEXT`);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_sale_payments_operation_key
+      ON sale_payments(operation_key) WHERE operation_key IS NOT NULL
+  `);
 
   // sale_events — sotuv voqealar jurnali (logEvent best-effort yozadi, reports o'qiydi)
   await pool.query(`

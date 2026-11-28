@@ -2465,9 +2465,282 @@ paths:
           description: Receipt reference already used with a different payload
           content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
 
+  /ombor-app/sales/catalog:
+    get:
+      operationId: getOmborAppSalesCatalog
+      tags: [sales]
+      summary: Sellable products with server price, tiers, currency and sellable stock (admin)
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/OmborAppSaleProduct" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "403": { description: "Not an admin", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+  /ombor-app/sales/customers:
+    get:
+      operationId: getOmborAppSaleCustomers
+      tags: [sales]
+      summary: Search customers for a sale (admin; Top Mart customer excluded)
+      parameters:
+        - {name: q, in: query, required: false, schema: {type: string}}
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/OmborAppSaleCustomer" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "403": { description: "Not an admin", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+    post:
+      operationId: createOmborAppSaleCustomer
+      tags: [sales]
+      summary: Create a customer (same name + phone returns the existing one)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppSaleCustomerInput" } } }
+      responses:
+        "200": { description: "Existing customer", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppSaleCustomer" } } } }
+        "201": { description: "Created", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppSaleCustomer" } } } }
+        "400": { description: "Invalid", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "403": { description: "Not an admin", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+  /ombor-app/sales:
+    get:
+      operationId: getOmborAppSales
+      tags: [sales]
+      summary: Sales for today or the last 7 days (Tashkent), optionally for one customer
+      parameters:
+        - {name: period, in: query, required: false, schema: {type: string, enum: [today, week]}}
+        - {name: customerId, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/OmborAppSaleSummary" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "403": { description: "Not an admin", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+    post:
+      operationId: createOmborAppSale
+      tags: [sales]
+      summary: Create a sale via the single sale writer (stock deducted through the warehouse ledger)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppSaleInput" } } }
+      responses:
+        "200": { description: "Replayed (same clientOpId and payload)", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppSaleResult" } } } }
+        "201": { description: "Created", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppSaleResult" } } } }
+        "400": { description: "Invalid payload", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "403": { description: "Not an admin", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "404": { description: "Customer not found", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "409": { description: "Not enough stock or operation conflict (nothing written)", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "422": { description: "Rule violation (mixed currency, unit, price) (nothing written)", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "503": { description: "System maintenance", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+  /ombor-app/sales/{id}:
+    get:
+      operationId: getOmborAppSale
+      tags: [sales]
+      summary: One sale with its lines
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200": { description: "OK", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppSale" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "403": { description: "Not an admin", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "404": { description: "Not found", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+  /ombor-app/sales/{id}/payments:
+    post:
+      operationId: createOmborAppSalePayment
+      tags: [sales]
+      summary: Accept a debt payment (same rules as the bot; idempotent by clientOpId)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppSalePaymentInput" } } }
+      responses:
+        "200": { description: "Replayed", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppSalePaymentResult" } } } }
+        "201": { description: "Recorded", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppSalePaymentResult" } } } }
+        "400": { description: "Invalid", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "403": { description: "Not an admin", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "404": { description: "Sale not found", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "409": { description: "Operation conflict", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "422": { description: "No debt or overpayment", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "503": { description: "System maintenance", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+  /ombor-app/debts:
+    get:
+      operationId: getOmborAppDebts
+      tags: [sales]
+      summary: Debtors with open debt per currency
+      responses:
+        "200": { description: "OK", content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppDebtSummary" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "403": { description: "Not an admin", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+  /ombor-app/debts/{customerId}:
+    get:
+      operationId: getOmborAppCustomerDebts
+      tags: [sales]
+      summary: Open-debt sales of one customer
+      parameters:
+        - {name: customerId, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/OmborAppDebtSale" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "403": { description: "Not an admin", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+
 
 components:
   schemas:
+    OmborAppSaleTier:
+      type: object
+      required: [minQuantity, maxQuantity, price, currency]
+      properties:
+        minQuantity: {type: number}
+        maxQuantity: {type: number}
+        price: {type: number}
+        currency: {type: string}
+    OmborAppSaleProduct:
+      type: object
+      required: [id, name, sku, unitType, price, currency, tiers, available]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        sku: {type: string}
+        unitType: {type: string, enum: [dona, kg]}
+        price: {type: number}
+        currency: {type: string}
+        tiers: {type: array, items: {$ref: "#/components/schemas/OmborAppSaleTier"}}
+        available: {type: number, description: "Sellable stock (pieces or kg) outside C-03, vehicles and department locations"}
+    OmborAppSaleCustomer:
+      type: object
+      required: [id, name, phone, company]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        phone: {type: string}
+        company: {type: string}
+    OmborAppSaleCustomerInput:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 2, maxLength: 100}
+        phone: {type: string, maxLength: 40}
+    OmborAppSaleItemInput:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: {type: integer}
+        quantity: {type: string, description: "Pieces (integer) or kg (up to 3 decimals)"}
+    OmborAppSaleInput:
+      type: object
+      required: [clientOpId, customerId, paymentType, items]
+      properties:
+        clientOpId: {type: string, minLength: 8, maxLength: 80}
+        customerId: {type: integer}
+        paymentType: {type: string, enum: [naqd, nasiya, aralash]}
+        paidAmount: {type: ["string", "null"], description: "Only for aralash"}
+        note: {type: string, maxLength: 300}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: {$ref: "#/components/schemas/OmborAppSaleItemInput"}
+    OmborAppSaleItem:
+      type: object
+      required: [productName, saleType, quantity, unitPrice, currency, lineTotal]
+      properties:
+        productName: {type: string}
+        saleType: {type: string}
+        quantity: {type: number}
+        unitPrice: {type: number}
+        currency: {type: string}
+        lineTotal: {type: number}
+    OmborAppSale:
+      type: object
+      required: [id, customerId, customerName, currency, paymentType, totalAmount, paidAmount, debtAmount, status, note, createdAt, items]
+      properties:
+        id: {type: integer}
+        customerId: {type: integer}
+        customerName: {type: string}
+        currency: {type: string}
+        paymentType: {type: string}
+        totalAmount: {type: number}
+        paidAmount: {type: number}
+        debtAmount: {type: number}
+        status: {type: string}
+        note: {type: string}
+        createdAt: {type: string}
+        items: {type: array, items: {$ref: "#/components/schemas/OmborAppSaleItem"}}
+    OmborAppSaleResult:
+      type: object
+      required: [replayed, receiptSent, sale]
+      properties:
+        replayed: {type: boolean}
+        receiptSent: {type: boolean}
+        sale: {$ref: "#/components/schemas/OmborAppSale"}
+    OmborAppSaleSummary:
+      type: object
+      required: [id, customerId, customerName, currency, paymentType, totalAmount, paidAmount, debtAmount, status, createdAt, itemCount]
+      properties:
+        id: {type: integer}
+        customerId: {type: integer}
+        customerName: {type: string}
+        currency: {type: string}
+        paymentType: {type: string}
+        totalAmount: {type: number}
+        paidAmount: {type: number}
+        debtAmount: {type: number}
+        status: {type: string}
+        createdAt: {type: string}
+        itemCount: {type: integer}
+    OmborAppSalePaymentInput:
+      type: object
+      required: [clientOpId, amount]
+      properties:
+        clientOpId: {type: string, minLength: 8, maxLength: 80}
+        amount: {type: string}
+    OmborAppSalePaymentResult:
+      type: object
+      required: [saleId, amount, currency, paidAmount, debtAmount, status, replayed]
+      properties:
+        saleId: {type: integer}
+        amount: {type: number}
+        currency: {type: string}
+        paidAmount: {type: number}
+        debtAmount: {type: number}
+        status: {type: string}
+        replayed: {type: boolean}
+    OmborAppDebtCustomer:
+      type: object
+      required: [customerId, customerName, phone, debtUsd, debtUzs, saleCount, oldestSale]
+      properties:
+        customerId: {type: integer}
+        customerName: {type: string}
+        phone: {type: string}
+        debtUsd: {type: number}
+        debtUzs: {type: number}
+        saleCount: {type: integer}
+        oldestSale: {type: string}
+    OmborAppDebtSummary:
+      type: object
+      required: [customerCount, totalUsd, totalUzs, customers]
+      properties:
+        customerCount: {type: integer}
+        totalUsd: {type: number}
+        totalUzs: {type: number}
+        customers: {type: array, items: {$ref: "#/components/schemas/OmborAppDebtCustomer"}}
+    OmborAppDebtSale:
+      type: object
+      required: [id, totalAmount, paidAmount, debtAmount, currency, status, note, createdAt]
+      properties:
+        id: {type: integer}
+        totalAmount: {type: number}
+        paidAmount: {type: number}
+        debtAmount: {type: number}
+        currency: {type: string}
+        status: {type: string}
+        note: {type: string}
+        createdAt: {type: string}
     OmborAppMe:
       type: object
       required: [telegramId, name, role]

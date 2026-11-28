@@ -10,10 +10,13 @@ from ..database import (
     get_user_role, get_customers, add_customer,
     get_sale_products, get_sale_product_by_id,
     add_sale_product, delete_sale_product,
-    create_sale_multi, get_recent_sales,
+    get_recent_sales,
     get_price_for_qty,
 )
+from ..api_client import create_sale as api_create_sale, is_definite_reject
 from ..receipt import build_receipt_text, render_receipt_png
+import re
+import uuid
 
 logger = logging.getLogger(__name__)
 
@@ -85,10 +88,27 @@ def _items_action_kb() -> InlineKeyboardMarkup:
 
 def _confirm_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("✅ Tasdiqlash", callback_data="sv_confirm")],
+        [InlineKeyboardButton("💵 Naqd — tasdiqlash", callback_data="sv_confirm")],
+        [InlineKeyboardButton("📒 Nasiya — tasdiqlash", callback_data="sv_confirm_nasiya")],
         [InlineKeyboardButton("🔙 Orqaga", callback_data="sv_back")],
         [InlineKeyboardButton("❌ Bekor qilish", callback_data="sv_cancel")],
     ])
+
+
+def _retry_kb(pay_cb: str) -> InlineKeyboardMarkup:
+    """Natijasi noma'lum savdo: faqat o'sha kalit va o'sha tarkib bilan qayta yuborish."""
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🔁 Qayta yuborish", callback_data=pay_cb)]])
+
+
+_UNCERTAIN_TEXT = ("⚠️ Oldingi savdoning natijasi hali noma'lum — u saqlangan bo'lishi mumkin.\n"
+                   "Avval «🔁 Qayta yuborish» ni bosing: savdo ikki marta yozilmaydi. "
+                   "Natija aniq bo'lmaguncha savdoni o'zgartirib yoki bekor qilib bo'lmaydi.")
+
+
+def _uncertain(context) -> dict | None:
+    """Natijasi noma'lum (timeout/5xx) savdo — tarkib va kalit muzlatilgan."""
+    sale = context.user_data.get("sale") or {}
+    return sale if sale.get("uncertain") and sale.get("op_key") else None
 
 
 def _items_summary(items: list) -> str:
@@ -126,6 +146,10 @@ async def sale_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         await update.message.reply_text("❌ Faqat admin uchun.")
         return ConversationHandler.END
 
+    pend = _uncertain(context)
+    if pend:
+        await update.message.reply_text(_UNCERTAIN_TEXT, reply_markup=_retry_kb(pend["uncertain"]))
+        return SALE_CONFIRM
     context.user_data["sale"] = {"items": []}
     await update.message.reply_text(
         "🛒 *Yangi savdo*\n\nMijozni tanlang:",
@@ -140,6 +164,12 @@ async def sale_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 async def customer_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
+
+    pend = _uncertain(context)
+    if pend and query.data != pend["uncertain"]:
+        # Muzlatilgan: orqaga / bekor / boshqa to'lov turi — yangi kalit bilan dublikat bo'lishi mumkin.
+        await query.edit_message_text(_UNCERTAIN_TEXT, reply_markup=_retry_kb(pend["uncertain"]))
+        return SALE_CONFIRM
 
     if query.data == "sv_cancel":
         await query.edit_message_text("❌ Savdo bekor qilindi.")
@@ -202,6 +232,12 @@ async def product_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     query = update.callback_query
     await query.answer()
 
+    pend = _uncertain(context)
+    if pend and query.data != pend["uncertain"]:
+        # Muzlatilgan: orqaga / bekor / boshqa to'lov turi — yangi kalit bilan dublikat bo'lishi mumkin.
+        await query.edit_message_text(_UNCERTAIN_TEXT, reply_markup=_retry_kb(pend["uncertain"]))
+        return SALE_CONFIRM
+
     if query.data == "sv_cancel":
         await query.edit_message_text("❌ Savdo bekor qilindi.")
         context.user_data.pop("sale", None)
@@ -254,12 +290,33 @@ async def qty_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     sale     = context.user_data["sale"]
     cur_prod = sale["cur_prod"]
     unit     = cur_prod["unit"]
+    # Yagona savdo yozuvchisi qoidasi: dona — butun son, kg — ko'pi bilan 3 kasr xona.
+    if (unit or "dona").lower() != "kg" and not qty.is_integer():
+        await update.message.reply_text(
+            "⚠️ Bu mahsulot donada sotiladi — butun son kiriting:", reply_markup=_cancel_kb())
+        return SALE_QTY
+    if not re.fullmatch(r"\d+(\.\d{1,3})?", text):
+        await update.message.reply_text(
+            "⚠️ Ko'pi bilan 3 kasr xona (masalan: 25.125):", reply_markup=_cancel_kb())
+        return SALE_QTY
+    if any(it.get("product_id") == cur_prod["id"] for it in sale["items"]):
+        await update.message.reply_text(
+            "⚠️ Bu mahsulot savdoda allaqachon bor.", reply_markup=_items_action_kb())
+        return SALE_ITEMS
     # Miqdorga qarab tier narxini topamiz
     price, currency = get_price_for_qty(cur_prod["id"], qty)
     line_total = qty * price
 
     # Qo'shilgan mahsulotlar ro'yxatiga qo'shamiz
+    existing = {(it.get("currency") or "UZS").upper() for it in sale["items"]}
+    if existing and (currency or "UZS").upper() not in existing:
+        await update.message.reply_text(
+            "⚠️ Bitta savdoda UZS va USD aralashmaydi. Bu mahsulotni alohida savdoda soting.",
+            reply_markup=_items_action_kb())
+        return SALE_ITEMS
+    sale.pop("op_key", None)  # tarkib o'zgardi — yangi savdo kaliti kerak
     sale["items"].append({
+        "product_id":   cur_prod["id"],
         "product_name": cur_prod["name"],
         "sale_type":    unit,
         "quantity":     qty,
@@ -297,6 +354,12 @@ async def items_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     query = update.callback_query
     await query.answer()
 
+    pend = _uncertain(context)
+    if pend and query.data != pend["uncertain"]:
+        # Muzlatilgan: orqaga / bekor / boshqa to'lov turi — yangi kalit bilan dublikat bo'lishi mumkin.
+        await query.edit_message_text(_UNCERTAIN_TEXT, reply_markup=_retry_kb(pend["uncertain"]))
+        return SALE_CONFIRM
+
     if query.data == "sv_cancel":
         await query.edit_message_text("❌ Savdo bekor qilindi.")
         context.user_data.pop("sale", None)
@@ -319,6 +382,8 @@ async def items_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
         summary = _items_summary(items)
         totals  = _totals_summary(items)
+        # Bitta savdo kaliti: javob yo'qolib qayta bosilsa ham bitta savdo yoziladi.
+        sale.setdefault("op_key", "bot-" + uuid.uuid4().hex)
 
         text_msg = (
             f"📋 *Savdo ma'lumotlari*\n\n"
@@ -338,11 +403,22 @@ async def items_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     return SALE_ITEMS
 
 
+def _qty_str(q) -> str:
+    """API uchun miqdor: oddiy o'nlik yozuv (1e+06 emas), ko'pi bilan 3 kasr xona."""
+    return (f"{float(q):.3f}").rstrip("0").rstrip(".")
+
+
 # ── Confirm ───────────────────────────────────────────────────────────────────
 
 async def confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
+
+    pend = _uncertain(context)
+    if pend and query.data != pend["uncertain"]:
+        # Muzlatilgan: orqaga / bekor / boshqa to'lov turi — yangi kalit bilan dublikat bo'lishi mumkin.
+        await query.edit_message_text(_UNCERTAIN_TEXT, reply_markup=_retry_kb(pend["uncertain"]))
+        return SALE_CONFIRM
 
     if query.data == "sv_cancel":
         await query.edit_message_text("❌ Savdo bekor qilindi.")
@@ -362,37 +438,62 @@ async def confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         )
         return SALE_ITEMS
 
-    if query.data == "sv_confirm":
+    if query.data in ("sv_confirm", "sv_confirm_nasiya"):
         sale = context.user_data.get("sale", {})
-        try:
-            sale_id = create_sale_multi(
-                customer_id=sale["customer_id"],
-                customer_name=sale["customer_name"],
-                status="pending",
-                note="",
-                items=sale["items"],
-            )
-        except Exception as e:
-            await query.edit_message_text(f"❌ Xatolik yuz berdi: {e}")
+        chat_id = update.effective_chat.id
+        if not sale.get("items") or not sale.get("op_key"):
+            await query.edit_message_text("❌ Savdo ma'lumoti topilmadi. 🛒 Savdo ni qayta boshlang.")
+            context.user_data.pop("sale", None)
             return ConversationHandler.END
+        payload = {
+            "operationKey": sale["op_key"],
+            "customerId": sale["customer_id"],
+            "items": [{"productId": it["product_id"], "quantity": _qty_str(it["quantity"])} for it in sale["items"]],
+            "paymentType": "nasiya" if query.data == "sv_confirm_nasiya" else "naqd",
+            "note": "",
+        }
+        ok, body, status = api_create_sale(payload, chat_id)
+        if not ok:
+            if is_definite_reject(status):
+                sale.pop("uncertain", None)
+                await query.edit_message_text(
+                    f"❌ Savdo saqlanmadi: {body}\n\nOrqaga qaytib tuzating yoki bekor qiling.",
+                    reply_markup=_confirm_kb())
+                return SALE_CONFIRM
+            # Natija noma'lum (tarmoq/timeout/5xx): tarkib, to'lov turi va kalit muzlatiladi —
+            # faqat o'sha kalit bilan qayta yuborish mumkin (orqaga/bekor bloklanadi).
+            sale["uncertain"] = query.data
+            await query.edit_message_text(
+                "⚠️ Server javobi kelmadi — savdo saqlangan-saqlanmagani noma'lum.\n"
+                "«🔁 Qayta yuborish» ni bosing: savdo ikki marta yozilmaydi.",
+                reply_markup=_retry_kb(query.data))
+            return SALE_CONFIRM
 
+        sold = body["sale"]
+        sale_id = sold["id"]
         context.user_data.pop("sale", None)
-        totals = _totals_summary(sale["items"])
-        items_count = len(sale["items"])
+        r_items = [{
+            "product_name": it["productName"], "sale_type": it["saleType"], "quantity": it["quantity"],
+            "unit_price": it["unitPrice"], "currency": it["currency"], "line_total": it["lineTotal"],
+        } for it in sold["items"]]
+        totals = _totals_summary(r_items)
+        pay_line = "💵 Naqd" if sold["paymentType"] == "naqd" else f"📒 Nasiya: {_fmt_price(sold['debtAmount'], sold['currency'])}"
         await query.edit_message_text(
-            f"✅ *Savdo #{sale_id} saqlandi!*\n\n"
-            f"👤 {sale['customer_name']}\n"
-            f"📦 {items_count} ta mahsulot\n"
-            f"💰 Jami: {totals}",
+            f"✅ *Savdo #{sale_id} saqlandi!*" + (" _(avval saqlangan)_" if body.get("replayed") else "") + "\n\n"
+            f"👤 {sold['customerName']}\n"
+            f"📦 {len(r_items)} ta mahsulot\n"
+            f"💰 Jami: {totals}\n"
+            f"{pay_line}",
             parse_mode="Markdown",
         )
+        if body.get("replayed"):
+            return ConversationHandler.END
 
         # ── Savdo cheki: matn + chiroyli PNG rasm (savdo saqlangan, chek ikkinchi darajali) ──
-        chat_id = update.effective_chat.id
         try:
-            receipt_text = build_receipt_text(sale_id, sale["customer_name"], sale["items"])
+            receipt_text = build_receipt_text(sale_id, sold["customerName"], r_items)
             await context.bot.send_message(chat_id, receipt_text, parse_mode="Markdown")
-            png = render_receipt_png(sale_id, sale["customer_name"], sale["items"])
+            png = render_receipt_png(sale_id, sold["customerName"], r_items)
             await context.bot.send_photo(chat_id, photo=png, caption=f"🧾 Chek #{sale_id}")
         except Exception:
             logger.exception("Savdo cheki yaratishda xatolik (sale_id=%s)", sale_id)
@@ -431,6 +532,10 @@ async def cmd_savdolar(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 # ── Cancel fallback ───────────────────────────────────────────────────────────
 
 async def cancel_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    pend = _uncertain(context)
+    if pend:
+        await update.message.reply_text(_UNCERTAIN_TEXT, reply_markup=_retry_kb(pend["uncertain"]))
+        return SALE_CONFIRM
     context.user_data.pop("sale", None)
     await update.message.reply_text("❌ Savdo bekor qilindi.")
     return ConversationHandler.END
@@ -586,7 +691,7 @@ def build_sales_handler() -> ConversationHandler:
                 CallbackQueryHandler(items_callback, pattern=r"^sv_(more|finish|cancel)$"),
             ],
             SALE_CONFIRM: [
-                CallbackQueryHandler(confirm_callback, pattern=r"^sv_(confirm|cancel|back)$"),
+                CallbackQueryHandler(confirm_callback, pattern=r"^sv_(confirm|confirm_nasiya|cancel|back)$"),
             ],
         },
         fallbacks=[

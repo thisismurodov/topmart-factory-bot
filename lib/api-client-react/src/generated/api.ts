@@ -45,6 +45,8 @@ import type {
   GetBatchesParams,
   GetDashboardMonthlyParams,
   GetOmborAppMovementsParams,
+  GetOmborAppSaleCustomersParams,
+  GetOmborAppSalesParams,
   GetSalaryReportParams,
   GetSalesParams,
   GetTopmartFinance200,
@@ -62,6 +64,8 @@ import type {
   LoginInput,
   LoginResult,
   OmborAppCatalog,
+  OmborAppDebtSale,
+  OmborAppDebtSummary,
   OmborAppExternalProduct,
   OmborAppExternalPurchaseInput,
   OmborAppExternalPurchaseResult,
@@ -69,6 +73,15 @@ import type {
   OmborAppMovementBatchInput,
   OmborAppMovementBatchResult,
   OmborAppMovements,
+  OmborAppSale,
+  OmborAppSaleCustomer,
+  OmborAppSaleCustomerInput,
+  OmborAppSaleInput,
+  OmborAppSalePaymentInput,
+  OmborAppSalePaymentResult,
+  OmborAppSaleProduct,
+  OmborAppSaleResult,
+  OmborAppSaleSummary,
   OmborAppStock,
   OmborAppWriteError,
   PatchVehicleReconciliationItemsInput,
@@ -7457,4 +7470,694 @@ export const useCreateOmborAppExternalPurchase = <TError = ErrorType<ErrorRespon
       > => {
       return useMutation(getCreateOmborAppExternalPurchaseMutationOptions(options));
     }
+
+export const getGetOmborAppSalesCatalogUrl = () => {
+
+
+
+
+  return `/api/ombor-app/sales/catalog`
+}
+
+/**
+ * @summary Sellable products with server price, tiers, currency and sellable stock (admin)
+ */
+export const getOmborAppSalesCatalog = async ( options?: RequestInit): Promise<OmborAppSaleProduct[]> => {
+
+  return customFetch<OmborAppSaleProduct[]>(getGetOmborAppSalesCatalogUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppSalesCatalogQueryKey = () => {
+    return [
+    `/api/ombor-app/sales/catalog`
+    ] as const;
+    }
+
+
+export const getGetOmborAppSalesCatalogQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppSalesCatalog>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSalesCatalog>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppSalesCatalogQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppSalesCatalog>>> = ({ signal }) => getOmborAppSalesCatalog({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSalesCatalog>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppSalesCatalogQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppSalesCatalog>>>
+export type GetOmborAppSalesCatalogQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Sellable products with server price, tiers, currency and sellable stock (admin)
+ */
+
+export function useGetOmborAppSalesCatalog<TData = Awaited<ReturnType<typeof getOmborAppSalesCatalog>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSalesCatalog>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppSalesCatalogQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetOmborAppSaleCustomersUrl = (params?: GetOmborAppSaleCustomersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/ombor-app/sales/customers?${stringifiedParams}` : `/api/ombor-app/sales/customers`
+}
+
+/**
+ * @summary Search customers for a sale (admin; Top Mart customer excluded)
+ */
+export const getOmborAppSaleCustomers = async (params?: GetOmborAppSaleCustomersParams, options?: RequestInit): Promise<OmborAppSaleCustomer[]> => {
+
+  return customFetch<OmborAppSaleCustomer[]>(getGetOmborAppSaleCustomersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppSaleCustomersQueryKey = (params?: GetOmborAppSaleCustomersParams,) => {
+    return [
+    `/api/ombor-app/sales/customers`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetOmborAppSaleCustomersQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppSaleCustomers>>, TError = ErrorType<ErrorResponse>>(params?: GetOmborAppSaleCustomersParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSaleCustomers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppSaleCustomersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppSaleCustomers>>> = ({ signal }) => getOmborAppSaleCustomers(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSaleCustomers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppSaleCustomersQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppSaleCustomers>>>
+export type GetOmborAppSaleCustomersQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Search customers for a sale (admin; Top Mart customer excluded)
+ */
+
+export function useGetOmborAppSaleCustomers<TData = Awaited<ReturnType<typeof getOmborAppSaleCustomers>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetOmborAppSaleCustomersParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSaleCustomers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppSaleCustomersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getCreateOmborAppSaleCustomerUrl = () => {
+
+
+
+
+  return `/api/ombor-app/sales/customers`
+}
+
+/**
+ * @summary Create a customer (same name + phone returns the existing one)
+ */
+export const createOmborAppSaleCustomer = async (omborAppSaleCustomerInput: OmborAppSaleCustomerInput, options?: RequestInit): Promise<OmborAppSaleCustomer> => {
+
+  return customFetch<OmborAppSaleCustomer>(getCreateOmborAppSaleCustomerUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      omborAppSaleCustomerInput,)
+  }
+);}
+
+
+
+
+export const getCreateOmborAppSaleCustomerMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOmborAppSaleCustomer>>, TError,{data: BodyType<OmborAppSaleCustomerInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createOmborAppSaleCustomer>>, TError,{data: BodyType<OmborAppSaleCustomerInput>}, TContext> => {
+
+const mutationKey = ['createOmborAppSaleCustomer'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createOmborAppSaleCustomer>>, {data: BodyType<OmborAppSaleCustomerInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createOmborAppSaleCustomer(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateOmborAppSaleCustomerMutationResult = NonNullable<Awaited<ReturnType<typeof createOmborAppSaleCustomer>>>
+    export type CreateOmborAppSaleCustomerMutationBody = BodyType<OmborAppSaleCustomerInput>
+    export type CreateOmborAppSaleCustomerMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Create a customer (same name + phone returns the existing one)
+ */
+export const useCreateOmborAppSaleCustomer = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOmborAppSaleCustomer>>, TError,{data: BodyType<OmborAppSaleCustomerInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createOmborAppSaleCustomer>>,
+        TError,
+        {data: BodyType<OmborAppSaleCustomerInput>},
+        TContext
+      > => {
+      return useMutation(getCreateOmborAppSaleCustomerMutationOptions(options));
+    }
+
+export const getGetOmborAppSalesUrl = (params?: GetOmborAppSalesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/ombor-app/sales?${stringifiedParams}` : `/api/ombor-app/sales`
+}
+
+/**
+ * @summary Sales for today or the last 7 days (Tashkent), optionally for one customer
+ */
+export const getOmborAppSales = async (params?: GetOmborAppSalesParams, options?: RequestInit): Promise<OmborAppSaleSummary[]> => {
+
+  return customFetch<OmborAppSaleSummary[]>(getGetOmborAppSalesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppSalesQueryKey = (params?: GetOmborAppSalesParams,) => {
+    return [
+    `/api/ombor-app/sales`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetOmborAppSalesQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppSales>>, TError = ErrorType<ErrorResponse>>(params?: GetOmborAppSalesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSales>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppSalesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppSales>>> = ({ signal }) => getOmborAppSales(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSales>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppSalesQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppSales>>>
+export type GetOmborAppSalesQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Sales for today or the last 7 days (Tashkent), optionally for one customer
+ */
+
+export function useGetOmborAppSales<TData = Awaited<ReturnType<typeof getOmborAppSales>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetOmborAppSalesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSales>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppSalesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getCreateOmborAppSaleUrl = () => {
+
+
+
+
+  return `/api/ombor-app/sales`
+}
+
+/**
+ * @summary Create a sale via the single sale writer (stock deducted through the warehouse ledger)
+ */
+export const createOmborAppSale = async (omborAppSaleInput: OmborAppSaleInput, options?: RequestInit): Promise<OmborAppSaleResult> => {
+
+  return customFetch<OmborAppSaleResult>(getCreateOmborAppSaleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      omborAppSaleInput,)
+  }
+);}
+
+
+
+
+export const getCreateOmborAppSaleMutationOptions = <TError = ErrorType<OmborAppWriteError | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOmborAppSale>>, TError,{data: BodyType<OmborAppSaleInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createOmborAppSale>>, TError,{data: BodyType<OmborAppSaleInput>}, TContext> => {
+
+const mutationKey = ['createOmborAppSale'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createOmborAppSale>>, {data: BodyType<OmborAppSaleInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createOmborAppSale(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateOmborAppSaleMutationResult = NonNullable<Awaited<ReturnType<typeof createOmborAppSale>>>
+    export type CreateOmborAppSaleMutationBody = BodyType<OmborAppSaleInput>
+    export type CreateOmborAppSaleMutationError = ErrorType<OmborAppWriteError | ErrorResponse>
+
+    /**
+ * @summary Create a sale via the single sale writer (stock deducted through the warehouse ledger)
+ */
+export const useCreateOmborAppSale = <TError = ErrorType<OmborAppWriteError | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOmborAppSale>>, TError,{data: BodyType<OmborAppSaleInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createOmborAppSale>>,
+        TError,
+        {data: BodyType<OmborAppSaleInput>},
+        TContext
+      > => {
+      return useMutation(getCreateOmborAppSaleMutationOptions(options));
+    }
+
+export const getGetOmborAppSaleUrl = (id: number,) => {
+
+
+
+
+  return `/api/ombor-app/sales/${id}`
+}
+
+/**
+ * @summary One sale with its lines
+ */
+export const getOmborAppSale = async (id: number, options?: RequestInit): Promise<OmborAppSale> => {
+
+  return customFetch<OmborAppSale>(getGetOmborAppSaleUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppSaleQueryKey = (id: number,) => {
+    return [
+    `/api/ombor-app/sales/${id}`
+    ] as const;
+    }
+
+
+export const getGetOmborAppSaleQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppSale>>, TError = ErrorType<ErrorResponse>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSale>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppSaleQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppSale>>> = ({ signal }) => getOmborAppSale(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSale>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppSaleQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppSale>>>
+export type GetOmborAppSaleQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary One sale with its lines
+ */
+
+export function useGetOmborAppSale<TData = Awaited<ReturnType<typeof getOmborAppSale>>, TError = ErrorType<ErrorResponse>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppSale>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppSaleQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getCreateOmborAppSalePaymentUrl = (id: number,) => {
+
+
+
+
+  return `/api/ombor-app/sales/${id}/payments`
+}
+
+/**
+ * @summary Accept a debt payment (same rules as the bot; idempotent by clientOpId)
+ */
+export const createOmborAppSalePayment = async (id: number,
+    omborAppSalePaymentInput: OmborAppSalePaymentInput, options?: RequestInit): Promise<OmborAppSalePaymentResult> => {
+
+  return customFetch<OmborAppSalePaymentResult>(getCreateOmborAppSalePaymentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      omborAppSalePaymentInput,)
+  }
+);}
+
+
+
+
+export const getCreateOmborAppSalePaymentMutationOptions = <TError = ErrorType<OmborAppWriteError | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOmborAppSalePayment>>, TError,{id: number;data: BodyType<OmborAppSalePaymentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createOmborAppSalePayment>>, TError,{id: number;data: BodyType<OmborAppSalePaymentInput>}, TContext> => {
+
+const mutationKey = ['createOmborAppSalePayment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createOmborAppSalePayment>>, {id: number;data: BodyType<OmborAppSalePaymentInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createOmborAppSalePayment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateOmborAppSalePaymentMutationResult = NonNullable<Awaited<ReturnType<typeof createOmborAppSalePayment>>>
+    export type CreateOmborAppSalePaymentMutationBody = BodyType<OmborAppSalePaymentInput>
+    export type CreateOmborAppSalePaymentMutationError = ErrorType<OmborAppWriteError | ErrorResponse>
+
+    /**
+ * @summary Accept a debt payment (same rules as the bot; idempotent by clientOpId)
+ */
+export const useCreateOmborAppSalePayment = <TError = ErrorType<OmborAppWriteError | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOmborAppSalePayment>>, TError,{id: number;data: BodyType<OmborAppSalePaymentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createOmborAppSalePayment>>,
+        TError,
+        {id: number;data: BodyType<OmborAppSalePaymentInput>},
+        TContext
+      > => {
+      return useMutation(getCreateOmborAppSalePaymentMutationOptions(options));
+    }
+
+export const getGetOmborAppDebtsUrl = () => {
+
+
+
+
+  return `/api/ombor-app/debts`
+}
+
+/**
+ * @summary Debtors with open debt per currency
+ */
+export const getOmborAppDebts = async ( options?: RequestInit): Promise<OmborAppDebtSummary> => {
+
+  return customFetch<OmborAppDebtSummary>(getGetOmborAppDebtsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppDebtsQueryKey = () => {
+    return [
+    `/api/ombor-app/debts`
+    ] as const;
+    }
+
+
+export const getGetOmborAppDebtsQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppDebts>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppDebts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppDebtsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppDebts>>> = ({ signal }) => getOmborAppDebts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppDebts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppDebtsQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppDebts>>>
+export type GetOmborAppDebtsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Debtors with open debt per currency
+ */
+
+export function useGetOmborAppDebts<TData = Awaited<ReturnType<typeof getOmborAppDebts>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppDebts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppDebtsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetOmborAppCustomerDebtsUrl = (customerId: number,) => {
+
+
+
+
+  return `/api/ombor-app/debts/${customerId}`
+}
+
+/**
+ * @summary Open-debt sales of one customer
+ */
+export const getOmborAppCustomerDebts = async (customerId: number, options?: RequestInit): Promise<OmborAppDebtSale[]> => {
+
+  return customFetch<OmborAppDebtSale[]>(getGetOmborAppCustomerDebtsUrl(customerId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppCustomerDebtsQueryKey = (customerId: number,) => {
+    return [
+    `/api/ombor-app/debts/${customerId}`
+    ] as const;
+    }
+
+
+export const getGetOmborAppCustomerDebtsQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppCustomerDebts>>, TError = ErrorType<ErrorResponse>>(customerId: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppCustomerDebts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppCustomerDebtsQueryKey(customerId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppCustomerDebts>>> = ({ signal }) => getOmborAppCustomerDebts(customerId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(customerId), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppCustomerDebts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppCustomerDebtsQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppCustomerDebts>>>
+export type GetOmborAppCustomerDebtsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Open-debt sales of one customer
+ */
+
+export function useGetOmborAppCustomerDebts<TData = Awaited<ReturnType<typeof getOmborAppCustomerDebts>>, TError = ErrorType<ErrorResponse>>(
+ customerId: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppCustomerDebts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppCustomerDebtsQueryOptions(customerId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
 

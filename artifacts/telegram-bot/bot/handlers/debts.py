@@ -14,6 +14,7 @@ Callback data:
   dbt_back           — ro'yxatga qaytish
 """
 
+import uuid
 from datetime import date
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
@@ -22,8 +23,35 @@ from telegram.ext import (
 )
 from ..database import (
     get_user_role, get_debt_customers, get_customer_debt_sales,
-    add_debt_payment, get_debt_totals,
+    get_debt_totals,
 )
+from ..api_client import add_sale_payment, is_definite_reject
+
+
+def add_debt_payment(context, chat_id: int, sale_id: int, amount: float, note: str) -> dict:
+    """Nasiya to'lovi — API yagona savdo yozuvchisi orqali (Mini App bilan bir xil qoidalar).
+
+    Bir xil (savdo, summa) uchun kalit user_data da saqlanadi: javob yo'qolib qayta
+    yuborilsa server ikkinchi to'lovni yozmaydi. Aniq natijadan keyin kalit o'chiriladi.
+    """
+    amt = f"{round(float(amount), 2):.2f}"
+    pending = context.user_data.get("debt_pay_pending") or {}
+    if pending.get("sale_id") == sale_id and pending.get("amount") == amt:
+        key = pending["key"]
+    else:
+        key = "botpay-" + uuid.uuid4().hex
+        context.user_data["debt_pay_pending"] = {"sale_id": sale_id, "amount": amt, "key": key}
+    ok, body, status = add_sale_payment(sale_id, amt, key, chat_id, note=note)
+    if ok:
+        context.user_data.pop("debt_pay_pending", None)
+        return {"ok": True, "paid": float(body["amount"]), "new_debt": float(body["debtAmount"]),
+                "status": body["status"], "replayed": bool(body.get("replayed"))}
+    if is_definite_reject(status):
+        context.user_data.pop("debt_pay_pending", None)
+        return {"ok": False, "error": str(body)}
+    return {"ok": False, "error": (
+        "Server javobi kelmadi — to'lov saqlangan-saqlanmagani noma'lum. "
+        "Xuddi shu summani qayta yuboring: to'lov ikki marta yozilmaydi.")}
 
 # ── Conversation state ─────────────────────────────────────────────────────────
 DEBT_AWAIT_AMOUNT = 50
@@ -271,7 +299,7 @@ async def cb_dbt_payall(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         return ConversationHandler.END
 
     debt   = float(sale["debt_amount"])
-    result = add_debt_payment(sale_id, debt, currency, note="Bot orqali to'liq to'lov")
+    result = add_debt_payment(context, update.effective_chat.id, sale_id, debt, note="Bot orqali to'liq to'lov")
 
     if result["ok"]:
         pay_status_label = "✅ To'liq to'landi" if result["status"] == "paid" else "🔄 Qisman to'landi"
@@ -317,7 +345,7 @@ async def debt_amount_received(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return DEBT_AWAIT_AMOUNT
 
-    result = add_debt_payment(sale_id, amount, currency, note="Bot orqali to'lov")
+    result = add_debt_payment(context, update.effective_chat.id, sale_id, amount, note="Bot orqali to'lov")
 
     if result["ok"]:
         paid_eff = result["paid"]

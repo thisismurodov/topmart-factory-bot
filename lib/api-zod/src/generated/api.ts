@@ -2885,3 +2885,97 @@ export const GetOmborAppMovementsResponse = zod.object({
 })
 
 
+/**
+ * @summary Active catalog products a warehouse operator can receive (kirim)
+ */
+export const GetOmborAppCatalogResponse = zod.object({
+  "products": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "sku": zod.string(),
+  "unitType": zod.string().describe('kg or dona'),
+  "productKind": zod.string().nullable().describe('RAW_MATERIAL | SEMI_FINISHED | FINISHED_GOOD')
+}))
+})
+
+
+/**
+ * @summary Record a basket of kirim/chiqim/transfer lines atomically via the single warehouse writer
+ */
+export const createOmborAppMovementBatchBodyClientOpIdMin = 8;
+export const createOmborAppMovementBatchBodyClientOpIdMax = 80;
+
+export const createOmborAppMovementBatchBodyNoteMax = 300;
+
+
+export const createOmborAppMovementBatchBodyLinesMax = 50;
+
+
+
+export const CreateOmborAppMovementBatchBody = zod.object({
+  "clientOpId": zod.string().min(createOmborAppMovementBatchBodyClientOpIdMin).max(createOmborAppMovementBatchBodyClientOpIdMax).describe('Client-generated id for the whole basket; a resend with the same id returns the original result'),
+  "type": zod.enum(['IN', 'OUT', 'TRANSFER']),
+  "fromWarehouseId": zod.number().nullish(),
+  "toWarehouseId": zod.number().nullish(),
+  "note": zod.string().max(createOmborAppMovementBatchBodyNoteMax).optional(),
+  "lines": zod.array(zod.object({
+  "productId": zod.number().min(1),
+  "quantity": zod.string().describe('Pieces for dona products; bag (qop) count for kg products. Decimal string, max 3 decimals.'),
+  "weightKg": zod.string().nullish().describe('Kilograms, max 4 decimals (0.1 g). Required for kg products.')
+})).min(1).max(createOmborAppMovementBatchBodyLinesMax)
+})
+
+export const CreateOmborAppMovementBatchResponse = zod.object({
+  "replayed": zod.boolean(),
+  "movements": zod.array(zod.object({
+  "movementId": zod.number(),
+  "productId": zod.number(),
+  "productName": zod.string(),
+  "quantity": zod.number(),
+  "weightKg": zod.number()
+}))
+})
+
+
+/**
+ * @summary Products eligible for Top Mart external purchase receipt into C-03
+ */
+export const GetOmborAppExternalProductsResponseItem = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "sku": zod.string(),
+  "unitType": zod.string(),
+  "costPrice": zod.string(),
+  "currencyType": zod.string().nullable()
+})
+export const GetOmborAppExternalProductsResponse = zod.array(GetOmborAppExternalProductsResponseItem)
+
+
+/**
+ * @summary Receive a Top Mart external purchase into C-03 (same rules as the bot)
+ */
+
+
+
+export const CreateOmborAppExternalPurchaseBody = zod.object({
+  "productId": zod.number(),
+  "supplier": zod.string(),
+  "quantity": zod.number().min(1),
+  "totalWeightKg": zod.string(),
+  "totalCost": zod.string(),
+  "receiptReference": zod.string()
+})
+
+export const CreateOmborAppExternalPurchaseResponse = zod.object({
+  "ok": zod.boolean(),
+  "replayed": zod.boolean(),
+  "receiptId": zod.number(),
+  "productId": zod.number(),
+  "warehouseId": zod.number(),
+  "quantity": zod.number(),
+  "totalWeightKg": zod.string(),
+  "totalCost": zod.string(),
+  "receivedAt": zod.string().optional()
+})
+
+

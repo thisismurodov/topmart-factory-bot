@@ -2877,6 +2877,7 @@ def record_movement(
     weight_kg: float = 0.0,
     bags: int = 0,
     idempotency_key: str | None = None,
+    chat_id: int | None = None,
 ) -> bool:
     """movement_type: IN | OUT | TRANSFER; product_type: finished | raw | pre-finished
 
@@ -2899,7 +2900,7 @@ def record_movement(
     """
     kg_mode = float(weight_kg or 0) > 0
     amount = float(weight_kg) if kg_mode else float(quantity)
-    from .production_ledger import is_catalog_ready, record_movement_ledger
+    from .production_ledger import is_catalog_ready
     if is_catalog_ready():
         # O'lchov rejimi kiritilgan raqamdan emas, KATALOG birligidan: kg mahsulot —
         # kg + qop; dona mahsulot — dona soni (kg faqat qo'shimcha og'irlik).
@@ -2911,14 +2912,22 @@ def record_movement(
             l_qty, l_kg = int(bags or 0), (float(weight_kg or 0) if (kg_mode or movement_type == "IN") else None)
         else:
             l_qty, l_kg = quantity, (float(weight_kg) if kg_mode else (0 if movement_type == "IN" else None))
-        ok, _replayed, _err = record_movement_ledger(
-            product=product, movement_type=movement_type, from_wh=from_warehouse_id,
-            to_wh=to_warehouse_id,
-            quantity=l_qty,
-            weight_kg=l_kg,
-            idempotency_key=idempotency_key or f"bot-legacy:{secrets.token_hex(12)}",
-            created_by=created_by, note=note,
-        )
+        # Yagona yozuvchi API'da (Mini App bilan bir xil ledgerMove) — bot bazaga
+        # o'zi yozmaydi. kg 0.1 g (4 kasr) aniqlikda yuboriladi.
+        from .api_client import record_warehouse_movement
+        ok, res = record_warehouse_movement({
+            "product": product,
+            "movementType": movement_type,
+            "fromWarehouseId": from_warehouse_id,
+            "toWarehouseId": to_warehouse_id,
+            "quantity": str(Decimal(str(l_qty or 0))),
+            "weightKg": None if l_kg is None else str(Decimal(str(l_kg)).quantize(Decimal("0.0001"))),
+            "idempotencyKey": idempotency_key or f"bot-legacy:{secrets.token_hex(12)}",
+            "createdBy": created_by,
+            "note": note,
+        }, chat_id=chat_id)
+        if not ok:
+            logging.getLogger(__name__).info("record_movement rad etildi: %s", res)
         return ok
     try:
         with get_conn() as (conn, cur):

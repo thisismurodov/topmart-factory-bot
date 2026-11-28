@@ -748,6 +748,7 @@ async def kirim_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> in
             to_warehouse_id=ctx.user_data["inv_wh_id"],
             note=f"Bot kirim: {qty} kg",
             created_by=created_by,
+            chat_id=update.effective_chat.id,
             product_type=cat,
             weight_kg=qty,
             bags=int(ctx.user_data.get("inv_bags") or 0),
@@ -762,6 +763,7 @@ async def kirim_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> in
             to_warehouse_id=ctx.user_data["inv_wh_id"],
             note=f"Bot kirim: {qty} dona",
             created_by=created_by,
+            chat_id=update.effective_chat.id,
             product_type=cat,
             idempotency_key=ctx.user_data.get("inv_op_key"),
         )
@@ -924,6 +926,7 @@ async def chiqim_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> i
             to_warehouse_id=None,
             note=f"Bot chiqim: {qty} kg",
             created_by=created_by,
+            chat_id=update.effective_chat.id,
             product_type=pt,
             weight_kg=qty,
         )
@@ -936,6 +939,7 @@ async def chiqim_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> i
             to_warehouse_id=None,
             note=f"Bot chiqim: {qty} dona",
             created_by=created_by,
+            chat_id=update.effective_chat.id,
             product_type=pt,
         )
     if ok:
@@ -1131,6 +1135,7 @@ async def transfer_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) ->
             to_warehouse_id=ctx.user_data["inv_to_id"],
             note=f"Bot o'tkazma: {qty} kg",
             created_by=created_by,
+            chat_id=update.effective_chat.id,
             product_type=pt,
             weight_kg=qty,
             bags=int(ctx.user_data.get("inv_bags") or 0),
@@ -1145,6 +1150,7 @@ async def transfer_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) ->
             to_warehouse_id=ctx.user_data["inv_to_id"],
             note=f"Bot o'tkazma: {qty} dona",
             created_by=created_by,
+            chat_id=update.effective_chat.id,
             product_type=pt,
             idempotency_key=ctx.user_data.get("inv_op_key"),
         )

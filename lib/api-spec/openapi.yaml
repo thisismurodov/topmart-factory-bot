@@ -2346,6 +2346,125 @@ paths:
           description: Not an admin/omborchi or blocked
           content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
 
+  /ombor-app/catalog:
+    get:
+      operationId: getOmborAppCatalog
+      tags: [inventory]
+      summary: Active catalog products a warehouse operator can receive (kirim)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OmborAppCatalog"
+        "401":
+          description: Missing or invalid Telegram initData
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "403":
+          description: Not an admin/omborchi or blocked
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+  /ombor-app/movements/batch:
+    post:
+      operationId: createOmborAppMovementBatch
+      tags: [inventory]
+      summary: Record a basket of kirim/chiqim/transfer lines atomically via the single warehouse writer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OmborAppMovementBatchInput"
+      responses:
+        "200":
+          description: Replayed (same clientOpId already recorded)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OmborAppMovementBatchResult"
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OmborAppMovementBatchResult"
+        "400":
+          description: Invalid payload
+          content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } }
+        "401":
+          description: Missing or invalid Telegram initData
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "403":
+          description: Not an admin/omborchi or blocked
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "409":
+          description: Not enough stock or conflicting stock rows (nothing written)
+          content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } }
+        "422":
+          description: Rule violation (unit, location, product) (nothing written)
+          content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } }
+        "503":
+          description: System maintenance (write freeze)
+          content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } }
+  /ombor-app/external-products:
+    get:
+      operationId: getOmborAppExternalProducts
+      tags: [inventory]
+      summary: Products eligible for Top Mart external purchase receipt into C-03
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/OmborAppExternalProduct"}
+        "401":
+          description: Missing or invalid Telegram initData
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "403":
+          description: Not an admin/omborchi or blocked
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+  /ombor-app/external-purchases:
+    post:
+      operationId: createOmborAppExternalPurchase
+      tags: [inventory]
+      summary: Receive a Top Mart external purchase into C-03 (same rules as the bot)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OmborAppExternalPurchaseInput"
+      responses:
+        "200":
+          description: Replayed (same receipt reference and payload)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OmborAppExternalPurchaseResult"
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OmborAppExternalPurchaseResult"
+        "400":
+          description: Invalid payload
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "401":
+          description: Missing or invalid Telegram initData
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "403":
+          description: Not an admin/omborchi or blocked
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "404":
+          description: Product not eligible
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "409":
+          description: Receipt reference already used with a different payload
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+
 
 components:
   schemas:
@@ -2418,6 +2537,100 @@ components:
           type: array
           items: {$ref: "#/components/schemas/OmborAppMovement"}
         nextBeforeId: {type: ["integer", "null"]}
+    OmborAppCatalogProduct:
+      type: object
+      required: [id, name, sku, unitType, productKind]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        sku: {type: string}
+        unitType: {type: string, description: "kg or dona"}
+        productKind: {type: ["string", "null"], description: "RAW_MATERIAL | SEMI_FINISHED | FINISHED_GOOD"}
+    OmborAppCatalog:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          items: {$ref: "#/components/schemas/OmborAppCatalogProduct"}
+    OmborAppMovementLineInput:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: {type: integer, minimum: 1}
+        quantity: {type: string, description: "Pieces for dona products; bag (qop) count for kg products. Decimal string, max 3 decimals."}
+        weightKg: {type: ["string", "null"], description: "Kilograms, max 4 decimals (0.1 g). Required for kg products."}
+    OmborAppMovementBatchInput:
+      type: object
+      required: [clientOpId, type, lines]
+      properties:
+        clientOpId: {type: string, minLength: 8, maxLength: 80, description: "Client-generated id for the whole basket; a resend with the same id returns the original result"}
+        type: {type: string, enum: [IN, OUT, TRANSFER]}
+        fromWarehouseId: {type: ["integer", "null"]}
+        toWarehouseId: {type: ["integer", "null"]}
+        note: {type: string, maxLength: 300}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: "#/components/schemas/OmborAppMovementLineInput"}
+    OmborAppMovementResultLine:
+      type: object
+      required: [movementId, productId, productName, quantity, weightKg]
+      properties:
+        movementId: {type: integer}
+        productId: {type: integer}
+        productName: {type: string}
+        quantity: {type: number}
+        weightKg: {type: number}
+    OmborAppMovementBatchResult:
+      type: object
+      required: [replayed, movements]
+      properties:
+        replayed: {type: boolean}
+        movements:
+          type: array
+          items: {$ref: "#/components/schemas/OmborAppMovementResultLine"}
+    OmborAppWriteError:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+        code: {type: string}
+        lineIndex: {type: ["integer", "null"]}
+    OmborAppExternalProduct:
+      type: object
+      required: [id, name, sku, unitType, costPrice, currencyType]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        sku: {type: string}
+        unitType: {type: string}
+        costPrice: {type: string}
+        currencyType: {type: ["string", "null"]}
+    OmborAppExternalPurchaseInput:
+      type: object
+      required: [productId, supplier, quantity, totalWeightKg, totalCost, receiptReference]
+      properties:
+        productId: {type: integer}
+        supplier: {type: string}
+        quantity: {type: integer, minimum: 1}
+        totalWeightKg: {type: string}
+        totalCost: {type: string}
+        receiptReference: {type: string}
+    OmborAppExternalPurchaseResult:
+      type: object
+      required: [ok, replayed, receiptId, productId, warehouseId, quantity, totalWeightKg, totalCost]
+      properties:
+        ok: {type: boolean}
+        replayed: {type: boolean}
+        receiptId: {type: integer}
+        productId: {type: integer}
+        warehouseId: {type: integer}
+        quantity: {type: integer}
+        totalWeightKg: {type: string}
+        totalCost: {type: string}
+        receivedAt: {type: string}
     ProductionOrderStatus:
       type: string
       enum: [DRAFT, CANCELLED, ISSUED, CLOSED]

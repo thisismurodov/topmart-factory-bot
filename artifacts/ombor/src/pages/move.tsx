@@ -1,0 +1,346 @@
+import { useMemo, useState } from 'react';
+import { useParams, Link } from 'wouter';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowRight, Trash2, Pencil, Container, MapPin } from 'lucide-react';
+import {
+  useGetOmborAppCatalog, getGetOmborAppCatalogQueryKey, useCreateOmborAppMovementBatch,
+  getGetOmborAppStockQueryKey, getGetOmborAppMovementsQueryKey,
+  type OmborAppLocation, type OmborAppMovementBatchResult, type OmborAppMovementBatchInput,
+} from '@workspace/api-client-react';
+import { useStock } from '@/hooks/use-stock';
+import { SearchBox, Panel, SectionLabel, ListSkeleton, Empty, InlineError, TypeTag } from '@/components/ui-bits';
+import { NumField, TextField, PrimaryBtn, ErrorNote, Done, StickyBar } from '@/components/write-bits';
+import { fmtNum, locationTypeLabel, norm, qtyText } from '@/lib/format';
+import { moveSlug, moveTitle, newOpId, canReceive, canSend, cleanDecimal, moveErrorText, errBody, isDefiniteReject, type MoveType } from '@/lib/write';
+import { haptic } from '@/lib/telegram';
+import { cn } from '@/lib/utils';
+
+type Prod = { id: number; name: string; sku: string; unitType: string; productType: string };
+type Line = { product: Prod; quantity: string; weightKg: string | null };
+type Avail = { quantity: number; weightKg: number };
+
+const EPS = 0.0005;
+const kindToType: Record<string, string> = { RAW_MATERIAL: 'raw', SEMI_FINISHED: 'pre-finished' };
+
+export default function MovePage() {
+  const { type: slug } = useParams<{ type: string }>();
+  const type = moveSlug[slug ?? ''] as MoveType | undefined;
+  if (!type) return <Empty title="Amal topilmadi" />;
+  return <MoveFlow key={type} type={type} />;
+}
+
+function MoveFlow({ type }: { type: MoveType }) {
+  const stock = useStock();
+  const catalog = useGetOmborAppCatalog({ query: { queryKey: getGetOmborAppCatalogQueryKey(), staleTime: 5 * 60_000, enabled: type === 'IN' } });
+  const qc = useQueryClient();
+  const needFrom = type !== 'IN';
+  const needTo = type !== 'OUT';
+  const [fromId, setFromId] = useState<number | null>(null);
+  const [toId, setToId] = useState<number | null>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [editing, setEditing] = useState<Prod | null>(null);
+  const [term, setTerm] = useState('');
+  const [note, setNote] = useState('');
+  const [review, setReview] = useState(false);
+  const [opId, setOpId] = useState(newOpId);
+  const [result, setResult] = useState<OmborAppMovementBatchResult | null>(null);
+  // Yuborilgan savat (aynan o'sha ID + tarkib). Natijasi aniq bo'lmaguncha (javob kelmagan,
+  // tarmoq/server xatosi) savat QULFLANADI: faqat shu payload'ni qayta yuborish mumkin.
+  // Aks holda yozilib bo'lgan savat tahrirlanib, yangi ID bilan ikkinchi marta yozilardi.
+  const [sent, setSent] = useState<OmborAppMovementBatchInput | null>(null);
+  const mut = useCreateOmborAppMovementBatch();
+  const locked = sent != null;
+
+  // Savat o'zgarsa — yangi amal ID (faqat qulf yo'q paytda; qulflanganda tahrir yopiq).
+  const changeLines = (f: (l: Line[]) => Line[]) => { if (locked) return; setLines(f); setOpId(newOpId()); mut.reset(); };
+
+  const locs = stock.data?.locations ?? [];
+  const from = locs.find((l) => l.id === fromId) ?? null;
+  const to = locs.find((l) => l.id === toId) ?? null;
+
+  const availAt = (wid: number | null) => {
+    const m = new Map<number, Avail>();
+    if (wid == null) return m;
+    for (const r of stock.data?.rows ?? []) if (r.warehouseId === wid) m.set(r.productId, { quantity: r.quantity, weightKg: r.weightKg });
+    return m;
+  };
+  const srcAvail = useMemo(() => availAt(fromId), [stock.data, fromId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dstAvail = useMemo(() => availAt(toId), [stock.data, toId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const candidates: Prod[] = useMemo(() => {
+    if (type === 'IN') {
+      return (catalog.data?.products ?? []).map((p) => ({ id: p.id, name: p.name, sku: p.sku, unitType: p.unitType,
+        productType: kindToType[p.productKind ?? ''] ?? 'finished' }));
+    }
+    const seen = new Map<number, Prod>();
+    for (const r of stock.data?.rows ?? []) if (r.warehouseId === fromId) seen.set(r.productId, { id: r.productId, name: r.productName, sku: r.sku, unitType: r.unitType, productType: r.productType });
+    return [...seen.values()];
+  }, [type, catalog.data, stock.data, fromId]);
+
+  const t = norm(term);
+  const shown = useMemo(() => {
+    const list = t ? candidates.filter((p) => norm(p.name).includes(t) || norm(p.sku).includes(t)) : candidates;
+    // Kirimda: avval shu joyda turganlar.
+    return [...list].sort((a, b) => (type === 'IN' ? Number(dstAvail.has(b.id)) - Number(dstAvail.has(a.id)) : 0) || a.name.localeCompare(b.name)).slice(0, 60);
+  }, [candidates, t, type, dstAvail]);
+
+  const reset = () => { setLines([]); setOpId(newOpId()); setResult(null); setReview(false); setNote(''); setSent(null); mut.reset(); };
+
+  const submit = () => {
+    if (mut.isPending) return;
+    haptic();
+    const payload: OmborAppMovementBatchInput = sent ?? {
+      clientOpId: opId, type, fromWarehouseId: needFrom ? fromId : null, toWarehouseId: needTo ? toId : null,
+      note: note.trim() || undefined,
+      lines: lines.map((l) => ({ productId: l.product.id, quantity: l.quantity, weightKg: l.weightKg })),
+    };
+    setSent(payload);
+    mut.mutate({ data: payload }, {
+      // Server aniq rad etdi (tranzaksiya qaytarildi — hech narsa yozilmagan) → tahrir ochiladi.
+      onError: (e) => { if (isDefiniteReject(errBody(e).status)) setSent(null); },
+      onSuccess: (r) => {
+        setSent(null);
+        setResult(r);
+        void qc.invalidateQueries({ queryKey: getGetOmborAppStockQueryKey() });
+        void qc.invalidateQueries({ queryKey: getGetOmborAppMovementsQueryKey().slice(0, 1) });
+      },
+    });
+  };
+
+  if (stock.isPending) return <div className="screen"><ListSkeleton /></div>;
+  if (stock.isError) return <InlineError onRetry={() => stock.refetch()} retrying={stock.isFetching} />;
+
+  if (result) {
+    return (
+      <Done title={moveTitle[type] + ' saqlandi'} body={<>
+        {result.movements.length} ta qator yozildi{result.replayed && <> (avval saqlangan — qayta yozilmadi)</>}
+        <div className="mt-1 text-[12.5px]">{needFrom && from?.name}{needFrom && needTo && ' \u2192 '}{needTo && to?.name}</div>
+      </>}>
+        <PrimaryBtn testId="button-new-basket" onClick={reset}>Yana {moveTitle[type].toLowerCase()}</PrimaryBtn>
+        <Link href="/tarix" className="flex h-12 items-center justify-center rounded-xl border border-border bg-card text-[15px] font-bold" data-testid="link-history-after">Tarixni ko'rish</Link>
+      </Done>
+    );
+  }
+
+  // 1) Joy tanlash
+  if ((needFrom && !from) || (needTo && !to)) {
+    const pickingFrom = needFrom && !from;
+    const allowed = locs.filter((l) => (pickingFrom ? canSend(l) && l.productCount > 0 : canReceive(l)) && l.id !== fromId);
+    return (
+      <div className="screen">
+        <Header type={type} />
+        {from && <Picked label="Qayerdan" loc={from} onChange={() => { setFromId(null); setToId(null); changeLines(() => []); }} />}
+        <SectionLabel right={allowed.length + ' ta'}>{pickingFrom ? 'Qayerdan?' : 'Qayerga?'}</SectionLabel>
+        {allowed.length === 0 ? <Empty title="Mos joy yo'q" /> : (
+          <Panel>
+            {allowed.map((l, i) => (
+              <button key={l.id} type="button" data-testid={'pick-location-' + l.id} style={{ animationDelay: Math.min(i, 14) * 22 + 'ms' }}
+                onClick={() => { haptic(); pickingFrom ? setFromId(l.id) : setToId(l.id); }}
+                className="rise flex w-full items-center gap-3 px-3.5 py-3 text-left active:bg-muted/70">
+                <Container className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold">{l.name}</span>
+                  <span className="text-[12px] text-muted-foreground">{locationTypeLabel[l.locationType] ?? l.locationType}</span>
+                </span>
+                <span className="num text-[12px] text-muted-foreground">{l.productCount} mahsulot</span>
+              </button>
+            ))}
+          </Panel>
+        )}
+        <p className="mt-3 px-1 text-[12px] text-muted-foreground">C-03 va mashinalar bu yerda yo'q — ular o'z jarayonlari orqali o'zgaradi.</p>
+      </div>
+    );
+  }
+
+  const locLine = (
+    <div className="mb-3 flex items-center gap-2 rounded-xl border border-card-border bg-card px-3.5 py-2.5 text-[14px]" data-testid="text-route">
+      <MapPin className="h-4 w-4 shrink-0 text-primary" />
+      <span className="min-w-0 flex-1 truncate font-semibold">
+        {from?.name}{from && to && <ArrowRight className="mx-1 inline h-3.5 w-3.5 text-muted-foreground" />}{to?.name}
+      </span>
+      {!locked && (
+        <button type="button" className="text-[13px] font-semibold text-primary" data-testid="button-change-location"
+          onClick={() => { setFromId(null); setToId(null); changeLines(() => []); setReview(false); }}>O'zgartirish</button>
+      )}
+    </div>
+  );
+
+  const errInfo = mut.isError ? errBody(mut.error) : null;
+  const badLine = errInfo?.body.lineIndex ?? null;
+
+  // 3) Tasdiqlash
+  if (review) {
+    return (
+      <div className="screen">
+        <Header type={type} />
+        {locLine}
+        <SectionLabel right={lines.length + ' qator'}>Tekshiring</SectionLabel>
+        <Panel>
+          {lines.map((l, i) => (
+            <div key={l.product.id} className={cn('flex items-center gap-3 px-3.5 py-2.5', badLine === i && 'bg-destructive/5')} data-testid={'review-line-' + i}>
+              <span className="min-w-0 flex-1 truncate text-[14.5px] font-semibold">{l.product.name}</span>
+              <span className="num text-[14px] font-semibold">{lineText(l)}</span>
+            </div>
+          ))}
+        </Panel>
+        {locked ? (
+          sent?.note ? <p className="mt-3 px-1 text-[13px] text-muted-foreground">Izoh: {sent.note}</p> : null
+        ) : (
+          <div className="mt-3"><TextField label="Izoh (ixtiyoriy)" value={note} onChange={(v) => { setNote(v.slice(0, 300)); setOpId(newOpId()); mut.reset(); }} testId="input-note" /></div>
+        )}
+        {mut.isError && <div className="mt-3"><ErrorNote text={(badLine != null ? `${badLine + 1}-qator: ` : '') + moveErrorText(mut.error)} /></div>}
+        {locked && !mut.isPending && (
+          <p className="mt-2 px-1 text-[12.5px] text-muted-foreground" data-testid="text-locked">
+            Javob kelmadi — savat yozilgan bo'lishi mumkin. Shu savatni qayta yuboring: ikki marta yozilmaydi.
+          </p>
+        )}
+        <StickyBar>
+          <div className="flex gap-2">
+            {!locked && <div className="w-28"><PrimaryBtn tone="muted" testId="button-back-basket" onClick={() => setReview(false)}>Ortga</PrimaryBtn></div>}
+            <PrimaryBtn testId="button-submit" onClick={submit} disabled={mut.isPending}>
+              {mut.isPending ? 'Saqlanmoqda...' : locked ? 'Qayta yuborish' : 'Saqlash'}
+            </PrimaryBtn>
+          </div>
+        </StickyBar>
+      </div>
+    );
+  }
+
+  // 2) Savat
+  return (
+    <div className="screen pb-16">
+      <Header type={type} />
+      {locLine}
+      {editing ? (
+        <LineEditor key={editing.id} type={type} product={editing}
+          initial={lines.find((l) => l.product.id === editing.id)}
+          avail={type === 'IN' ? undefined : srcAvail.get(editing.id) ?? { quantity: 0, weightKg: 0 }}
+          atDest={type === 'IN' ? dstAvail.get(editing.id) : undefined}
+          onCancel={() => setEditing(null)}
+          onSave={(line) => { changeLines((ls) => [...ls.filter((l) => l.product.id !== line.product.id), line]); setEditing(null); setTerm(''); haptic(); }} />
+      ) : (
+        <>
+          {lines.length > 0 && (
+            <>
+              <SectionLabel right={lines.length + ' qator'}>Savat</SectionLabel>
+              <Panel>
+                {lines.map((l) => (
+                  <div key={l.product.id} className="flex items-center gap-2 px-3.5 py-2" data-testid={'basket-line-' + l.product.id}>
+                    <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditing(l.product)}>
+                      <span className="block truncate text-[14.5px] font-semibold">{l.product.name}</span>
+                      <span className="num text-[12.5px] text-muted-foreground">{lineText(l)}</span>
+                    </button>
+                    <button type="button" aria-label="Tahrirlash" onClick={() => setEditing(l.product)} className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground active:bg-muted"><Pencil className="h-4 w-4" /></button>
+                    <button type="button" aria-label="O'chirish" data-testid={'button-remove-' + l.product.id}
+                      onClick={() => changeLines((ls) => ls.filter((x) => x.product.id !== l.product.id))}
+                      className="grid h-9 w-9 place-items-center rounded-lg text-destructive active:bg-destructive/10"><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                ))}
+              </Panel>
+            </>
+          )}
+          <SectionLabel>{type === 'IN' ? 'Mahsulot qo\u2018shish' : from?.name + ' dagi qoldiq'}</SectionLabel>
+          <SearchBox value={term} onChange={setTerm} placeholder="Nom yoki SKU" testId="input-search-product" />
+          <div className="mt-2">
+            {type === 'IN' && catalog.isPending ? <ListSkeleton rows={5} />
+              : type === 'IN' && catalog.isError ? <InlineError onRetry={() => catalog.refetch()} retrying={catalog.isFetching} />
+              : shown.length === 0 ? <Empty title={candidates.length ? 'Topilmadi' : 'Bu joy bo\u2018sh'} />
+              : (
+                <Panel>
+                  {shown.map((p, i) => {
+                    const a = type === 'IN' ? dstAvail.get(p.id) : srcAvail.get(p.id);
+                    const inBasket = lines.some((l) => l.product.id === p.id);
+                    return (
+                      <button key={p.id} type="button" data-testid={'pick-product-' + p.id} style={{ animationDelay: Math.min(i, 14) * 18 + 'ms' }}
+                        onClick={() => { haptic(); setEditing(p); }}
+                        className="rise flex w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-muted/70">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[14.5px] font-semibold">{p.name}</span>
+                          <span className="mt-0.5 flex items-center gap-1.5"><span className="num text-[12px] text-muted-foreground">{p.sku}</span><TypeTag t={p.productType} />
+                            {inBasket && <span className="rounded bg-primary px-1.5 text-[10.5px] font-bold text-primary-foreground">savatda</span>}</span>
+                        </span>
+                        <span className="num shrink-0 text-right text-[12.5px] text-muted-foreground">
+                          {a ? qtyText(p.unitType, a.quantity, a.weightKg) : type === 'IN' ? 'yangi' : ''}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </Panel>
+              )}
+          </div>
+          <StickyBar>
+            <PrimaryBtn testId="button-review" onClick={() => { haptic(); setReview(true); }} disabled={lines.length === 0}>
+              Davom etish{lines.length ? ` \u00b7 ${lines.length} qator` : ''}
+            </PrimaryBtn>
+          </StickyBar>
+        </>
+      )}
+    </div>
+  );
+}
+
+function lineText(l: Line) {
+  if (l.product.unitType === 'kg') return `${fmtNum(Number(l.quantity), 0)} qop \u00b7 ${fmtNum(Number(l.weightKg), 4)} kg`;
+  return `${fmtNum(Number(l.quantity))} dona`;
+}
+
+function Header({ type }: { type: MoveType }) {
+  return <h1 className="px-1 pb-2 text-[22px] font-extrabold tracking-tight" data-testid="text-move-title">{moveTitle[type]}</h1>;
+}
+
+function Picked({ label, loc, onChange }: { label: string; loc: OmborAppLocation; onChange: () => void }) {
+  return (
+    <div className="flex items-center gap-2 rounded-xl border border-card-border bg-card px-3.5 py-2.5 text-[14px]">
+      <span className="text-muted-foreground">{label}:</span>
+      <span className="min-w-0 flex-1 truncate font-semibold">{loc.name}</span>
+      <button type="button" className="text-[13px] font-semibold text-primary" onClick={onChange}>O'zgartirish</button>
+    </div>
+  );
+}
+
+function LineEditor({ type, product, initial, avail, atDest, onSave, onCancel }: {
+  type: MoveType; product: Prod; initial?: Line; avail?: Avail; atDest?: Avail;
+  onSave: (l: Line) => void; onCancel: () => void;
+}) {
+  const isKg = product.unitType === 'kg';
+  const [qty, setQty] = useState(initial?.quantity ?? '');
+  const [kg, setKg] = useState(initial?.weightKg ?? '');
+  const q = cleanDecimal(qty, isKg ? 0 : 3);
+  const w = cleanDecimal(kg, 4);
+  let qErr: string | null = null;
+  let wErr: string | null = null;
+  if (q === null) qErr = isKg ? 'Qop soni butun son bo\u2018lsin' : 'Ko\u2018pi bilan 3 kasr xona';
+  if (isKg && w === null) wErr = 'Ko\u2018pi bilan 4 kasr xona (0.1 g)';
+  const qn = Number(q || 0);
+  const wn = Number(w || 0);
+  if (avail) {
+    if (!qErr && qn > avail.quantity + EPS) qErr = `Qoldiqdan ko\u2018p (bor: ${fmtNum(avail.quantity)})`;
+    if (isKg && !wErr && wn > avail.weightKg + EPS) wErr = `Qoldiqdan ko\u2018p (bor: ${fmtNum(avail.weightKg, 4)} kg)`;
+  }
+  const ready = !qErr && !wErr && (isKg ? wn > 0 : qn > 0);
+  return (
+    <div className="rise rounded-xl border border-card-border bg-card p-3.5" data-testid="panel-line-editor">
+      <div className="mb-3">
+        <div className="text-[16px] font-bold leading-tight">{product.name}</div>
+        <div className="mt-0.5 text-[12.5px] text-muted-foreground" data-testid="text-available">
+          {avail ? <>Mavjud: <span className="num font-semibold text-foreground">{qtyText(product.unitType, avail.quantity, avail.weightKg)}</span></>
+            : atDest ? <>Joyda hozir: <span className="num">{qtyText(product.unitType, atDest.quantity, atDest.weightKg)}</span></>
+            : 'Joyda hozircha yo\u2018q'}
+        </div>
+      </div>
+      <div className={cn('grid gap-2.5', isKg && 'grid-cols-2')}>
+        <NumField label={isKg ? 'Qop' : 'Dona'} unit={isKg ? 'qop' : 'dona'} value={qty} onChange={setQty} decimal={!isKg}
+          testId="input-qty" invalid={!!qErr} hint={qErr} />
+        {isKg && <NumField label="Og'irlik" unit="kg" value={kg} onChange={setKg} step={1} testId="input-kg" invalid={!!wErr}
+          hint={wErr ?? (type !== 'IN' && avail && avail.quantity > 0 && qn > 0 && !w ? 'kg majburiy' : undefined)} />}
+      </div>
+      <div className="mt-3.5 flex gap-2">
+        <div className="w-28"><PrimaryBtn tone="muted" testId="button-cancel-line" onClick={onCancel}>Bekor</PrimaryBtn></div>
+        <PrimaryBtn testId="button-add-line" disabled={!ready}
+          onClick={() => onSave({ product, quantity: q || '0', weightKg: isKg ? w || null : null })}>
+          {initial ? 'Yangilash' : 'Savatga qo\u2018shish'}
+        </PrimaryBtn>
+      </div>
+    </div>
+  );
+}

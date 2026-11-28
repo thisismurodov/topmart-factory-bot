@@ -14,6 +14,7 @@ import salaryRouter from "./salary";
 import payrollRouter from "./payroll";
 import customersRouter from "./customers";
 import salesRouter from "./sales";
+import omborAppWritesRouter from "./ombor-app-writes";
 import topmartRouter, { topmartExternalPurchaseRouter } from "./topmart";
 import topmartFinanceRouter from "./topmart-finance";
 import inventoryRouter from "./inventory";
@@ -57,6 +58,10 @@ router.use(fieldRouter);
 // ── Ombor Mini App (ombor boti Mini App) — Telegram initData auth (TELEGRAM_BOT_TOKEN)
 // fieldRouter kabi barcha path'siz auth wall'lardan OLDIN; omborAppAuth faqat
 // /ombor-app/* ga qo'llanadi.
+// Yozuvlar (Mini App savat + bot record_movement → yagona ledgerMove). O'z auth'i bor
+// (initData yoki WAREHOUSE_BOT_KEY); bot yo'li /ombor-bot/* omborAppAuth'ga tushmasligi
+// uchun o'qish routeridan OLDIN mount qilinadi.
+router.use(omborAppWritesRouter);
 router.use(omborAppRouter);
 
 // ── Vehicle handoff (F3) — dedicated auth wall (admin Bearer OR bot key) ──────

@@ -92,6 +92,117 @@ export interface OmborAppMovements {
   nextBeforeId: number | null;
 }
 
+export interface OmborAppCatalogProduct {
+  id: number;
+  name: string;
+  sku: string;
+  /** kg or dona */
+  unitType: string;
+  /**
+     * RAW_MATERIAL | SEMI_FINISHED | FINISHED_GOOD
+     * @nullable
+     */
+  productKind: string | null;
+}
+
+export interface OmborAppCatalog {
+  products: OmborAppCatalogProduct[];
+}
+
+export interface OmborAppMovementLineInput {
+  /** @minimum 1 */
+  productId: number;
+  /** Pieces for dona products; bag (qop) count for kg products. Decimal string, max 3 decimals. */
+  quantity: string;
+  /**
+     * Kilograms, max 4 decimals (0.1 g). Required for kg products.
+     * @nullable
+     */
+  weightKg?: string | null;
+}
+
+export type OmborAppMovementBatchInputType = typeof OmborAppMovementBatchInputType[keyof typeof OmborAppMovementBatchInputType];
+
+
+export const OmborAppMovementBatchInputType = {
+  IN: 'IN',
+  OUT: 'OUT',
+  TRANSFER: 'TRANSFER',
+} as const;
+
+export interface OmborAppMovementBatchInput {
+  /**
+     * Client-generated id for the whole basket; a resend with the same id returns the original result
+     * @minLength 8
+     * @maxLength 80
+     */
+  clientOpId: string;
+  type: OmborAppMovementBatchInputType;
+  /** @nullable */
+  fromWarehouseId?: number | null;
+  /** @nullable */
+  toWarehouseId?: number | null;
+  /** @maxLength 300 */
+  note?: string;
+  /**
+     * @minItems 1
+     * @maxItems 50
+     */
+  lines: OmborAppMovementLineInput[];
+}
+
+export interface OmborAppMovementResultLine {
+  movementId: number;
+  productId: number;
+  productName: string;
+  quantity: number;
+  weightKg: number;
+}
+
+export interface OmborAppMovementBatchResult {
+  replayed: boolean;
+  movements: OmborAppMovementResultLine[];
+}
+
+export interface OmborAppWriteError {
+  error: string;
+  code?: string;
+  /** @nullable */
+  lineIndex?: number | null;
+}
+
+export interface OmborAppExternalProduct {
+  id: number;
+  name: string;
+  sku: string;
+  unitType: string;
+  costPrice: string;
+  /** @nullable */
+  currencyType: string | null;
+}
+
+export interface OmborAppExternalPurchaseInput {
+  productId: number;
+  supplier: string;
+  /** @minimum 1 */
+  quantity: number;
+  totalWeightKg: string;
+  totalCost: string;
+  receiptReference: string;
+}
+
+export interface OmborAppExternalPurchaseResult {
+  ok: boolean;
+  replayed: boolean;
+  receiptId: number;
+  productId: number;
+  warehouseId: number;
+  quantity: number;
+  totalWeightKg: string;
+  totalCost: string;
+  receivedAt?: string;
+}
+
 export type ProductionOrderStatus = typeof ProductionOrderStatus[keyof typeof ProductionOrderStatus];
 
 

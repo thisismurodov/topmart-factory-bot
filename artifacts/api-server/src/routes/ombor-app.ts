@@ -5,6 +5,7 @@ import {
   GetOmborAppStockResponse,
   GetOmborAppMovementsQueryParams,
   GetOmborAppMovementsResponse,
+  GetOmborAppCatalogResponse,
 } from "@workspace/api-zod";
 import { omborAppAuth, type OmborAppRequest } from "../middleware/telegramInitData";
 
@@ -110,6 +111,29 @@ router.get("/ombor-app/stock", async (_req: Request, res: Response) => {
   } finally {
     client.release();
   }
+});
+
+// Kirim uchun katalog (joyda hali yo'q mahsulotlar ham). Bot «➕ Boshqa mahsulot
+// (katalogdan)» bilan bir xil manba: faol products qatorlari.
+router.get("/ombor-app/catalog", async (_req: Request, res: Response) => {
+  const { rows } = await pool.query(
+    `SELECT id, name, COALESCE(sku, '') AS sku, LOWER(COALESCE(unit_type, 'dona')) AS unit_type,
+            to_jsonb(p) ->> 'product_kind' AS product_kind
+       FROM products p
+      WHERE active IS NOT FALSE
+      ORDER BY name, id`,
+  );
+  res.json(
+    GetOmborAppCatalogResponse.parse({
+      products: rows.map((r) => ({
+        id: Number(r.id),
+        name: String(r.name),
+        sku: String(r.sku),
+        unitType: String(r.unit_type),
+        productKind: r.product_kind == null ? null : String(r.product_kind),
+      })),
+    }),
+  );
 });
 
 router.get("/ombor-app/movements", async (req: Request, res: Response) => {

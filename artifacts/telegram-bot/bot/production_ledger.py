@@ -10,6 +10,11 @@ Qoidalar:
   • manba qatori FOR UPDATE, yetmasa — hech narsa yozilmaydi (manfiy qoldiq yo'q);
   • C-03 va mashina (vehicle) joylari umumiy yozuvchidan o'tmaydi (o'z ledgerlari bor);
   • korxona jami qoldig'i = Σ inventory (bo'lim joylari ham).
+
+Oddiy kirim/chiqim/o'tkazish (bot record_movement va Ombor Mini App) bu yerda EMAS —
+API'dagi yagona yozuvchi (api-server lib/warehouseLedger.ts, POST /ombor-bot/movements)
+orqali yoziladi. Bu modulda faqat ishlab chiqarish topshirig'i va partiya sarfi qoladi;
+ikkala yozuvchining qoidalari mosligi production-ledger.test.ts parity testida tekshiriladi.
 """
 from __future__ import annotations
 
@@ -206,23 +211,6 @@ def ledger_move(cur, *, product_id: int, movement_type: str, from_wh: int | None
                            VALUES (%s,%s,%s,%s,%s,%s,NOW())""",
                         (dst, prod["name"], product_id, qty, kg, ptype))
     return mid, False
-
-
-def record_movement_ledger(*, product: str, movement_type: str, from_wh, to_wh, quantity, weight_kg,
-                           idempotency_key: str, created_by: str, note: str) -> tuple[bool, bool, str | None]:
-    """Bot kirim/chiqim/o'tkazish uchun (cutoverdan keyin). (ok, replayed, xato matni)."""
-    try:
-        with get_conn() as (_c, cur):
-            pid = resolve_product_id(cur, product)
-            if pid is None:
-                raise LedgerError("PRODUCT", f"{product} katalogda yo‘q")
-            _mid, replayed = ledger_move(
-                cur, product_id=pid, movement_type=movement_type, from_wh=from_wh, to_wh=to_wh,
-                quantity=quantity, weight_kg=weight_kg, idempotency_key=idempotency_key,
-                created_by=created_by, note=note, reason=f"bot_{movement_type.lower()}")
-        return True, replayed, None
-    except LedgerError as e:
-        return False, False, str(e)
 
 
 # ── o'qish: yagona manba (stock_by_location) ─────────────────────────────────

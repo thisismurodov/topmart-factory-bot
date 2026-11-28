@@ -61,9 +61,16 @@ import type {
   ListVehicleReturnableLabelsParams,
   LoginInput,
   LoginResult,
+  OmborAppCatalog,
+  OmborAppExternalProduct,
+  OmborAppExternalPurchaseInput,
+  OmborAppExternalPurchaseResult,
   OmborAppMe,
+  OmborAppMovementBatchInput,
+  OmborAppMovementBatchResult,
   OmborAppMovements,
   OmborAppStock,
+  OmborAppWriteError,
   PatchVehicleReconciliationItemsInput,
   PayrollCloseResult,
   PayrollDayStatus,
@@ -7154,4 +7161,300 @@ export function useGetOmborAppMovements<TData = Awaited<ReturnType<typeof getOmb
 
 
 
+
+export const getGetOmborAppCatalogUrl = () => {
+
+
+
+
+  return `/api/ombor-app/catalog`
+}
+
+/**
+ * @summary Active catalog products a warehouse operator can receive (kirim)
+ */
+export const getOmborAppCatalog = async ( options?: RequestInit): Promise<OmborAppCatalog> => {
+
+  return customFetch<OmborAppCatalog>(getGetOmborAppCatalogUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppCatalogQueryKey = () => {
+    return [
+    `/api/ombor-app/catalog`
+    ] as const;
+    }
+
+
+export const getGetOmborAppCatalogQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppCatalog>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppCatalog>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppCatalogQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppCatalog>>> = ({ signal }) => getOmborAppCatalog({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppCatalog>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppCatalogQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppCatalog>>>
+export type GetOmborAppCatalogQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Active catalog products a warehouse operator can receive (kirim)
+ */
+
+export function useGetOmborAppCatalog<TData = Awaited<ReturnType<typeof getOmborAppCatalog>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppCatalog>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppCatalogQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getCreateOmborAppMovementBatchUrl = () => {
+
+
+
+
+  return `/api/ombor-app/movements/batch`
+}
+
+/**
+ * @summary Record a basket of kirim/chiqim/transfer lines atomically via the single warehouse writer
+ */
+export const createOmborAppMovementBatch = async (omborAppMovementBatchInput: OmborAppMovementBatchInput, options?: RequestInit): Promise<OmborAppMovementBatchResult> => {
+
+  return customFetch<OmborAppMovementBatchResult>(getCreateOmborAppMovementBatchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      omborAppMovementBatchInput,)
+  }
+);}
+
+
+
+
+export const getCreateOmborAppMovementBatchMutationOptions = <TError = ErrorType<OmborAppWriteError | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOmborAppMovementBatch>>, TError,{data: BodyType<OmborAppMovementBatchInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createOmborAppMovementBatch>>, TError,{data: BodyType<OmborAppMovementBatchInput>}, TContext> => {
+
+const mutationKey = ['createOmborAppMovementBatch'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createOmborAppMovementBatch>>, {data: BodyType<OmborAppMovementBatchInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createOmborAppMovementBatch(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateOmborAppMovementBatchMutationResult = NonNullable<Awaited<ReturnType<typeof createOmborAppMovementBatch>>>
+    export type CreateOmborAppMovementBatchMutationBody = BodyType<OmborAppMovementBatchInput>
+    export type CreateOmborAppMovementBatchMutationError = ErrorType<OmborAppWriteError | ErrorResponse>
+
+    /**
+ * @summary Record a basket of kirim/chiqim/transfer lines atomically via the single warehouse writer
+ */
+export const useCreateOmborAppMovementBatch = <TError = ErrorType<OmborAppWriteError | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOmborAppMovementBatch>>, TError,{data: BodyType<OmborAppMovementBatchInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createOmborAppMovementBatch>>,
+        TError,
+        {data: BodyType<OmborAppMovementBatchInput>},
+        TContext
+      > => {
+      return useMutation(getCreateOmborAppMovementBatchMutationOptions(options));
+    }
+
+export const getGetOmborAppExternalProductsUrl = () => {
+
+
+
+
+  return `/api/ombor-app/external-products`
+}
+
+/**
+ * @summary Products eligible for Top Mart external purchase receipt into C-03
+ */
+export const getOmborAppExternalProducts = async ( options?: RequestInit): Promise<OmborAppExternalProduct[]> => {
+
+  return customFetch<OmborAppExternalProduct[]>(getGetOmborAppExternalProductsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppExternalProductsQueryKey = () => {
+    return [
+    `/api/ombor-app/external-products`
+    ] as const;
+    }
+
+
+export const getGetOmborAppExternalProductsQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppExternalProducts>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppExternalProducts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppExternalProductsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppExternalProducts>>> = ({ signal }) => getOmborAppExternalProducts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppExternalProducts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppExternalProductsQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppExternalProducts>>>
+export type GetOmborAppExternalProductsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Products eligible for Top Mart external purchase receipt into C-03
+ */
+
+export function useGetOmborAppExternalProducts<TData = Awaited<ReturnType<typeof getOmborAppExternalProducts>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppExternalProducts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppExternalProductsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getCreateOmborAppExternalPurchaseUrl = () => {
+
+
+
+
+  return `/api/ombor-app/external-purchases`
+}
+
+/**
+ * @summary Receive a Top Mart external purchase into C-03 (same rules as the bot)
+ */
+export const createOmborAppExternalPurchase = async (omborAppExternalPurchaseInput: OmborAppExternalPurchaseInput, options?: RequestInit): Promise<OmborAppExternalPurchaseResult> => {
+
+  return customFetch<OmborAppExternalPurchaseResult>(getCreateOmborAppExternalPurchaseUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      omborAppExternalPurchaseInput,)
+  }
+);}
+
+
+
+
+export const getCreateOmborAppExternalPurchaseMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOmborAppExternalPurchase>>, TError,{data: BodyType<OmborAppExternalPurchaseInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createOmborAppExternalPurchase>>, TError,{data: BodyType<OmborAppExternalPurchaseInput>}, TContext> => {
+
+const mutationKey = ['createOmborAppExternalPurchase'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createOmborAppExternalPurchase>>, {data: BodyType<OmborAppExternalPurchaseInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createOmborAppExternalPurchase(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateOmborAppExternalPurchaseMutationResult = NonNullable<Awaited<ReturnType<typeof createOmborAppExternalPurchase>>>
+    export type CreateOmborAppExternalPurchaseMutationBody = BodyType<OmborAppExternalPurchaseInput>
+    export type CreateOmborAppExternalPurchaseMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Receive a Top Mart external purchase into C-03 (same rules as the bot)
+ */
+export const useCreateOmborAppExternalPurchase = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOmborAppExternalPurchase>>, TError,{data: BodyType<OmborAppExternalPurchaseInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createOmborAppExternalPurchase>>,
+        TError,
+        {data: BodyType<OmborAppExternalPurchaseInput>},
+        TContext
+      > => {
+      return useMutation(getCreateOmborAppExternalPurchaseMutationOptions(options));
+    }
 

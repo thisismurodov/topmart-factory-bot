@@ -68,6 +68,9 @@ function parseExternalPurchase(body: any): ExternalPurchasePayload | string {
 }
 
 async function externalPurchaseActor(req: Request): Promise<string | null> {
+  // Ombor Mini App: omborAppAuth initData + rol (admin/omborchi) ni allaqachon tekshirgan.
+  const omborUser = (req as Request & { omborUser?: { name: string } }).omborUser;
+  if (omborUser) return omborUser.name;
   if (req.userId != null) {
     const result = await pool.query(
       "SELECT username FROM admin_users WHERE id=$1 AND role='admin'",
@@ -104,9 +107,7 @@ function purchaseFingerprint(payload: ExternalPurchasePayload): string {
   })).digest("hex");
 }
 
-topmartExternalPurchaseRouter.get(
-  "/topmart/external-products",
-  async (req, res): Promise<void> => {
+export const listExternalProductsHandler = async (req: Request, res: Response): Promise<void> => {
     try {
       if (!(await requireExternalPurchaseActor(req, res))) return;
       const result = await pool.query(
@@ -132,8 +133,8 @@ topmartExternalPurchaseRouter.get(
       req.log?.error?.({ err: error }, "external purchase product list failed");
       res.status(500).json({ error: "External purchase product list failed" });
     }
-  },
-);
+};
+topmartExternalPurchaseRouter.get("/topmart/external-products", listExternalProductsHandler);
 
 topmartExternalPurchaseRouter.get(
   "/topmart/external-purchases",
@@ -200,9 +201,7 @@ topmartExternalPurchaseRouter.get(
   },
 );
 
-topmartExternalPurchaseRouter.post(
-  "/topmart/external-purchases",
-  async (req, res): Promise<void> => {
+export const createExternalPurchaseHandler = async (req: Request, res: Response): Promise<void> => {
     let actor: string | null;
     try {
       actor = await requireExternalPurchaseActor(req, res);
@@ -365,8 +364,8 @@ topmartExternalPurchaseRouter.post(
     } finally {
       client.release();
     }
-  },
-);
+};
+topmartExternalPurchaseRouter.post("/topmart/external-purchases", createExternalPurchaseHandler);
 
 async function requireAdmin(req: Request, res: Response): Promise<boolean> {
   const result = await pool.query(

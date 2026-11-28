@@ -33,7 +33,15 @@ def concurrent_issue(calls):
     return out
 
 
+def ledger_move_direct(**kw):
+    """Parity testi uchun: Python ledger_move ni o'z tranzaksiyasida chaqiradi."""
+    with db.get_conn() as (_c, cur):
+        mid, replayed = pl.ledger_move(cur, **kw)
+    return {"id": mid, "replayed": replayed}
+
+
 FUNCS = {
+    "ledger_move_direct": ledger_move_direct,
     "is_catalog_ready": pl.is_catalog_ready,
     "purpose_options": pl.purpose_options,
     "outputs_for_component": pl.outputs_for_component,

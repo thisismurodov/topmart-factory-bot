@@ -2,7 +2,7 @@ import { beforeAll, afterAll, describe, it, expect } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -37,6 +37,7 @@ let pool: pg.Pool;
 let server: Server;
 let apiUrl: string;
 let adminId = 0;
+const BOT_KEY = "pl-test-warehouse-bot-key";
 const ids: Record<string, number> = {};
 const wh: Record<string, number> = {};
 const line: Record<string, number> = {};
@@ -47,6 +48,9 @@ function childEnv(): NodeJS.ProcessEnv {
   env.DATABASE_URL = tmpUrl;
   env.BOT_DIR = BOT_DIR;
   env.CATALOG_MIGRATION_DIST_SCHEMA = "distribution";
+  // Bot record_movement cutoverdan keyin API yagona yozuvchisiga (POST /ombor-bot/movements) boradi.
+  env.API_BASE_URL = `${apiUrl}/api`;
+  env.WAREHOUSE_BOT_KEY = BOT_KEY;
   return env;
 }
 
@@ -55,6 +59,23 @@ function bot(fn: string, kwargs: Record<string, unknown> = {}): any {
   const last = (r.stdout || "").trim().split("\n").pop() || "";
   if (r.status !== 0 || !last.startsWith("{")) throw new Error(`harness ${fn} failed:\n${r.stdout}\n${r.stderr}`);
   return JSON.parse(last);
+}
+
+// Bot API'ga (shu jarayondagi test serveriga) HTTP qiladigan chaqiruvlar uchun: spawnSync
+// event loop'ni bloklab serverni javobsiz qoldiradi, shuning uchun asinxron.
+function botA(fn: string, kwargs: Record<string, unknown> = {}): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const ch = spawn("python3", [HARNESS, fn, JSON.stringify(kwargs)], { env: childEnv(), cwd: BOT_DIR });
+    let out = "";
+    let err = "";
+    ch.stdout.on("data", (d) => { out += d; });
+    ch.stderr.on("data", (d) => { err += d; });
+    ch.on("close", (code) => {
+      const last = out.trim().split("\n").pop() || "";
+      if (code !== 0 || !last.startsWith("{")) reject(new Error(`harness ${fn} failed:\n${out}\n${err}`));
+      else resolve(JSON.parse(last));
+    });
+  });
 }
 
 async function q<T = any>(sql: string, args: unknown[] = []): Promise<T[]> {
@@ -137,6 +158,9 @@ beforeAll(async () => {
   const { default: productionOrders } = await import("../src/routes/production-orders");
   const { default: ombor } = await import("../src/routes/ombor");
   const { default: inventoryV2 } = await import("../src/routes/inventory-v2");
+  const { default: omborWrites } = await import("../src/routes/ombor-app-writes");
+  process.env.WAREHOUSE_BOT_KEY = BOT_KEY;
+  process.env.OMBOR_DEV_BYPASS = "1";
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -144,7 +168,7 @@ beforeAll(async () => {
     (req as unknown as { log: Record<string, () => void> }).log = { error() {}, info() {}, warn() {} };
     next();
   });
-  app.use("/api", rawMaterials, productMaterials, productionOrders, ombor, inventoryV2);
+  app.use("/api", omborWrites, rawMaterials, productMaterials, productionOrders, ombor, inventoryV2);
   server = app.listen(0);
   apiUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }, 180_000);
@@ -346,19 +370,20 @@ describe("yagona ishlab chiqarish ledgeri (#283)", () => {
   });
 
   it("bot kirim/o'tkazish: yagona yozuvchi, kg + qop, idempotent, C-03 bloklangan", async () => {
+    (await import("../src/lib/catalog-schema")).resetCatalogReadyCache();
     const kw = { product: "PL Ip Oq", quantity: 0, movement_type: "IN", from_warehouse_id: null, to_warehouse_id: wh.c02,
       note: "t", created_by: "x", product_type: "raw", weight_kg: 12.5, bags: 3, idempotency_key: "t:kirim1" };
-    expect(bot("record_movement", kw).result).toBe(true);
-    expect(bot("record_movement", kw).result).toBe(true);
+    expect((await botA("record_movement", kw)).result).toBe(true);
+    expect((await botA("record_movement", kw)).result).toBe(true);
     expect(await inv(wh.c02, ids.ip)).toEqual({ q: 3, kg: 12.5 });
     expect(await count(`SELECT count(*)::int n FROM stock_movements WHERE idempotency_key='t:kirim1'`)).toBe(1);
     expect((await q(`SELECT current_stock::float8 s FROM raw_materials WHERE name='PL Ip Oq'`))[0].s).toBe(500);
-    expect(bot("record_movement", { ...kw, to_warehouse_id: wh.c03, idempotency_key: "t:c03" }).result).toBe(false);
+    expect((await botA("record_movement", { ...kw, to_warehouse_id: wh.c03, idempotency_key: "t:c03" })).result).toBe(false);
     const tr = { ...kw, movement_type: "TRANSFER", from_warehouse_id: wh.c02, to_warehouse_id: wh.c01,
       weight_kg: 2.5, bags: 1, idempotency_key: "t:tr1" };
-    expect(bot("record_movement", tr).result).toBe(true);
+    expect((await botA("record_movement", tr)).result).toBe(true);
     expect(await inv(wh.c02, ids.ip)).toEqual({ q: 2, kg: 10 });
-    expect(bot("record_movement", { ...tr, weight_kg: 50, idempotency_key: "t:tr2" }).result).toBe(false);
+    expect((await botA("record_movement", { ...tr, weight_kg: 50, idempotency_key: "t:tr2" })).result).toBe(false);
     expect(bot("get_inventory_line", { warehouse_id: wh.c02, product: "PL Ip Oq" }).result)
       .toMatchObject({ unit_type: "kg" });
   });
@@ -371,11 +396,11 @@ describe("yagona ishlab chiqarish ledgeri (#283)", () => {
     expect(bot("get_unit_for_item", { name: "PL Vtulka", category: "raw" }).result).toBe("dona");
     const kw = { product: "PL Vtulka", movement_type: "IN", from_warehouse_id: null, to_warehouse_id: wh.c02,
       note: "t", created_by: "x", product_type: "raw" };
-    expect(bot("record_movement", { ...kw, quantity: 0, weight_kg: 5, bags: 2, idempotency_key: "t:vt1" }).result).toBe(false);
-    expect(bot("record_movement", { ...kw, quantity: 10, weight_kg: 0, idempotency_key: "t:vt2" }).result).toBe(true);
+    expect((await botA("record_movement", { ...kw, quantity: 0, weight_kg: 5, bags: 2, idempotency_key: "t:vt1" })).result).toBe(false);
+    expect((await botA("record_movement", { ...kw, quantity: 10, weight_kg: 0, idempotency_key: "t:vt2" })).result).toBe(true);
     expect(await inv(wh.c02, ids.vtulka)).toEqual({ q: 10, kg: 0 });
-    expect(bot("record_movement", { ...kw, product: "PL Ip Oq", quantity: 0, weight_kg: 0, bags: 3,
-      idempotency_key: "t:ip-bags-only" }).result).toBe(false);
+    expect((await botA("record_movement", { ...kw, product: "PL Ip Oq", quantity: 0, weight_kg: 0, bags: 3,
+      idempotency_key: "t:ip-bags-only" })).result).toBe(false);
   });
 
   it("#290 partiya: alias nom bilan tayyor mahsulot katalog ID qatoriga — ikkinchi qator yo'q", async () => {
@@ -405,8 +430,8 @@ describe("yagona ishlab chiqarish ledgeri (#283)", () => {
       dep: await inv(wh.dep1, ids.ip) }).toEqual(snap);
     expect(await inv(wh.c04, ids.arqon)).toEqual({ q: 0, kg: 0 });
     // bot kirimi ham xuddi shunday rad etiladi
-    expect(bot("record_movement", { product: "PL Arqon", quantity: 2, movement_type: "IN", from_warehouse_id: null,
-      to_warehouse_id: wh.c04, note: "t", created_by: "x", product_type: "finished", idempotency_key: "t:nc1" }).result).toBe(false);
+    expect((await botA("record_movement", { product: "PL Arqon", quantity: 2, movement_type: "IN", from_warehouse_id: null,
+      to_warehouse_id: wh.c04, note: "t", created_by: "x", product_type: "finished", idempotency_key: "t:nc1" })).result).toBe(false);
     // o'quvchilar yagona manbadan: joyda nomi emas, katalog ID si (Granula) ko'rinadi
     const st = await call("GET", `/api/inventory/stock?warehouse_id=${wh.c04}`);
     expect(st.status).toBe(200);
@@ -427,9 +452,9 @@ describe("yagona ishlab chiqarish ledgeri (#283)", () => {
 
   it("#290 bo'lim joyiga oddiy o'tkazish/kirim yo'q; dashboard ombor yozuvlari 409", async () => {
     const m = await count(`SELECT count(*)::int n FROM stock_movements`);
-    expect(bot("record_movement", { product: "PL Ip Oq", quantity: 0, movement_type: "TRANSFER", from_warehouse_id: wh.c02,
+    expect((await botA("record_movement", { product: "PL Ip Oq", quantity: 0, movement_type: "TRANSFER", from_warehouse_id: wh.c02,
       to_warehouse_id: wh.dep1, note: "t", created_by: "x", product_type: "raw", weight_kg: 1, bags: 0,
-      idempotency_key: "t:dep1" }).result).toBe(false);
+      idempotency_key: "t:dep1" })).result).toBe(false);
     expect(await count(`SELECT count(*)::int n FROM stock_movements`)).toBe(m);
     for (const [p, body] of [
       ["/api/ombor/transfer", { fromWarehouseId: wh.c01, toWarehouseId: wh.c02, product: "PL Arqon", quantity: 1 }],
@@ -442,6 +467,160 @@ describe("yagona ishlab chiqarish ledgeri (#283)", () => {
       expect(r.json).toMatchObject({ error: "WAREHOUSE_WRITES_TELEGRAM_ONLY" });
     }
     expect(await count(`SELECT count(*)::int n FROM stock_movements`)).toBe(m);
+  });
+
+  it("parity: API ledgerMove va bot ledger_move bir xil qoidalar va bir xil natija", async () => {
+    const { ledgerMove } = await import("../src/lib/warehouseLedger");
+    const mk = async (name: string) =>
+      (await q(`INSERT INTO warehouses (name, location_type, purpose) VALUES ($1,'container','raw') RETURNING id`, [name]))[0].id;
+    const side = { py: { a: await mk("PAR-PY-A"), b: await mk("PAR-PY-B") }, ts: { a: await mk("PAR-TS-A"), b: await mk("PAR-TS-B") } };
+    for (const s of Object.values(side)) {
+      await q(`INSERT INTO inventory (warehouse_id, product, product_id, quantity, weight_kg, product_type)
+               VALUES ($1,'PL Ip Oq',$2,4,40,'raw'), ($1,'PL Arqon',$3,10,5,'finished')`, [s.a, ids.ip, ids.arqon]);
+    }
+    type Step = { product: number; type: string; from?: "a" | "b" | "c03" | "dep"; to?: "a" | "b" | "c03" | "dep";
+      qty: string; kg: string | null; key: string };
+    const steps: Step[] = [
+      { product: ids.ip, type: "IN", to: "a", qty: "3", kg: "12.5", key: "in-kg" },
+      { product: ids.ip, type: "IN", to: "a", qty: "3", kg: "12.5", key: "in-kg" },          // replay
+      { product: ids.ip, type: "IN", to: "a", qty: "2", kg: null, key: "in-kg-nokg" },       // UNIT_MISMATCH
+      { product: ids.arqon, type: "IN", to: "b", qty: "0", kg: "1", key: "in-dona-noqty" },  // UNIT_MISMATCH
+      { product: ids.arqon, type: "IN", to: "b", qty: "6", kg: "0", key: "in-dona" },
+      { product: ids.arqon, type: "OUT", from: "a", qty: "4", kg: null, key: "out-prop" },   // proporsional kg
+      { product: ids.ip, type: "TRANSFER", from: "a", to: "b", qty: "1", kg: "7.25", key: "tr" },
+      { product: ids.ip, type: "OUT", from: "a", qty: "0", kg: "999", key: "out-short" },    // INSUFFICIENT
+      { product: ids.ip, type: "TRANSFER", from: "a", to: "c03", qty: "1", kg: "1", key: "tr-c03" },
+      { product: ids.ip, type: "TRANSFER", from: "a", to: "dep", qty: "1", kg: "1", key: "tr-dep" },
+      { product: ids.ip, type: "TRANSFER", from: "a", to: "a", qty: "1", kg: "1", key: "tr-same" },
+      { product: ids.ip, type: "OUT", qty: "1", kg: "1", key: "out-nosrc" },
+      { product: 999999, type: "IN", to: "a", qty: "1", kg: "1", key: "in-noprod" },
+    ];
+    const whOf = (s: { a: number; b: number }, k?: string) =>
+      k == null ? null : k === "c03" ? wh.c03 : k === "dep" ? wh.dep1 : s[k as "a" | "b"];
+    const pyCodes: string[] = [];
+    const tsCodes: string[] = [];
+    for (const st of steps) {
+      const r = bot("ledger_move_direct", { product_id: st.product, movement_type: st.type,
+        from_wh: whOf(side.py, st.from), to_wh: whOf(side.py, st.to), quantity: st.qty, weight_kg: st.kg,
+        idempotency_key: `par-py:${st.key}`, created_by: "par", note: "par" });
+      pyCodes.push(r.ok ? (r.result.replayed ? "REPLAY" : "OK") : r.code);
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        const out = await ledgerMove(c, { productId: st.product, movementType: st.type as "IN",
+          fromWh: whOf(side.ts, st.from), toWh: whOf(side.ts, st.to), quantity: st.qty, weightKg: st.kg,
+          idempotencyKey: `par-ts:${st.key}`, createdBy: "par", note: "par" });
+        await c.query("COMMIT");
+        tsCodes.push(out.replayed ? "REPLAY" : "OK");
+      } catch (e) {
+        await c.query("ROLLBACK");
+        tsCodes.push((e as { code?: string }).code ?? String(e));
+      } finally {
+        c.release();
+      }
+    }
+    expect(pyCodes).toEqual(["OK", "REPLAY", "UNIT_MISMATCH", "UNIT_MISMATCH", "OK", "OK", "OK", "INSUFFICIENT",
+      "RESTRICTED_LOCATION", "DEPARTMENT_TARGET", "SAME_LOCATION", "SOURCE", "PRODUCT"]);
+    expect(tsCodes).toEqual(pyCodes);
+    const round = (v: { q: number; kg: number }) => ({ q: +v.q.toFixed(3), kg: +v.kg.toFixed(4) });
+    for (const k of ["a", "b"] as const) {
+      for (const p of [ids.ip, ids.arqon]) {
+        expect(round(await inv(side.ts[k], p)), `${k}/${p}`).toEqual(round(await inv(side.py[k], p)));
+      }
+    }
+    expect(round(await inv(side.ts.a, ids.arqon))).toEqual({ q: 6, kg: 3 }); // 10/5 kg dan 4 dona → 2 kg
+    const mv = async (prefix: string) => q(`SELECT movement_type, product_id, quantity::float8 q,
+        COALESCE(weight_kg,0)::float8 kg FROM stock_movements WHERE idempotency_key LIKE $1 ORDER BY id`, [`${prefix}%`]);
+    expect(await mv("par-ts:")).toEqual(await mv("par-py:"));
+  });
+
+  it("Mini App savat: bitta tranzaksiya, qayta yuborish bitta yozuv, ortiqcha chiqim rad, rollar", async () => {
+    await q(`INSERT INTO user_roles (chat_id, role, worker_name) VALUES (7001,'omborchi','PL Omborchi'),
+             (7002,'packer','PL Packer'), (7003,'blocked','PL Blok') ON CONFLICT (chat_id) DO NOTHING`);
+    const mini = async (devId: string | null, body: unknown, p = "/api/ombor-app/movements/batch") => {
+      const r = await fetch(`${apiUrl}${p}`, { method: "POST",
+        headers: { "content-type": "application/json", ...(devId ? { "x-ombor-dev-id": devId } : {}) },
+        body: JSON.stringify(body) });
+      return { status: r.status, json: await r.json().catch(() => null) };
+    };
+    const c05 = (await q(`INSERT INTO warehouses (name, location_type, purpose) VALUES ('PL-C05','container','raw') RETURNING id`))[0].id;
+    const kirim = { clientOpId: "test-op-kirim-0001", type: "IN", toWarehouseId: c05, note: "savat",
+      lines: [{ productId: ids.ip, quantity: "2", weightKg: "10.1234" }, { productId: ids.arqon, quantity: "5" }] };
+    const before = await count(`SELECT count(*)::int n FROM stock_movements`);
+    const r1 = await mini("7001", kirim);
+    expect(r1.status, JSON.stringify(r1.json)).toBe(201);
+    expect(r1.json.replayed).toBe(false);
+    const r2 = await mini("7001", kirim);
+    expect(r2.status).toBe(200);
+    expect(r2.json.replayed).toBe(true);
+    expect(r2.json.movements.map((m: any) => m.movementId)).toEqual(r1.json.movements.map((m: any) => m.movementId));
+    expect(await count(`SELECT count(*)::int n FROM stock_movements`)).toBe(before + 2);
+    expect(await inv(c05, ids.ip)).toEqual({ q: 2, kg: 10.1234 });
+    expect(await inv(c05, ids.arqon)).toEqual({ q: 5, kg: 0 });
+    // Bir xil clientOpId, lekin o'zgargan savat → 409, hech narsa yozilmaydi (javob yo'qolib,
+    // klient tahrirlab qayta yuborgan holat): qator qo'shilgan / olib tashlangan / o'rni almashgan / izoh.
+    const nBefore = await count(`SELECT count(*)::int n FROM stock_movements`);
+    for (const changed of [
+      { ...kirim, lines: [...kirim.lines, { productId: ids.granula, quantity: "1", weightKg: "1" }] },
+      { ...kirim, lines: [kirim.lines[0]] },
+      { ...kirim, lines: [kirim.lines[1], kirim.lines[0]] },
+      { ...kirim, lines: [kirim.lines[0], { productId: ids.arqon, quantity: "6" }] },
+      { ...kirim, note: "boshqa izoh" },
+    ]) {
+      const r = await mini("7001", changed);
+      expect(r.status, JSON.stringify(changed)).toBe(409);
+      expect(r.json.code).toBe("OPERATION_CONFLICT");
+    }
+    expect(await count(`SELECT count(*)::int n FROM stock_movements`)).toBe(nBefore);
+    expect(await inv(c05, ids.ip)).toEqual({ q: 2, kg: 10.1234 });
+    expect(await inv(c05, ids.arqon)).toEqual({ q: 5, kg: 0 });
+    const [w] = await q(`SELECT created_by, reason, note FROM stock_movements WHERE id=$1`, [r1.json.movements[0].movementId]);
+    expect(w).toEqual({ created_by: "PL Omborchi", reason: "miniapp_in", note: "Mini App kirim: savat" });
+    // bot ko'rinishi: bir xil yagona manba
+    expect(bot("get_stock_for_warehouse", { warehouse_id: c05 }).result.map((r: any) => r.product).sort())
+      .toEqual(["PL Arqon", "PL Ip Oq"]);
+
+    // 0.1 g dan nozik kg rad etiladi
+    expect((await mini("7001", { ...kirim, clientOpId: "test-op-fine-0001",
+      lines: [{ productId: ids.ip, quantity: "1", weightKg: "1.00001" }] })).status).toBe(400);
+    // kg mahsulotda qop soni butun bo'lsin
+    expect((await mini("7001", { ...kirim, clientOpId: "test-op-bags-0001",
+      lines: [{ productId: ids.ip, quantity: "1.5", weightKg: "1" }] })).json.code).toBe("UNIT_MISMATCH");
+
+    // ortiqcha chiqim: 1-qator to'g'ri, 2-qator yetmaydi → HECH NARSA yozilmaydi
+    const snap = { ip: await inv(c05, ids.ip), ar: await inv(c05, ids.arqon), n: await count(`SELECT count(*)::int n FROM stock_movements`) };
+    const over = await mini("7001", { clientOpId: "test-op-chiqim-001", type: "OUT", fromWarehouseId: c05,
+      lines: [{ productId: ids.arqon, quantity: "1" }, { productId: ids.ip, quantity: "0", weightKg: "10.2" }] });
+    expect(over.status).toBe(409);
+    expect(over.json).toMatchObject({ code: "INSUFFICIENT", lineIndex: 1 });
+    expect({ ip: await inv(c05, ids.ip), ar: await inv(c05, ids.arqon), n: await count(`SELECT count(*)::int n FROM stock_movements`) }).toEqual(snap);
+
+    // o'tkazish: manbadan maqsadga
+    const tr = await mini("7001", { clientOpId: "test-op-transfer-1", type: "TRANSFER", fromWarehouseId: c05, toWarehouseId: wh.c02,
+      lines: [{ productId: ids.arqon, quantity: "2" }] });
+    expect(tr.status).toBe(201);
+    expect((await inv(c05, ids.arqon)).q).toBe(3);
+    // C-03 ga Mini App o'tkazishi ham yopiq (bot bilan bir xil)
+    expect((await mini("7001", { clientOpId: "test-op-transfer-c03", type: "TRANSFER", fromWarehouseId: c05, toWarehouseId: wh.c03,
+      lines: [{ productId: ids.arqon, quantity: "1" }] })).json.code).toBe("RESTRICTED_LOCATION");
+
+    // rollar: packer/blocked/notanish → 403, initData yo'q → 401, dashboard sessiyasi → 401
+    expect((await mini("7002", { ...kirim, clientOpId: "test-op-packer-01" })).status).toBe(403);
+    expect((await mini("7003", { ...kirim, clientOpId: "test-op-blocked-1" })).status).toBe(403);
+    expect((await mini("7999", { ...kirim, clientOpId: "test-op-unknown-1" })).status).toBe(403);
+    expect((await mini(null, { ...kirim, clientOpId: "test-op-noauth-01" })).status).toBe(401);
+    expect((await call("POST", "/api/ombor-app/movements/batch", { ...kirim, clientOpId: "test-op-dash-0001" })).status).toBe(401);
+    // bot yo'li faqat kalit bilan; dashboard sessiyasi kira olmaydi
+    expect((await call("POST", "/api/ombor-bot/movements", { product: "PL Arqon", movementType: "IN",
+      toWarehouseId: c05, quantity: 1, idempotencyKey: "t:dash" })).status).toBe(401);
+
+    // bot va Mini App bir xil yozuvchi: bot kirimi Mini App tarixida (bir xil jadval) ko'rinadi
+    expect((await botA("record_movement", { product: "PL Arqon", quantity: 1, movement_type: "IN", from_warehouse_id: null,
+      to_warehouse_id: c05, note: "bot", created_by: "x", product_type: "finished", idempotency_key: "t:bot-mini",
+      chat_id: 7002 })).result).toBe(true);
+    const [bm] = await q(`SELECT created_by, reason FROM stock_movements WHERE idempotency_key='t:bot-mini'`);
+    expect(bm).toEqual({ created_by: "PL Packer", reason: "bot_in" });
+    expect((await inv(c05, ids.arqon)).q).toBe(4);
   });
 
   it("eski mexanizmlar: trigger bloklaydi, bot va API yo'llari yopiq", async () => {
@@ -522,6 +701,7 @@ describe("statik himoya: eski yozish yo'llari va topshiriq yaratuvchilari", () =
       "artifacts/api-server/src/routes/topmart.ts",               // Top Mart C-03 qabul (alohida)
       "artifacts/api-server/src/lib/topmartSaleCredit.ts",        // Top Mart kredit savdo (alohida)
       "artifacts/api-server/src/lib/c03WeightCorrection.ts",      // C-03 vazn tuzatish (alohida)
+      "artifacts/api-server/src/lib/warehouseLedger.ts",          // yagona kirim/chiqim/o'tkazish yozuvchisi (bot + Mini App)
     ]);
     const all = readdirSync(path.join(root, "artifacts/api-server/src"), { recursive: true })
       .map((f) => `artifacts/api-server/src/${f}`).filter((f) => f.endsWith(".ts"));

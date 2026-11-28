@@ -8,6 +8,9 @@ import StockPage from '@/pages/stock';
 import LocationPage from '@/pages/location';
 import ProductPage from '@/pages/product';
 import HistoryPage from '@/pages/history';
+import ActionsPage from '@/pages/actions';
+import MovePage from '@/pages/move';
+import ExternalPurchasePage from '@/pages/external';
 import { AuthGate } from '@/components/auth-gate';
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 
@@ -22,6 +25,9 @@ function Router() {
           <Route path="/joy/:id" component={LocationPage} />
           <Route path="/mahsulot/:id" component={ProductPage} />
           <Route path="/tarix" component={HistoryPage} />
+          <Route path="/amal" component={ActionsPage} />
+          <Route path="/amal/tashqi-xarid" component={ExternalPurchasePage} />
+          <Route path="/amal/:type" component={MovePage} />
           <Route component={NotFound} />
         </Switch>
       </RoutedErrorBoundary>

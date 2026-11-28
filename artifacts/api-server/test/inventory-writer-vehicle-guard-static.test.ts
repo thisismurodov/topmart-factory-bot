@@ -112,6 +112,7 @@ describe("static vehicle guard for every public.inventory writer", () => {
       "lib/topmartSaleCredit.ts",
       "routes/vehicle-distribution/handoff-service.ts",
       "routes/vehicle-distribution/return-service.ts",
+      "lib/warehouseLedger.ts",
     ];
     const discovered = sourceFiles()
       .filter((file) => inventoryMutation.test(read(file)))
@@ -125,6 +126,10 @@ describe("static vehicle guard for every public.inventory writer", () => {
     expect(topmartSaleCredit).toContain("ON CONFLICT (warehouse_id, product)");
     const topmartExternalPurchase = read("routes/topmart.ts");
     expect(topmartExternalPurchase).toContain("COALESCE(location_type,'general') <> 'vehicle'");
+    // Yagona kirim/chiqim/o'tkazish yozuvchisi: mashina va C-03 joylarini rad etadi.
+    const ledger = read("lib/warehouseLedger.ts");
+    expect(ledger).toContain(`w.location_type === "vehicle"`);
+    expect(ledger).toContain("RESTRICTED_LOCATION");
     const vehicleReturn = read("routes/vehicle-distribution/return-service.ts");
     expect(vehicleReturn).toContain("async function lockParents");
     expect(vehicleReturn).toContain("await lockParents(client,");

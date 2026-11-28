@@ -160,6 +160,11 @@ def receive_external_purchase(
     }, chat_id=chat_id)
 
 
+def record_warehouse_movement(payload: dict, chat_id: int | None = None) -> tuple[bool, object]:
+    """Kirim/chiqim/o'tkazish — yagona ombor yozuvchisi (API ledgerMove; Mini App bilan bir xil)."""
+    return _warehouse_request("POST", "/ombor-bot/movements", payload, chat_id=chat_id)
+
+
 def list_vehicle_handoffs() -> tuple[bool, object]:
     """List persisted DM-001 handoffs."""
     return vehicle_get("/vehicle-distribution/handoffs")

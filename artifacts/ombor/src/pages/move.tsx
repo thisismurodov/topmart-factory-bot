@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Trash2, Pencil, Container, MapPin } from 'lucide-react';
@@ -47,6 +47,14 @@ function MoveFlow({ type }: { type: MoveType }) {
   const [note, setNote] = useState('');
   const [review, setReview] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // iOS/Telegram'da «Saqlash»ga bosilgan o'sha teginish ochilgan oynadagi «Tasdiqlash»ga ham
+  // tushib ketishi mumkin. Shuning uchun tasdiqlash tugmasi oyna ochilgach biroz kutib yoqiladi.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!confirming) { setArmed(false); return; }
+    const t = window.setTimeout(() => setArmed(true), 700);
+    return () => window.clearTimeout(t);
+  }, [confirming]);
   const [opId, setOpId] = useState(newOpId);
   const [result, setResult] = useState<OmborAppMovementBatchResult | null>(null);
   // Yuborilgan savat (aynan o'sha ID + tarkib). Natijasi aniq bo'lmaguncha (javob kelmagan,
@@ -209,8 +217,8 @@ function MoveFlow({ type }: { type: MoveType }) {
             </div>
             <AlertDialogFooter className="flex-row gap-2 sm:space-x-0">
               <AlertDialogCancel className="mt-0 h-12 flex-1 rounded-xl" data-testid="button-confirm-cancel">Bekor</AlertDialogCancel>
-              <AlertDialogAction className="h-12 flex-1 rounded-xl font-bold" data-testid="button-confirm-ok"
-                onClick={() => { setConfirming(false); submit(); }}>Tasdiqlash</AlertDialogAction>
+              <AlertDialogAction className="h-12 flex-1 rounded-xl font-bold" data-testid="button-confirm-ok" disabled={!armed}
+                onClick={(e) => { if (!armed) { e.preventDefault(); return; } setConfirming(false); submit(); }}>Tasdiqlash</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

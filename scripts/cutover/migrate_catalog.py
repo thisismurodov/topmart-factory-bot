@@ -13,6 +13,9 @@ Qadamlar (`migration_runs` jurnali; bajarilgan qadam qayta bajarilmaydi):
                           migration_review; katalogda o'xshashi umuman yo'q xomashyo → yangi RAW_MATERIAL mahsulot;
                           ledgerdagi katalogda yo'q nomlar → migration_review
   -- DARVOZA: migration_review da OPEN qator bo'lsa — to'xtash (exit 3), ro'yxat chiqariladi --
+  02_full_reset           (ixtiyoriy, full_reset.py — #291) darvozada: sanalmagan qoldiq nolga, katalog
+                          arxivi, OPEN elementlar aniq nomli identifikatorga yopiladi; 99 tasdig'i asosi —
+                          reset tugagandagi snapshot
   04_owner_links          egasi hal qilgan review → raw_material_product_map / catalog_name_alias
   05_backfill_product_id  ledger jadvallariga product_id; bo'sh qolsa — xato, qadam bekor (exit 4)
   06_recipes              product_materials (nom) → product_recipes (ID); o'z-o'zini sarflovchi qatorlar o'tkaziladi
@@ -428,14 +431,15 @@ def print_review(items: list[dict]) -> None:
         print(f'  [{it["kind"]}] {it["name"]} — {it["reason"]} ({it["rows_affected"]} qator; {it["source_ref"]}) → {c}')
 
 
-def verify(before: dict, after: dict, conn) -> dict:
+def verify(before: dict, after: dict, conn, created_in_baseline: int = 0) -> dict:
     inv_changed = sorted(k for k in set(before["inventory"]) | set(after["inventory"])
                          if before["inventory"].get(k) != after["inventory"].get(k))
     rows_changed = {k: [before["tables"].get(k), after["tables"].get(k)] for k in after["tables"]
                     if k != "main.products" and before["tables"].get(k) != after["tables"].get(k)}
     created = q(conn, "SELECT count(*) n FROM raw_material_product_map WHERE method='NEW_PRODUCT'")[0]["n"]
     # Mahsulot o'chirilmaydi; egasi review paytida qo'lda yangi mahsulot ochishi mumkin.
-    products_ok = after["tables"]["main.products"] >= before["tables"]["main.products"] + created
+    # Asos 02_full_reset snapshoti bo'lsa, o'shanda yaratilgan xomashyo mahsulotlari asosda allaqachon bor.
+    products_ok = after["tables"]["main.products"] >= before["tables"]["main.products"] + created - created_in_baseline
     nulls = {}
     for key, t, c, pid in LEDGER_COLUMNS:
         s = schema_of(conn, key)
@@ -449,7 +453,8 @@ def verify(before: dict, after: dict, conn) -> dict:
             "raw_identity_conflicts": conflicts, "raw_unit_mismatches": units,
             "products_before": before["tables"]["main.products"], "products_after": after["tables"]["main.products"],
             "new_products": created,
-            "owner_added_products": after["tables"]["main.products"] - before["tables"]["main.products"] - created,
+            "owner_added_products": after["tables"]["main.products"] - before["tables"]["main.products"] - created
+                                    + created_in_baseline,
             "products_count_ok": products_ok, "product_id_nulls": nulls,
             "recipes": q(conn, "SELECT count(*) n FROM product_recipes")[0]["n"],
             "ok": not inv_changed and not rows_changed and products_ok and not nulls and not conflicts and not units}
@@ -504,7 +509,7 @@ def run(a) -> int:
     ensure_journal(conn)
     conn.commit()
     done = journal(conn)
-    steps_detail = {k: {i: j for i, j in (v["detail"] or {}).items() if i != "snapshot_before"}
+    steps_detail = {k: {i: j for i, j in (v["detail"] or {}).items() if i not in ("snapshot_before", "snapshot_after_reset")}
                     for k, v in done.items()}
 
     for step in STEPS:
@@ -518,7 +523,8 @@ def run(a) -> int:
                 return 3
         if step == "99_complete":
             after = snapshot(conn)
-            rep = {"steps": steps_detail, "verification": verify(before_first(conn, before), after, conn),
+            base, created_in_base = before_first(conn, before)
+            rep = {"steps": steps_detail, "verification": verify(base, after, conn, created_in_base),
                    "backup": str(bpath) if bpath else None}
             if not rep["verification"]["ok"]:
                 conn.rollback()
@@ -543,11 +549,18 @@ def run(a) -> int:
     return 0
 
 
-def before_first(conn, current_before: dict) -> dict:
-    """Birinchi ishga tushirishdagi (01_schema oldidan) snapshot — darvozada to'xtab qayta
-    ishga tushirilganda ham solishtirish asl holat bilan bo'ladi."""
+def before_first(conn, current_before: dict) -> tuple[dict, int]:
+    """Solishtirish asosi. Darvozada to'liq qayta boshlash (full_reset.py, 02_full_reset) bajarilgan
+    bo'lsa — reset tugagandagi snapshot: reset qoldiq/katalog o'zgarishi (audit bilan) ataylab qilingan,
+    migratsiyaning o'zi esa undan keyin hech narsani o'zgartirmasligi kerak. Aks holda birinchi
+    ishga tushirishdagi (01_schema oldidan) snapshot. Ikkinchi qiymat — asosda allaqachon bor
+    NEW_PRODUCT xomashyo mahsulotlari soni."""
+    r = q(conn, """SELECT detail -> 'snapshot_after_reset' s, (detail ->> 'new_product_maps_at_reset')::int n
+                     FROM migration_runs WHERE step='02_full_reset'""")
+    if r and r[0]["s"]:
+        return r[0]["s"], r[0]["n"] or 0
     r = q(conn, "SELECT detail -> 'snapshot_before' s FROM migration_runs WHERE step='01_schema'")
-    return r[0]["s"] if r and r[0]["s"] else current_before
+    return (r[0]["s"] if r and r[0]["s"] else current_before), 0
 
 
 def resolve(a) -> int:

@@ -418,7 +418,7 @@ def _old_write_guards(conn) -> dict:
         out[t] = bool(_q(conn, """SELECT 1 FROM pg_trigger tg JOIN pg_class c ON c.oid=tg.tgrelid
                                     JOIN pg_namespace n ON n.oid=c.relnamespace
                                    WHERE n.nspname='public' AND c.relname=%s
-                                     AND tg.tgname LIKE 'legacy_write_block%%'""", (t,)))
+                                     AND tg.tgname LIKE %s""", (t, f"{t}%legacy_block")))
     return out
 
 

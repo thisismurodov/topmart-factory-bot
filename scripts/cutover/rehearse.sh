@@ -40,6 +40,8 @@ as_writer() { PGOPTIONS="-c topmart.cutover_writer=on" "${PSQL[@]}" "$DSN" -c "$
 crit() { local n="$1"; shift; step_time "$n" "$@"; local rc=$?
   [[ $rc -ne 0 ]] && check "$n" FAIL "buyruq xato bilan tugadi (rc=$rc)"; return $rc; }
 MIGRATION=0
+# Reconciliation/qabul asosi: to'liq qayta boshlash bo'lsa — reset tugagandagi fingerprint.
+PRE_FP="$OUT/fp-0-before.json"
 
 trap '[[ -n "${API_PID:-}" ]] && kill "$API_PID" 2>/dev/null; stop_local_cluster' EXIT
 
@@ -86,7 +88,27 @@ if [[ -x "$HERE/migrate.sh" ]]; then
   # Har ikkala ishga tushirish ham rc=0 bilan tugashi shart: xato bilan tugagan,
   # hech narsa o'zgartirmagan migratsiya "no-op" deb o'tib ketmasin.
   MIG_ARGS=(--backup-dir "$OUT/migration-backup" --report-dir "$OUT/migration-report")
-  if crit "4_migration_run1" "$HERE/migrate.sh" "$DSN" "${MIG_ARGS[@]}" > "$OUT/migration-run1.txt" 2>&1; then
+  step_time "4_migration_run1" "$HERE/migrate.sh" "$DSN" "${MIG_ARGS[@]}" > "$OUT/migration-run1.txt" 2>&1; rc1=$?
+  # #291: darvozada (exit 3) to'liq qayta boshlash — sanalmagan qoldiq nolga, OPEN elementlar
+  # aniq nomli identifikatorga yopiladi; keyin migratsiya davom etadi. FULL_RESET=0 — o'chirish.
+  if [[ $rc1 -eq 3 && "${FULL_RESET:-1}" == 1 && -f "$HERE/full_reset.py" ]]; then
+    check "migration_gate_stop" PASS "$(grep "^TO'XTADI:" "$OUT/migration-run1.txt")"
+    if crit "4_full_reset" python3 "$HERE/full_reset.py" --dsn "$DSN" --commit --report-dir "$OUT/full-reset" \
+         > "$OUT/full-reset.txt" 2>&1; then
+      check "full_reset" PASS "$(tail -1 "$OUT/full-reset.txt" | cut -c1-400)"
+      "${TOOLS[@]}" fingerprint --dsn "$DSN" --out "$OUT/fp-2-reset.json"
+      # Reset qoldiq va harakatlarni ataylab o'zgartiradi; sotuv/partiya/ish haqi tarixi esa o'zgarmasligi shart.
+      d=$(python3 -c "
+import json,sys; a=json.load(open('$OUT/fp-0-before.json'))['history']; b=json.load(open('$OUT/fp-2-reset.json'))['history']
+ch=[k for k in a if k not in ('movements_by_type_month','inventory_by_location') and a[k]!=b.get(k)]; print(ch or ''); sys.exit(1 if ch else 0)")
+      [[ $? -eq 0 ]] && check "full_reset_history_unchanged" PASS "sotuv, partiya va ish haqi hisobotlari o'zgarmadi" \
+        || check "full_reset_history_unchanged" FAIL "$d"
+      PRE_FP="$OUT/fp-2-reset.json"
+      step_time "4_migration_run1b" "$HERE/migrate.sh" "$DSN" "${MIG_ARGS[@]}" > "$OUT/migration-run1b.txt" 2>&1; rc1=$?
+      cat "$OUT/migration-run1b.txt" >> "$OUT/migration-run1.txt"
+    else rc1=1; fi
+  fi
+  if [[ $rc1 -eq 0 ]]; then
     check "migration_run1" PASS "rc=0"
     "${TOOLS[@]}" fingerprint --dsn "$DSN" --out "$OUT/fp-2-run1.json"
     if crit "4_migration_run2" "$HERE/migrate.sh" "$DSN" "${MIG_ARGS[@]}" > "$OUT/migration-run2.txt" 2>&1; then
@@ -96,8 +118,9 @@ if [[ -x "$HERE/migrate.sh" ]]; then
       else check "migration_rerun_noop" FAIL "$d"; fi
     else check "migration_rerun_noop" FAIL "2-ishga tushirish xato bilan tugadi"; fi
   else
+    check "4_migration_run1" FAIL "buyruq xato bilan tugadi (rc=$rc1)"
     if grep -q "^TO'XTADI:" "$OUT/migration-run1.txt"; then
-      check "migration_review_open" FAIL "$(grep "^TO'XTADI:" "$OUT/migration-run1.txt") — ro'yxat: $OUT/migration-run1.txt"
+      check "migration_review_open" FAIL "$(grep "^TO'XTADI:" "$OUT/migration-run1.txt" | tail -1) — ro'yxat: $OUT/migration-run1.txt"
     fi
     check "migration_rerun_noop" FAIL "1-ishga tushirish xato bilan tugadi — qayta ishga tushirish tekshirilmadi"
   fi
@@ -107,7 +130,7 @@ else
 fi
 
 echo "== 5. Reconciliation =="
-step_time "5_reconciliation" "${TOOLS[@]}" reconcile --dsn "$DSN" --pre "$OUT/fp-0-before.json" \
+step_time "5_reconciliation" "${TOOLS[@]}" reconcile --dsn "$DSN" --pre "$PRE_FP" \
   --out "$OUT/reconciliation.json" --out-md "$ROOT/docs/cutover/reconciliation-rehearsal.md" \
   --title "Reconciliation hisoboti — repetitsiya $RUN"
 case $? in
@@ -117,7 +140,7 @@ case $? in
 esac
 EVIDENCE=()
 [[ -n "${CUTOVER_APP_EVIDENCE:-}" && -s "$CUTOVER_APP_EVIDENCE" ]] && EVIDENCE=(--evidence "$CUTOVER_APP_EVIDENCE")
-"${TOOLS[@]}" acceptance --dsn "$DSN" --pre "$OUT/fp-0-before.json" --out "$OUT/acceptance.json" "${EVIDENCE[@]}"
+"${TOOLS[@]}" acceptance --dsn "$DSN" --pre "$PRE_FP" --out "$OUT/acceptance.json" "${EVIDENCE[@]}"
 [[ -s "$OUT/acceptance.json" ]] || check "acceptance_run" FAIL "qabul tekshiruvi natija bermadi"
 
 echo "== 6. Smoke: API klon bazada, maintenance yoqilgan =="

@@ -78,3 +78,4 @@
 - [Unified catalog migration gate](catalog-migration-gate.md) — catalog schema only via migration after owner GO; no fuzzy/unit-mismatch links; raw rows use approved raw mapping.
 - [Production ledger row locking](production-ledger-locking.md) — lock warehouse rows FOR NO KEY UPDATE; FOR UPDATE deadlocks with FK KEY SHARE from order/movement inserts.
 - [Post-cutover single stock source](stock-single-source.md) — after 99_complete readers use stock_by_location; dashboard stock writes 409 (Telegram-only); kind→purpose with flag fallback.
+- [Full reset at migration gate](full-reset-at-gate.md) — reset only at the review gate; stock writes must pass explicit product_id (same-name, different-unit identities).

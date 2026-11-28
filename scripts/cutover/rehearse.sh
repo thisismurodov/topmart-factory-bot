@@ -95,7 +95,7 @@ if [[ -x "$HERE/migrate.sh" ]]; then
     check "migration_gate_stop" PASS "$(grep "^TO'XTADI:" "$OUT/migration-run1.txt")"
     if crit "4_full_reset" python3 "$HERE/full_reset.py" --dsn "$DSN" --commit --report-dir "$OUT/full-reset" \
          > "$OUT/full-reset.txt" 2>&1; then
-      check "full_reset" PASS "$(tail -1 "$OUT/full-reset.txt" | cut -c1-400)"
+      check "full_reset" PASS "$(grep "^{" "$OUT/full-reset.txt" | tail -1 | cut -c1-400)"
       "${TOOLS[@]}" fingerprint --dsn "$DSN" --out "$OUT/fp-2-reset.json"
       # Reset qoldiq va harakatlarni ataylab o'zgartiradi; sotuv/partiya/ish haqi tarixi esa o'zgarmasligi shart.
       d=$(python3 -c "

@@ -36,7 +36,7 @@ from urllib.parse import urlparse
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from migrate_catalog import (DIST, LEDGER_COLUMNS, Halt, connect, ident, journal, main_schema,  # noqa: E402
+from migrate_catalog import (DIST, LEDGER_COLUMNS, Halt, col_exists, connect, ident, journal, main_schema,  # noqa: E402
                              open_review, q, rel_exists, schema_of, snapshot, x)
 from reset_common import (COUNT_REASON, PROTECTED_LOCATION_TYPES, PROTECTED_WAREHOUSE_NAMES,  # noqa: E402
                           RESET_REASON, audit, create_product, dist_has, dumps, ensure_sku)
@@ -148,7 +148,11 @@ def run_reset(conn, a) -> dict:
             rep["counted_locations"][w["name"]] = s
         elif w["id"] in protected_wh:
             rep["protected_locations"][w["name"]] = s
-    rows = q(conn, """SELECT i.id, i.warehouse_id, w.name wh, i.product, i.quantity, i.weight_kg, i.product_type, i.item_id
+    # item_id prodda bor, yangi (fresh) sxemada bo'lmasligi mumkin.
+    inv_item = col_exists(conn, main_schema(conn), "inventory", "item_id")
+    sm_item = col_exists(conn, main_schema(conn), "stock_movements", "item_id")
+    rows = q(conn, f"""SELECT i.id, i.warehouse_id, w.name wh, i.product, i.quantity, i.weight_kg, i.product_type,
+                              {'i.item_id' if inv_item else 'NULL::int AS item_id'}
                         FROM inventory i JOIN warehouses w ON w.id = i.warehouse_id
                        WHERE NOT (i.warehouse_id = ANY(%s)) ORDER BY w.name, i.product FOR UPDATE OF i""",
              (counted_ids + protected_wh,))
@@ -162,12 +166,15 @@ def run_reset(conn, a) -> dict:
             z["negative_rows"] += 1
         if r["quantity"] or r["weight_kg"]:
             # Qoldiq aynan shu harakat bilan nolga tushadi (manfiy qoldiq — manfiy miqdor).
-            x(conn, """INSERT INTO stock_movements (product, quantity, movement_type, from_warehouse_id, note, created_by,
-                         created_at, product_type, item_id, weight_kg, reference, reason)
-                       VALUES (%s,%s,'OUT',%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-              (r["product"], r["quantity"], r["warehouse_id"],
-               f"{r['wh']}: to'liq qayta boshlash — sanalmagan joy qoldig'i nolga tushirildi (savdo yoki chiqim emas)",
-               BY, ts, r["product_type"], r["item_id"], r["weight_kg"], ref, RESET_REASON))
+            cols = ["product", "quantity", "movement_type", "from_warehouse_id", "note", "created_by", "created_at",
+                    "product_type", "weight_kg", "reference", "reason"]
+            vals = [r["product"], r["quantity"], "OUT", r["warehouse_id"],
+                    f"{r['wh']}: to'liq qayta boshlash — sanalmagan joy qoldig'i nolga tushirildi (savdo yoki chiqim emas)",
+                    BY, ts, r["product_type"], r["weight_kg"], ref, RESET_REASON]
+            if sm_item:
+                cols.append("item_id")
+                vals.append(r["item_id"])
+            x(conn, f"INSERT INTO stock_movements ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(vals))})", vals)
             z["movements"] += 1
         audit(conn, "inventory", "DELETE", r["id"], BY, r, {"reference": ref, "reason": RESET_REASON}, ts)
         x(conn, "DELETE FROM inventory WHERE id=%s", (r["id"],))

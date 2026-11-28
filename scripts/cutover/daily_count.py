@@ -175,20 +175,25 @@ def run(conn, a, payload: dict) -> tuple[int, dict]:
     has_idem = col_exists(conn, main_schema(conn), "stock_movements", "idempotency_key")
     why = {"count_reference": ref}
 
-    def movement(name, qty, kg, mtype, ptype, key, note):
-        cols = ["product", "quantity", "movement_type", "from_warehouse_id" if mtype == "OUT" else "to_warehouse_id",
+    def movement(name, pid, qty, kg, mtype, ptype, key, note):
+        # product_id doim aniq beriladi: trigger nom bo'yicha topsa, bir xil nomli boshqa birlikdagi
+        # identifikator (masalan xomashyo qatori o'rniga dona mahsulot) tushib qolishi mumkin.
+        if pid is None:
+            raise Halt(4, f"{name}: qatorda product_id yo'q — migratsiya backfill qilinmagan")
+        cols = ["product", "product_id", "quantity", "movement_type",
+                "from_warehouse_id" if mtype == "OUT" else "to_warehouse_id",
                 "note", "created_by", "created_at", "product_type", "weight_kg", "reference", "reason"]
-        vals = [name, qty, mtype, wh["id"], note, BY, ts, ptype, kg, ref, COUNT_REASON]
+        vals = [name, pid, qty, mtype, wh["id"], note, BY, ts, ptype, kg, ref, COUNT_REASON]
         if has_idem:
             cols.append("idempotency_key")
             vals.append(f"{ref}:{key}")
         x(conn, f"INSERT INTO stock_movements ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(vals))})", vals)
 
-    old = q(conn, """SELECT id, product, quantity, weight_kg, product_type FROM inventory
+    old = q(conn, """SELECT id, product, product_id, quantity, weight_kg, product_type FROM inventory
                       WHERE warehouse_id=%s ORDER BY product FOR UPDATE""", (wh["id"],))
     for r in old:
         if r["quantity"] or r["weight_kg"]:
-            movement(r["product"], r["quantity"], r["weight_kg"], "OUT", r["product_type"], f"out:{r['id']}",
+            movement(r["product"], r["product_id"], r["quantity"], r["weight_kg"], "OUT", r["product_type"], f"out:{r['id']}",
                      f"{wh['name']}: real sanoq — eski qator o'chirildi (savdo yoki chiqim emas)")
         audit(conn, "inventory", "DELETE", r["id"], BY, {**r, "warehouse_id": wh["id"]},
               {**why, "reason": "real sanoq — joy qayta yozildi"}, ts)
@@ -213,10 +218,10 @@ def run(conn, a, payload: dict) -> tuple[int, dict]:
             by_name[r["name"]] = p
             created.append({"name": p["name"], "id": p["id"], "sku": p["sku"], "unit": r["unit"],
                             "similar": sim.get(r["name"], [])})
-        iid = q(conn, """INSERT INTO inventory (warehouse_id, product, quantity, weight_kg, product_type)
-                          VALUES (%s,%s,%s,%s,%s) RETURNING id""",
-                (wh["id"], r["name"], r["quantity"], r["kg"], r["type"]))[0]["id"]
-        movement(r["name"], r["quantity"], r["kg"], "IN", r["type"], f"in:{p['id']}",
+        iid = q(conn, """INSERT INTO inventory (warehouse_id, product, product_id, quantity, weight_kg, product_type)
+                          VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+                (wh["id"], r["name"], p["id"], r["quantity"], r["kg"], r["type"]))[0]["id"]
+        movement(r["name"], p["id"], r["quantity"], r["kg"], "IN", r["type"], f"in:{p['id']}",
                  f"{wh['name']}: real sanoq — " + (f"{r['pieces']} dona, " if r["unit"] == "dona" else f"{r['bags']} qop/o‘ram, ")
                  + f"{r['kg']} kg (savdo yoki xarid emas)")
         audit(conn, "inventory", "INSERT", iid, BY, None,

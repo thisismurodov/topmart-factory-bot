@@ -12,7 +12,7 @@ function FullState({ icon, title, body, action, testId }: { icon: ReactNode; tit
         <h1 className="text-[20px] font-extrabold tracking-tight">{title}</h1>
         <div className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{body}</div>
         {action && <div className="mt-6">{action}</div>}
-        <p className="mt-10 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70">TopMart Ombor</p>
+        <p className="mt-10 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70">Diyor Mahsulotlari</p>
       </div>
     </div>
   );
@@ -30,7 +30,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (me.isPending) {
     return (
       <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3" data-testid="state-loading">
-        <div className="grid h-12 w-12 place-items-center rounded-xl bg-primary text-[14px] font-extrabold text-primary-foreground animate-pulse">TM</div>
+        <div className="grid h-12 w-12 place-items-center rounded-xl bg-primary text-[14px] font-extrabold text-primary-foreground animate-pulse">DM</div>
         <p className="text-[13px] text-muted-foreground">Ombor ochilmoqda...</p>
       </div>
     );

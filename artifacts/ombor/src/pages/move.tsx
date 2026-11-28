@@ -13,6 +13,10 @@ import { NumField, TextField, PrimaryBtn, ErrorNote, Done, StickyBar } from '@/c
 import { fmtNum, norm, qtyText } from '@/lib/format';
 import { moveSlug, moveTitle, newOpId, canReceive, canSend, cleanDecimal, moveErrorText, errBody, isDefiniteReject, type MoveType } from '@/lib/write';
 import { haptic } from '@/lib/telegram';
+import {
+  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogCancel, AlertDialogAction,
+} from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 
 type Prod = { id: number; name: string; sku: string; unitType: string; productType: string };
@@ -42,6 +46,7 @@ function MoveFlow({ type }: { type: MoveType }) {
   const [term, setTerm] = useState('');
   const [note, setNote] = useState('');
   const [review, setReview] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [opId, setOpId] = useState(newOpId);
   const [result, setResult] = useState<OmborAppMovementBatchResult | null>(null);
   // Yuborilgan savat (aynan o'sha ID + tarkib). Natijasi aniq bo'lmaguncha (javob kelmagan,
@@ -181,11 +186,34 @@ function MoveFlow({ type }: { type: MoveType }) {
         <StickyBar>
           <div className="flex gap-2">
             {!locked && <div className="w-28"><PrimaryBtn tone="muted" testId="button-back-basket" onClick={() => setReview(false)}>Ortga</PrimaryBtn></div>}
-            <PrimaryBtn testId="button-submit" onClick={submit} disabled={mut.isPending}>
+            <PrimaryBtn testId="button-submit" onClick={() => { if (locked) submit(); else { haptic(); setConfirming(true); } }} disabled={mut.isPending}>
               {mut.isPending ? 'Saqlanmoqda...' : locked ? 'Qayta yuborish' : 'Saqlash'}
             </PrimaryBtn>
           </div>
         </StickyBar>
+        <AlertDialog open={confirming} onOpenChange={setConfirming}>
+          <AlertDialogContent className="max-w-[440px] rounded-2xl" data-testid="dialog-confirm">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{moveTitle[type]}ni tasdiqlaysizmi?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {needFrom && from?.name}{needFrom && needTo && ' \u2192 '}{needTo && to?.name} · {lines.length} qator. Saqlangach qoldiq o'zgaradi.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-border divide-y divide-border">
+              {lines.map((l) => (
+                <div key={l.product.id} className="flex items-center gap-3 px-3 py-2 text-[14px]">
+                  <span className="min-w-0 flex-1 truncate font-semibold">{l.product.name}</span>
+                  <span className="num shrink-0 font-semibold">{lineText(l)}</span>
+                </div>
+              ))}
+            </div>
+            <AlertDialogFooter className="flex-row gap-2 sm:space-x-0">
+              <AlertDialogCancel className="mt-0 h-12 flex-1 rounded-xl" data-testid="button-confirm-cancel">Bekor</AlertDialogCancel>
+              <AlertDialogAction className="h-12 flex-1 rounded-xl font-bold" data-testid="button-confirm-ok"
+                onClick={() => { setConfirming(false); submit(); }}>Tasdiqlash</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     );
   }

@@ -75,11 +75,12 @@ export function Done({ title, body, children }: { title: string; body: ReactNode
   );
 }
 
-/** Pastki tugma paneli (tab paneli ustida). */
+/** Pastki tugma paneli. `sticky` — sahifa oqimida joy egallaydi, shuning uchun ro'yxatning
+ *  oxirgi qatorlarini yopib qo'ymaydi (fixed bo'lganda iOS klaviaturadan keyin o'rtada qolib ketardi). */
 export function StickyBar({ children }: { children: ReactNode }) {
   return (
-    <div className="pb-safe fixed inset-x-0 bottom-[60px] z-10 border-t border-border bg-background/95 backdrop-blur">
-      <div className="mx-auto max-w-[480px] px-3 py-2.5">{children}</div>
+    <div className="sticky bottom-[calc(60px+env(safe-area-inset-bottom))] z-10 -mx-3 mt-4 border-t border-border bg-background/95 px-3 py-2.5 backdrop-blur">
+      {children}
     </div>
   );
 }

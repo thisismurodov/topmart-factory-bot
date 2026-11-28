@@ -30,9 +30,9 @@ export function Shell({ me, children }: { me: OmborAppMe; children: ReactNode })
     <div className="mx-auto flex min-h-[100dvh] max-w-[480px] flex-col">
       <header className="pt-safe sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
         <div className="flex items-center gap-2.5 px-4 py-2.5">
-          <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-[11px] font-extrabold tracking-tight text-primary-foreground">TM</div>
+          <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-[11px] font-extrabold tracking-tight text-primary-foreground">DM</div>
           <div className="flex-1 leading-tight">
-            <div className="text-[15px] font-extrabold tracking-tight">TopMart <span className="text-primary">Ombor</span></div>
+            <div className="text-[15px] font-extrabold tracking-tight">Diyor <span className="text-primary">Mahsulotlari</span></div>
             <div className="text-[11px] text-muted-foreground">Ombor daftari</div>
           </div>
           <div className="flex items-center gap-2 rounded-full border border-border bg-card py-1 pl-1 pr-2.5" data-testid="text-user">

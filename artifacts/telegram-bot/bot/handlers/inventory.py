@@ -42,6 +42,8 @@ from ..api_client import (
 ) = range(30)
 # Yagona ledger (#283, cutoverdan keyin): kg so'ralganda qop soni ham so'raladi.
 INV_IN_BAGS, INV_TR_BAGS = 110, 111
+# #290: cutoverdan keyin kirimda avval joy tanlanadi.
+INV_IN_LOCATION = 112
 
 
 def _new_op_key(ctx, prefix: str) -> str:
@@ -471,6 +473,16 @@ async def ombor_back(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
 # ══════════════════════════════════════════════════════════════════════════════
 
 async def kirim_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    ctx.user_data.pop("inv_loc_first", None)
+    ctx.user_data.pop("inv_loc_kinds", None)
+    if is_catalog_ready():
+        # #290: avval kirim bo'ladigan joy (konteyner) tanlanadi — amal to'liq o'sha joyda.
+        await update.message.reply_text(
+            "➕ *Kirim*\n\nQaysi joyga (konteynerga) kiritiladi?",
+            parse_mode="Markdown",
+            reply_markup=_warehouse_inline(get_warehouses(), "kl"),
+        )
+        return INV_IN_LOCATION
     await update.message.reply_text(
         "➕ *Kirim*\n\nQaysi kategoriya?",
         parse_mode="Markdown",
@@ -529,6 +541,60 @@ async def kirim_category_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> i
     return INV_IN_PRODUCT
 
 
+def _kirim_category_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("📦 Tayyor mahsulot", callback_data="kcat:finished"),
+            InlineKeyboardButton("🧵 Xom ashyo",       callback_data="kcat:raw"),
+        ],
+        [InlineKeyboardButton("🏬 Ombor mahsuloti", callback_data="kcat:store")],
+        [InlineKeyboardButton("❌ Bekor", callback_data="kcat:cancel")],
+    ])
+
+
+async def kirim_location_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    """Cutoverdan keyin: joy tanlandi → shu joydagi mahsulotlar (yagona manba)."""
+    q = update.callback_query
+    await q.answer()
+    if q.data == "kl:cancel":
+        await q.edit_message_text("❌ Bekor.")
+        return INV_MAIN
+    parts = q.data.split(":", 2)
+    ctx.user_data["inv_wh_id"] = int(parts[1])
+    ctx.user_data["inv_wh_name"] = parts[2]
+    ctx.user_data["inv_loc_first"] = True
+    items = ledger_stock_for_warehouse(int(parts[1]))
+    token = _new_plist_token()
+    ctx.user_data["inv_plist"] = (token, [i["product"] for i in items])
+    ctx.user_data["inv_loc_kinds"] = {i["product"]: (i.get("product_kind") or "") for i in items}
+    rows = [[InlineKeyboardButton(i["product"], callback_data=f"kp:{token}:{n}")]
+            for n, i in enumerate(items)]
+    rows.append([InlineKeyboardButton("➕ Boshqa mahsulot (katalogdan)", callback_data="kother")])
+    rows.append([InlineKeyboardButton("❌ Bekor", callback_data="kp:cancel")])
+    body = _stock_list_text(items) if items else "Bu joyda hozircha mahsulot yo‘q."
+    await q.edit_message_text(
+        f"🏬 Joy: *{_md(parts[2])}*\n\n{body}\n\nQaysi mahsulot kiritiladi?",
+        parse_mode="Markdown",
+        reply_markup=InlineKeyboardMarkup(rows),
+    )
+    return INV_IN_PRODUCT
+
+
+async def kirim_other_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    """Joyda hali yo'q mahsulot: katalogdan kategoriya bo'yicha tanlash (joy saqlanadi)."""
+    q = update.callback_query
+    await q.answer()
+    await q.edit_message_text(
+        f"🏬 Joy: *{_md(ctx.user_data.get('inv_wh_name', ''))}*\n\nQaysi kategoriya?",
+        parse_mode="Markdown",
+        reply_markup=_kirim_category_kb(),
+    )
+    return INV_IN_CATEGORY
+
+
+_KIND_TO_TYPE = {"RAW_MATERIAL": "raw", "SEMI_FINISHED": "raw", "FINISHED_GOOD": "finished"}
+
+
 # ── 2. Mahsulot tanlash ───────────────────────────────────────────────────────
 
 async def kirim_product_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
@@ -542,6 +608,10 @@ async def kirim_product_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> in
         await q.edit_message_text("⚠️ Tugma eskirgan. Kirimni qaytadan boshlang.")
         return INV_MAIN
     ctx.user_data["inv_product"] = product
+    loc_kinds = ctx.user_data.get("inv_loc_kinds") or {}
+    if ctx.user_data.get("inv_loc_first") and product in loc_kinds:
+        # Joydagi ro'yxatdan tanlandi: tur katalog profilidan.
+        ctx.user_data["inv_product_type"] = _KIND_TO_TYPE.get(loc_kinds[product], "finished")
     unit = get_unit_for_item(
         product,
         ctx.user_data.get("inv_product_type", "finished"),
@@ -589,6 +659,11 @@ async def kirim_bags(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
 
 
 async def _kirim_ask_warehouse(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    if ctx.user_data.get("inv_loc_first"):
+        # Joy boshida tanlangan — to'g'ridan-to'g'ri tasdiqlash.
+        text, kb = _kirim_confirm_view(ctx)
+        await update.message.reply_text(text, parse_mode="Markdown", reply_markup=kb)
+        return INV_IN_CONFIRM
     warehouses = get_warehouses()
     product = ctx.user_data["inv_product"]
     locs = get_stock_locations(product)
@@ -619,6 +694,12 @@ async def kirim_warehouse_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> 
     parts = q.data.split(":", 2)
     ctx.user_data["inv_wh_id"]   = int(parts[1])
     ctx.user_data["inv_wh_name"] = parts[2]
+    text, kb = _kirim_confirm_view(ctx)
+    await q.edit_message_text(text, parse_mode="Markdown", reply_markup=kb)
+    return INV_IN_CONFIRM
+
+
+def _kirim_confirm_view(ctx: ContextTypes.DEFAULT_TYPE) -> tuple[str, InlineKeyboardMarkup]:
     p   = ctx.user_data["inv_product"]
     qty = ctx.user_data["inv_qty"]
     wh  = ctx.user_data["inv_wh_name"]
@@ -632,19 +713,17 @@ async def kirim_warehouse_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> 
     if unit == "kg" and is_catalog_ready():
         amt_line += f"\n🧺 Qop: *{int(ctx.user_data.get('inv_bags') or 0)}*"
     _new_op_key(ctx, "kirim")
-    await q.edit_message_text(
+    return (
         f"✅ *Tasdiqlang:*\n\n"
         f"Kategoriya: *{cat_label}*\n"
         f"📦 Mahsulot: *{_md(p)}*\n"
         f"{amt_line}\n"
         f"🏬 Sklad: *{_md(wh)}*",
-        parse_mode="Markdown",
-        reply_markup=InlineKeyboardMarkup([[
+        InlineKeyboardMarkup([[
             InlineKeyboardButton("✅ Tasdiqlash", callback_data="kconfirm:yes"),
             InlineKeyboardButton("❌ Bekor",      callback_data="kconfirm:no"),
         ]]),
     )
-    return INV_IN_CONFIRM
 
 
 # ── 5. Tasdiqlash ─────────────────────────────────────────────────────────────
@@ -1498,7 +1577,9 @@ def build_inventory_handler() -> ConversationHandler:
                 MessageHandler(f.Regex(r"^🔙 Asosiy menyu$"),           ombor_back),
             ],
             INV_IN_CATEGORY:  [CallbackQueryHandler(kirim_category_cb,  pattern=r"^kcat:")],
-            INV_IN_PRODUCT:   [CallbackQueryHandler(kirim_product_cb,   pattern=r"^kp:")],
+            INV_IN_LOCATION:  [CallbackQueryHandler(kirim_location_cb,  pattern=r"^kl:")],
+            INV_IN_PRODUCT:   [CallbackQueryHandler(kirim_product_cb,   pattern=r"^kp:"),
+                               CallbackQueryHandler(kirim_other_cb,     pattern=r"^kother$")],
             INV_IN_QTY:       [MessageHandler(f.TEXT & ~f.COMMAND,      kirim_qty)],
             INV_IN_BAGS:      [MessageHandler(f.TEXT & ~f.COMMAND,      kirim_bags)],
             INV_IN_WAREHOUSE: [CallbackQueryHandler(kirim_warehouse_cb, pattern=r"^kw:")],

@@ -1683,10 +1683,16 @@ def create_batch_session(
         resolved_payroll: list[tuple[str, int | None]] = []
         role_line_ids: set[int] = set()
         for it in items:
-            cur.execute(
-                "SELECT payroll_method, line_id FROM products WHERE name=%s",
-                (it["product"],),
-            )
+            if ledger_ready:
+                # #290: alias nom ham asosiy katalog mahsulotining sozlamalari bilan.
+                from .production_ledger import resolve_product_id as _rpid
+                _pid = _rpid(cur, it["product"])
+                cur.execute("SELECT payroll_method, line_id FROM products WHERE id=%s", (_pid,))
+            else:
+                cur.execute(
+                    "SELECT payroll_method, line_id FROM products WHERE name=%s",
+                    (it["product"],),
+                )
             product_row = cur.fetchone()
             method = (
                 it.get("payroll_method")
@@ -1863,14 +1869,20 @@ def create_batch_session(
                 if credit_sale_id is not None:
                     credit_movements(cur, credit_sale_id, item_index, it, wh_id, worker)
                 elif ledger_ready:
-                    cur.execute(
-                    """INSERT INTO stock_movements
-                         (product, quantity, movement_type, from_warehouse_id, to_warehouse_id,
-                          note, created_by, product_type, weight_kg, reason, idempotency_key)
-                       VALUES (%s,%s,'IN',NULL,%s,%s,%s,'finished',%s,'production_output',%s)""",
-                    (product, quantity, wh_id, f"Partiya: {batch_code}", worker,
-                     weight_kg if weight_kg > 0 else None, f"batch:{batch_code}:{item_index}:in"),
-                )
+                    # #290: tayyor mahsulot katalog ID bo'yicha yagona yozuvchi orqali —
+                    # alias nom ikkinchi qator ochmaydi, boshqa mahsulotga yozilmaydi.
+                    from .production_ledger import ledger_move, resolve_product_id
+                    out_pid = resolve_product_id(cur, product)
+                    if out_pid is None:
+                        raise LedgerError("PRODUCT", f"{product} katalogda yo‘q — partiya saqlanmadi")
+                    ledger_move(
+                        cur, product_id=out_pid, movement_type="IN", from_wh=None, to_wh=wh_id,
+                        quantity=quantity, weight_kg=(weight_kg if weight_kg and weight_kg > 0 else None),
+                        idempotency_key=f"batch:{batch_code}:{item_index}:in", created_by=worker,
+                        note=f"Partiya: {batch_code}", reason="production_output",
+                        # Eski xulq kabi faol omborga yoziladi (joy cheklovi partiyaga tegmaydi).
+                        allow_restricted=True,
+                    )
                 else:
                     cur.execute(
                     """INSERT INTO stock_movements
@@ -1879,7 +1891,8 @@ def create_batch_session(
                        VALUES (%s,%s,'IN',NULL,%s,%s,%s,'finished')""",
                     (product, quantity, wh_id, f"Partiya: {batch_code}", worker),
                 )
-                cur.execute(
+                if credit_sale_id is not None or not ledger_ready:
+                    cur.execute(
                     """INSERT INTO inventory (warehouse_id, product, quantity, weight_kg, product_type, updated_at)
                        VALUES (%s,%s,%s,%s,'finished',NOW())
                        ON CONFLICT (warehouse_id, product)
@@ -2730,12 +2743,24 @@ def get_warehouse_by_name(name: str) -> dict | None:
         return cur.fetchone()
 
 
+# #290: cutoverdan keyin barcha qoldiq o'quvchilari yagona manbadan (joy × katalog ID).
+_LEDGER_INV_SRC = """(SELECT sbl.warehouse_id, sbl.product_name AS product, sbl.product_id,
+                         sbl.quantity, sbl.weight_kg, sbl.product_type
+                    FROM stock_by_location sbl)"""
+
+
+def _inv_src() -> str:
+    from .production_ledger import is_catalog_ready
+    return _LEDGER_INV_SRC if is_catalog_ready() else "inventory"
+
+
 def get_stock_by_warehouse() -> list[dict]:
     """Returns list of {warehouse_name, product, quantity}"""
+    src = _inv_src()
     with get_conn() as (conn, cur):
         cur.execute(
-            """SELECT w.name AS warehouse_name, i.product, i.quantity
-               FROM inventory i
+            f"""SELECT w.name AS warehouse_name, i.product, i.quantity
+               FROM {src} i
                JOIN warehouses w ON w.id = i.warehouse_id
                WHERE i.quantity > 0
                ORDER BY w.id, i.product"""
@@ -2746,10 +2771,11 @@ def get_stock_by_warehouse() -> list[dict]:
 def get_stock_for_warehouse(warehouse_id: int) -> list[dict]:
     """Skladdagi mavjud pozitsiyalar. Mavjudlik = dona (quantity>0) YOKI
     og'irlik (weight_kg>0) — kg-qatorlar (qty=0, faqat og'irlik) ham ko'rinadi."""
+    src = _inv_src()
     with get_conn() as (conn, cur):
         cur.execute(
-            """SELECT product, quantity, COALESCE(weight_kg, 0) AS weight_kg, product_type
-               FROM inventory
+            f"""SELECT product, quantity, COALESCE(weight_kg, 0) AS weight_kg, product_type
+               FROM {src} i
                WHERE warehouse_id=%s AND (quantity>0 OR COALESCE(weight_kg,0)>0)
                ORDER BY product""",
             (warehouse_id,),
@@ -2759,6 +2785,20 @@ def get_stock_for_warehouse(warehouse_id: int) -> list[dict]:
 
 def get_stock_locations(product: str) -> list[dict]:
     """Tovar qaysi skladlarda va qancha borligi (kirimda ko'rsatish uchun)."""
+    from .production_ledger import is_catalog_ready, resolve_product_id
+    if is_catalog_ready():
+        with get_conn() as (conn, cur):
+            pid = resolve_product_id(cur, product)
+            if pid is None:
+                return []
+            cur.execute(
+                """SELECT warehouse_name AS warehouse, quantity, COALESCE(weight_kg,0) AS weight_kg
+                   FROM stock_by_location
+                   WHERE product_id=%s AND (quantity>0 OR COALESCE(weight_kg,0)>0)
+                   ORDER BY warehouse_name""",
+                (pid,),
+            )
+            return cur.fetchall()
     with get_conn() as (conn, cur):
         cur.execute(
             """SELECT w.name AS warehouse, i.quantity, COALESCE(i.weight_kg,0) AS weight_kg
@@ -3191,11 +3231,12 @@ def delete_raw_material(name: str) -> bool:
 
 def get_stock_by_warehouse_typed() -> dict:
     """Returns {'finished': [...], 'raw': [...]} grouped by product_type."""
+    src = _inv_src()
     with get_conn() as (conn, cur):
         cur.execute(
-            """SELECT w.name AS warehouse_name, i.product, i.quantity,
+            f"""SELECT w.name AS warehouse_name, i.product, i.quantity,
                       COALESCE(i.weight_kg, 0) AS weight_kg, i.product_type
-               FROM inventory i
+               FROM {src} i
                JOIN warehouses w ON w.id = i.warehouse_id
                WHERE i.quantity > 0 OR COALESCE(i.weight_kg, 0) > 0
                ORDER BY i.product_type, w.id, i.product"""

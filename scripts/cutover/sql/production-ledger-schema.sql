@@ -176,11 +176,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_audit_batch_session_operation_key
 CREATE OR REPLACE VIEW stock_by_location AS
 SELECT i.warehouse_id, w.name AS warehouse_name, w.location_type, w.kind AS warehouse_kind,
        i.product_id, p.name AS product_name, lower(COALESCE(p.unit_type, 'dona')) AS unit_type,
-       SUM(i.quantity) AS quantity, SUM(COALESCE(i.weight_kg, 0)) AS weight_kg
+       SUM(i.quantity) AS quantity, SUM(COALESCE(i.weight_kg, 0)) AS weight_kg,
+       -- #290: o'quvchilar `inventory` o'rniga shu ko'rinishdan o'qiydi — eski
+       -- ustunlar (id, product_type, updated_at) ham shu yerda beriladi.
+       MIN(i.id) AS id,
+       COALESCE(CASE p.product_kind WHEN 'RAW_MATERIAL' THEN 'raw'
+                                    WHEN 'SEMI_FINISHED' THEN 'pre-finished'
+                                    WHEN 'FINISHED_GOOD' THEN 'finished' END,
+                MAX(i.product_type), 'finished') AS product_type,
+       MAX(i.updated_at) AS updated_at,
+       p.product_kind
   FROM inventory i
   JOIN warehouses w ON w.id = i.warehouse_id
   JOIN products p ON p.id = i.product_id
- GROUP BY i.warehouse_id, w.name, w.location_type, w.kind, i.product_id, p.name, p.unit_type
+ GROUP BY i.warehouse_id, w.name, w.location_type, w.kind, i.product_id, p.name, p.unit_type, p.product_kind
 HAVING SUM(i.quantity) > 0 OR SUM(COALESCE(i.weight_kg, 0)) > 0;
 
 -- ── Eski mexanizmlarga yozishni bloklash ───────────────────────────────────

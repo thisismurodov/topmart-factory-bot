@@ -53,3 +53,23 @@ export const legacyLedgerGuard: import("express").RequestHandler<any> = async (_
     next(e);
   }
 };
+
+export const TELEGRAM_ONLY_MESSAGE = "ombor harakatlari Telegram botda";
+
+/**
+ * #290: cutoverdan keyin dashboarddagi umumiy ombor yozish yo'llari (harakat,
+ * o'tkazish, tayyor mahsulot kirimi, tuzatish) yopiladi — ombor harakatlari
+ * hozircha faqat Telegram botda, yagona ledger yozuvchisi orqali bajariladi.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const telegramOnlyWarehouseGuard: import("express").RequestHandler<any> = async (_req, res, next): Promise<void> => {
+  try {
+    if (await isCatalogReady()) {
+      res.status(409).json({ error: "WAREHOUSE_WRITES_TELEGRAM_ONLY", message: TELEGRAM_ONLY_MESSAGE });
+      return;
+    }
+    next();
+  } catch (e) {
+    next(e);
+  }
+};

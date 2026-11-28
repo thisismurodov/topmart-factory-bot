@@ -77,3 +77,4 @@
 - [Cutover maintenance mode](cutover-maintenance-mode.md) — write freeze = system_mode flag + DB guard trigger; init sessions exempt via topmart.cutover_writer; 5 prod writers.
 - [Unified catalog migration gate](catalog-migration-gate.md) — catalog schema only via migration after owner GO; no fuzzy/unit-mismatch links; raw rows use approved raw mapping.
 - [Production ledger row locking](production-ledger-locking.md) — lock warehouse rows FOR NO KEY UPDATE; FOR UPDATE deadlocks with FK KEY SHARE from order/movement inserts.
+- [Post-cutover single stock source](stock-single-source.md) — after 99_complete readers use stock_by_location; dashboard stock writes 409 (Telegram-only); kind→purpose with flag fallback.

@@ -439,6 +439,7 @@ router.post("/sales", async (req, res): Promise<void> => {
                 AND COALESCE(i.weight_kg, 0) > 0
                 AND COALESCE(w.location_type,'general') != 'vehicle'
                 AND UPPER(TRIM(w.name)) <> 'C-03'
+                AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
                  AND ($2::int IS NULL OR i.warehouse_id <> $2)
               ORDER BY i.warehouse_id`,
             [it.productName, topmartWarehouseId],
@@ -457,6 +458,7 @@ router.post("/sales", async (req, res): Promise<void> => {
                 AND COALESCE(i.weight_kg, 0) > 0
                 AND COALESCE(w.location_type,'general') != 'vehicle'
                 AND UPPER(TRIM(w.name)) <> 'C-03'
+                AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
                 AND i.warehouse_id = ANY($2::int[])
                  AND ($3::int IS NULL OR i.warehouse_id <> $3)
               ORDER BY weight_kg DESC
@@ -475,6 +477,7 @@ router.post("/sales", async (req, res): Promise<void> => {
                      WHERE w.id = i.warehouse_id
                        AND COALESCE(w.location_type,'general') != 'vehicle'
                        AND UPPER(TRIM(w.name)) <> 'C-03'
+                       AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
                   )`,
               [takeKg, it.productName, row.warehouse_id],
             );
@@ -496,6 +499,7 @@ router.post("/sales", async (req, res): Promise<void> => {
                 WHERE active=TRUE
                   AND COALESCE(location_type,'general') != 'vehicle'
                   AND UPPER(TRIM(name)) <> 'C-03'
+                  AND COALESCE(to_jsonb(warehouses) ->> 'kind', 'storage') <> 'department'
                  AND ($1::int IS NULL OR id <> $1)
                 ORDER BY id LIMIT 1 FOR UPDATE`,
               [topmartWarehouseId],
@@ -534,6 +538,7 @@ router.post("/sales", async (req, res): Promise<void> => {
             WHERE i.product = $1 AND i.quantity > 0
               AND COALESCE(w.location_type,'general') != 'vehicle'
               AND UPPER(TRIM(w.name)) <> 'C-03'
+              AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
                AND ($2::int IS NULL OR i.warehouse_id <> $2)
             ORDER BY i.warehouse_id`,
           [it.productName, topmartWarehouseId],
@@ -551,6 +556,7 @@ router.post("/sales", async (req, res): Promise<void> => {
             WHERE i.product = $1 AND i.quantity > 0
               AND COALESCE(w.location_type,'general') != 'vehicle'
               AND UPPER(TRIM(w.name)) <> 'C-03'
+              AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
               AND i.warehouse_id = ANY($2::int[])
                AND ($3::int IS NULL OR i.warehouse_id <> $3)
             ORDER BY quantity DESC
@@ -574,6 +580,7 @@ router.post("/sales", async (req, res): Promise<void> => {
                    WHERE w.id = i.warehouse_id
                      AND COALESCE(w.location_type,'general') != 'vehicle'
                      AND UPPER(TRIM(w.name)) <> 'C-03'
+                     AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
                 )`,
             [take, takeW, it.productName, row.warehouse_id],
           );
@@ -596,6 +603,7 @@ router.post("/sales", async (req, res): Promise<void> => {
               WHERE active=TRUE
                 AND COALESCE(location_type,'general') != 'vehicle'
                 AND UPPER(TRIM(name)) <> 'C-03'
+                AND COALESCE(to_jsonb(warehouses) ->> 'kind', 'storage') <> 'department'
                AND ($1::int IS NULL OR id <> $1)
               ORDER BY id LIMIT 1 FOR UPDATE`,
             [topmartWarehouseId],

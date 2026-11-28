@@ -135,6 +135,8 @@ beforeAll(async () => {
   const { default: rawMaterials } = await import("../src/routes/raw-materials");
   const { default: productMaterials } = await import("../src/routes/product-materials");
   const { default: productionOrders } = await import("../src/routes/production-orders");
+  const { default: ombor } = await import("../src/routes/ombor");
+  const { default: inventoryV2 } = await import("../src/routes/inventory-v2");
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -142,7 +144,7 @@ beforeAll(async () => {
     (req as unknown as { log: Record<string, () => void> }).log = { error() {}, info() {}, warn() {} };
     next();
   });
-  app.use("/api", rawMaterials, productMaterials, productionOrders);
+  app.use("/api", rawMaterials, productMaterials, productionOrders, ombor, inventoryV2);
   server = app.listen(0);
   apiUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }, 180_000);
@@ -376,6 +378,72 @@ describe("yagona ishlab chiqarish ledgeri (#283)", () => {
       idempotency_key: "t:ip-bags-only" }).result).toBe(false);
   });
 
+  it("#290 partiya: alias nom bilan tayyor mahsulot katalog ID qatoriga — ikkinchi qator yo'q", async () => {
+    await q(`INSERT INTO catalog_name_alias (name, product_id) VALUES ('PL Arqon eski', $1)`, [ids.arqon]);
+    const before = await inv(wh.c02, ids.arqon);
+    const ok = bot("create_batch_session", { worker: "PL Ali", prefix: "PLA", warehouse_id: wh.c02, operation_key: `op:${Math.random()}`,
+      items: [{ product: "PL Arqon eski", quantity: 4, weight_kg: 0, earnings: 0 }] });
+    expect(ok.ok, JSON.stringify(ok)).toBe(true);
+    expect(await inv(wh.c02, ids.arqon)).toEqual({ q: before.q + 4, kg: 0 });
+    expect(await count(`SELECT count(*)::int n FROM inventory WHERE warehouse_id=$1 AND product_id=$2`, [wh.c02, ids.arqon])).toBe(1);
+    expect(await count(`SELECT count(*)::int n FROM inventory WHERE product='PL Arqon eski'`)).toBe(0);
+    const [mv] = await q(`SELECT product, product_id FROM stock_movements WHERE idempotency_key=$1`, [`batch:${ok.result.batch_code}:0:in`]);
+    expect(mv).toEqual({ product: "PL Arqon", product_id: ids.arqon });
+  });
+
+  it("#290 partiya: eski matn boshqa ID ga bog'langan joyda — rad, boshqa mahsulotga yozilmaydi", async () => {
+    wh.c04 = (await q(`INSERT INTO warehouses (name, location_type, purpose) VALUES ('PL-C04','container','raw') RETURNING id`))[0].id;
+    // migratsiya eski «PL Arqon» matnli qatorni Granula ID siga bog'lagan holat
+    await q(`INSERT INTO inventory (warehouse_id, product, product_id, quantity, weight_kg, product_type)
+             VALUES ($1,'PL Arqon',$2,3,3,'finished')`, [wh.c04, ids.granula]);
+    const snap = { b: await count(`SELECT count(*)::int n FROM batches`), g: await inv(wh.c04, ids.granula),
+      dep: await inv(wh.dep1, ids.ip) };
+    const bad = bot("create_batch_session", { worker: "PL Ali", prefix: "PLA", warehouse_id: wh.c04, operation_key: `op:${Math.random()}`,
+      items: [{ product: "PL Arqon", quantity: 4, weight_kg: 0, earnings: 0 }] });
+    expect(bad.code).toBe("NAME_CONFLICT");
+    expect({ b: await count(`SELECT count(*)::int n FROM batches`), g: await inv(wh.c04, ids.granula),
+      dep: await inv(wh.dep1, ids.ip) }).toEqual(snap);
+    expect(await inv(wh.c04, ids.arqon)).toEqual({ q: 0, kg: 0 });
+    // bot kirimi ham xuddi shunday rad etiladi
+    expect(bot("record_movement", { product: "PL Arqon", quantity: 2, movement_type: "IN", from_warehouse_id: null,
+      to_warehouse_id: wh.c04, note: "t", created_by: "x", product_type: "finished", idempotency_key: "t:nc1" }).result).toBe(false);
+    // o'quvchilar yagona manbadan: joyda nomi emas, katalog ID si (Granula) ko'rinadi
+    const st = await call("GET", `/api/inventory/stock?warehouse_id=${wh.c04}`);
+    expect(st.status).toBe(200);
+    expect(st.json[0].items).toEqual([{ product: "PL Granula", quantity: 3 }]);
+    expect(bot("get_stock_for_warehouse", { warehouse_id: wh.c04 }).result.map((r: any) => r.product)).toEqual(["PL Granula"]);
+  });
+
+  it("#290 chiqim maqsadlari turga qarab; tur yo'q bo'lsa bayroqlar", async () => {
+    expect(bot("purpose_options", { product_id: ids.vtulka }).result).toEqual(["PRODUCTION", "SALE", "TRANSFER"]);
+    await q(`UPDATE products SET product_kind='FINISHED_GOOD', can_be_used_in_production=TRUE WHERE id=$1`, [ids.arqon]);
+    try {
+      expect(bot("purpose_options", { product_id: ids.arqon }).result).toEqual(["SALE", "TRANSFER"]);
+    } finally {
+      await q(`UPDATE products SET product_kind=NULL, can_be_used_in_production=FALSE WHERE id=$1`, [ids.arqon]);
+    }
+    expect(bot("purpose_options", { product_id: ids.ip }).result).toEqual(["PRODUCTION", "TRANSFER"]);
+  });
+
+  it("#290 bo'lim joyiga oddiy o'tkazish/kirim yo'q; dashboard ombor yozuvlari 409", async () => {
+    const m = await count(`SELECT count(*)::int n FROM stock_movements`);
+    expect(bot("record_movement", { product: "PL Ip Oq", quantity: 0, movement_type: "TRANSFER", from_warehouse_id: wh.c02,
+      to_warehouse_id: wh.dep1, note: "t", created_by: "x", product_type: "raw", weight_kg: 1, bags: 0,
+      idempotency_key: "t:dep1" }).result).toBe(false);
+    expect(await count(`SELECT count(*)::int n FROM stock_movements`)).toBe(m);
+    for (const [p, body] of [
+      ["/api/ombor/transfer", { fromWarehouseId: wh.c01, toWarehouseId: wh.c02, product: "PL Arqon", quantity: 1 }],
+      ["/api/ombor/finished-in", { warehouseId: wh.c02, product: "PL Arqon", quantity: 1 }],
+      ["/api/ombor/adjust", { warehouseId: wh.c02, product: "PL Arqon", quantity: 1 }],
+      ["/api/inventory/movement", { product: "PL Arqon", quantity: 1, movement_type: "IN", to_warehouse_id: wh.c02 }],
+    ] as const) {
+      const r = await call("POST", p, body);
+      expect(r.status, p).toBe(409);
+      expect(r.json).toMatchObject({ error: "WAREHOUSE_WRITES_TELEGRAM_ONLY" });
+    }
+    expect(await count(`SELECT count(*)::int n FROM stock_movements`)).toBe(m);
+  });
+
   it("eski mexanizmlar: trigger bloklaydi, bot va API yo'llari yopiq", async () => {
     await expect(q(`UPDATE raw_materials SET current_stock = current_stock + 1 WHERE name='PL Ip Oq'`))
       .rejects.toMatchObject({ code: "55000" });
@@ -435,6 +503,34 @@ describe("statik himoya: eski yozish yo'llari va topshiriq yaratuvchilari", () =
     for (const f of ["artifacts/api-server/src/init-db.ts", "artifacts/telegram-bot/bot/database.py"]) {
       expect(read(f)).not.toMatch(/CREATE (TABLE|(OR REPLACE )?VIEW)( IF NOT EXISTS)? (production_orders|production_order_issues|stock_by_location)\b|legacy_ledger_write_block|ensure_department_warehouse/);
     }
+  });
+  it("#290 dashboard ombor yozuvchilari telegramOnlyWarehouseGuard bilan; yangi yozuvchi qo'shilmaydi", () => {
+    const guarded: Record<string, string[]> = {
+      "artifacts/api-server/src/routes/ombor.ts": ['post("/ombor/transfer"', 'post("/ombor/finished-in"', 'post("/ombor/adjust"'],
+      "artifacts/api-server/src/routes/inventory-v2.ts": ['post("/inventory/movement"'],
+    };
+    for (const [f, routes] of Object.entries(guarded)) {
+      const src = read(f);
+      for (const r of routes) expect(src, `${f} ${r}`).toContain(`router.${r}, telegramOnlyWarehouseGuard,`);
+    }
+    // Ma'lum yozuvchilar (qo'riqlangan yoki o'z cheklovi bor) — ro'yxatdan tashqari fayl inventory ga yozmasin.
+    const known = new Set([
+      "artifacts/api-server/src/routes/ombor.ts",                 // qo'riqlangan + bot-key adjust (ID bo'yicha)
+      "artifacts/api-server/src/routes/inventory-v2.ts",          // qo'riqlangan
+      "artifacts/api-server/src/routes/sales.ts",                 // sotuv: bo'lim joylari chiqarib tashlangan
+      "artifacts/api-server/src/routes/vehicle-distribution/handoff-service.ts", // DM-001 pilot (alohida)
+      "artifacts/api-server/src/routes/topmart.ts",               // Top Mart C-03 qabul (alohida)
+      "artifacts/api-server/src/lib/topmartSaleCredit.ts",        // Top Mart kredit savdo (alohida)
+      "artifacts/api-server/src/lib/c03WeightCorrection.ts",      // C-03 vazn tuzatish (alohida)
+    ]);
+    const all = readdirSync(path.join(root, "artifacts/api-server/src"), { recursive: true })
+      .map((f) => `artifacts/api-server/src/${f}`).filter((f) => f.endsWith(".ts"));
+    const writers = all.filter((f) => /(INSERT INTO|UPDATE|DELETE FROM)\s+inventory\b/.test(read(f)));
+    expect(writers.filter((f) => !known.has(f))).toEqual([]);
+    // Dashboard tugmalari cutoverdan keyin yashiriladi.
+    const page = read("artifacts/dashboard/src/pages/inventory.tsx");
+    expect(page).toContain("useGetCatalogStatus");
+    expect(page).toContain("Ombor harakatlari Telegram botda");
   });
   it("eski xomashyo/retsept/WIP yozuvchi API yo'llari legacyLedgerGuard bilan", () => {
     const want: Record<string, string[]> = {

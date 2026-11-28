@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { inventorySourceVia } from "./stockSource";
 import { readFinanceDocuments } from "./topmartFinanceDocuments";
 
 export function financeDates(from: unknown, to: unknown) {
@@ -25,6 +26,7 @@ export async function readTopmartFinance(client: Pick<PoolClient, "query">, from
     FROM distribution.topmart_config WHERE id=1`);
   if (config.rows.length !== 1) throw new Error("Top Mart sozlamasi topilmadi");
   const c = config.rows[0];
+  const { inv } = await inventorySourceVia(client);
   const metrics: Metric[] = [];
   const add = (m: Metric) => metrics.push(m);
   // Keep raw decimal values in SQL/string form, never add money with JS floats.
@@ -99,7 +101,7 @@ export async function readTopmartFinance(client: Pick<PoolClient, "query">, from
   const stock = await client.query(`SELECT i.id::text reference,i.updated_at::text date,
     w.name||' / '||i.product label,
     i.quantity::text||' dona; '||COALESCE(i.weight_kg,0)::text||' kg' value,'' unit
-    FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id
+    FROM ${inv} i JOIN warehouses w ON w.id=i.warehouse_id
     WHERE (i.warehouse_id=$1 OR EXISTS(SELECT 1 FROM distribution.vehicle_handoffs h
       WHERE h.source_warehouse_id=$1 AND h.vehicle_warehouse_id=i.warehouse_id
       AND h.status='stock_transferred'))

@@ -2,6 +2,8 @@ import { Router, type IRouter } from "express";
 import { pool as defaultPool } from "@workspace/db";
 import type { Pool } from "pg";
 import { actingUser } from "./ombor";
+import { telegramOnlyWarehouseGuard } from "../lib/catalog-schema";
+import { inventorySource } from "../lib/stockSource";
 import {
   guardGenericInventoryWarehouses,
   genericInventoryWarehouseErrorStatus,
@@ -14,6 +16,7 @@ const router: IRouter = Router();
 
 /* ── GET /inventory/stock  — per-warehouse stock ── */
 router.get("/inventory/stock", async (req, res): Promise<void> => {
+  const inv = await inventorySource();
   const warehouseId = req.query.warehouse_id ? Number(req.query.warehouse_id) : null;
 
   // When an explicit warehouse_id is provided, show that warehouse as-is
@@ -32,7 +35,7 @@ router.get("/inventory/stock", async (req, res): Promise<void> => {
        i.product,
        i.quantity,
        i.updated_at
-     FROM inventory i
+     FROM ${inv} i
      JOIN warehouses w ON w.id = i.warehouse_id
      ${whereClause}
      ORDER BY w.id, i.product`,
@@ -51,6 +54,7 @@ router.get("/inventory/stock", async (req, res): Promise<void> => {
 
 /* ── GET /inventory/summary  — overall summary ── */
 router.get("/inventory/summary", async (_req, res): Promise<void> => {
+  const inv = await inventorySource();
   // Vehicle warehouses (location_type='vehicle') hold vehicle-distribution
   // pilot stock and must be excluded from every generic ERP inventory KPI.
   // skuCount / totalStock / lowStock all join warehouses to filter them out;
@@ -58,21 +62,21 @@ router.get("/inventory/summary", async (_req, res): Promise<void> => {
   const [skuRes, stockRes, warehouseRes, lowRes] = await Promise.all([
     pool.query(
       `SELECT COUNT(DISTINCT i.product)::int AS sku_count
-         FROM inventory i
+         FROM ${inv} i
          JOIN warehouses w ON w.id = i.warehouse_id
         WHERE i.quantity > 0
           AND COALESCE(w.location_type,'general') != 'vehicle'`
     ),
     pool.query(
       `SELECT COALESCE(SUM(i.quantity),0) AS total
-         FROM inventory i
+         FROM ${inv} i
          JOIN warehouses w ON w.id = i.warehouse_id
         WHERE COALESCE(w.location_type,'general') != 'vehicle'`
     ),
     pool.query("SELECT COUNT(*)::int AS cnt FROM warehouses WHERE active=TRUE AND COALESCE(location_type,'general') != 'vehicle'"),
     pool.query(
       `SELECT i.product AS product, SUM(i.quantity) AS qty
-         FROM inventory i
+         FROM ${inv} i
          JOIN warehouses w ON w.id = i.warehouse_id
         WHERE COALESCE(w.location_type,'general') != 'vehicle'
         GROUP BY i.product
@@ -89,7 +93,7 @@ router.get("/inventory/summary", async (_req, res): Promise<void> => {
 });
 
 /* ── POST /inventory/movement  — IN / OUT / TRANSFER ── */
-router.post("/inventory/movement", async (req, res): Promise<void> => {
+router.post("/inventory/movement", telegramOnlyWarehouseGuard, async (req, res): Promise<void> => {
   const { product, quantity, movement_type, from_warehouse_id, to_warehouse_id, note } = req.body ?? {};
 
   if (!product || !quantity || !movement_type) {

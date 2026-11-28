@@ -1,5 +1,7 @@
 import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
+import { isCatalogReady } from "../lib/catalog-schema";
+import { STOCK_BY_LOCATION_SOURCE } from "../lib/stockSource";
 import { getUsdToUzsRate } from "../lib/exchangeRate";
 import {
   GetDashboardTodayResponse,
@@ -147,6 +149,7 @@ router.get("/dashboard/daily-chart", async (_req, res): Promise<void> => {
 });
 
 router.get("/dashboard/v2", async (_req, res): Promise<void> => {
+  const ledgerReady = await isCatalogReady();
   const now = new Date();
   const period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const { rate } = await getUsdToUzsRate();
@@ -192,7 +195,12 @@ router.get("/dashboard/v2", async (_req, res): Promise<void> => {
       [period]
     ),
     pool.query(
-      `SELECT
+      // #290: cutoverdan keyin qoldiq yagona manbadan (joy × katalog ID) — partiya−savdo emas.
+      ledgerReady
+        ? `SELECT product, COALESCE(SUM(quantity),0)::float8 AS produced_qty,
+                  COALESCE(SUM(weight_kg),0)::float8 AS produced_kg, 0 AS sold_qty, 0 AS sold_kg
+             FROM ${STOCK_BY_LOCATION_SOURCE} x GROUP BY product`
+        :       `SELECT
          product,
          COALESCE(SUM(quantity),0)::int      AS produced_qty,
          COALESCE(SUM(weight_kg),0.0)        AS produced_kg,

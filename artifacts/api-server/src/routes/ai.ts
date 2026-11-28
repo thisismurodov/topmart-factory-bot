@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { z } from "zod";
 import { pool } from "@workspace/db";
+import { inventorySource, rawStockExpr } from "../lib/stockSource";
 import { openai } from "@workspace/integrations-openai-ai-server";
 
 const router: IRouter = Router();
@@ -72,6 +73,8 @@ async function buildSnapshot(): Promise<Snapshot> {
     )
   ).rows;
   const today: string = dRow.today;
+  const inv = await inventorySource();
+  const rawStock = await rawStockExpr("raw_materials");
 
   const [productsRes, rawRes, debtRes, prodRes, salesRes, workersRes] =
     await Promise.all([
@@ -92,7 +95,7 @@ async function buildSnapshot(): Promise<Snapshot> {
            SELECT product,
                   COALESCE(SUM(quantity) FILTER (WHERE quantity > 0),0) qty,
                   COALESCE(SUM(weight_kg) FILTER (WHERE COALESCE(weight_kg,0) > 0),0) kg
-           FROM inventory WHERE quantity > 0 OR COALESCE(weight_kg,0) > 0 GROUP BY product
+           FROM ${inv} x WHERE quantity > 0 OR COALESCE(weight_kg,0) > 0 GROUP BY product
          ),
          produced_today AS (
            SELECT product, COALESCE(SUM(quantity),0) qty, COALESCE(SUM(weight_kg),0) kg
@@ -128,10 +131,10 @@ async function buildSnapshot(): Promise<Snapshot> {
         [today],
       ),
       pool.query(
-        `SELECT name, unit_type, current_stock, minimum_stock
+        `SELECT name, unit_type, ${rawStock} AS current_stock, minimum_stock
          FROM raw_materials
-         WHERE active = TRUE AND minimum_stock > 0 AND current_stock <= minimum_stock
-         ORDER BY (current_stock / NULLIF(minimum_stock, 0)) ASC
+         WHERE active = TRUE AND minimum_stock > 0 AND ${rawStock} <= minimum_stock
+         ORDER BY (${rawStock} / NULLIF(minimum_stock, 0)) ASC
          LIMIT 25`,
       ),
       pool.query(

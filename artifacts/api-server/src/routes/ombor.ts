@@ -7,7 +7,8 @@ import { buildDepartmentDetail } from "../lib/departmentDetail";
 import { requireAuthOrWarehouseBotKey } from "../middleware/requireAuthOrWarehouseBotKey";
 import { requireExternalPurchaseActor } from "./topmart";
 import { correctC03Weight } from "../lib/c03WeightCorrection";
-import { legacyLedgerGuard } from "../lib/catalog-schema";
+import { isCatalogReady, legacyLedgerGuard, telegramOnlyWarehouseGuard } from "../lib/catalog-schema";
+import { inventorySource, rawStockExpr } from "../lib/stockSource";
 import {
   guardGenericInventoryWarehouses,
   genericInventoryWarehouseErrorStatus,
@@ -51,6 +52,8 @@ export function actingUser(req: { username?: string; body?: { operator?: unknown
 
 // ── GET /api/ombor/summary ─────────────────────────────────────────────────────
 router.get("/ombor/summary", async (_req, res): Promise<void> => {
+  const inv = await inventorySource();
+  const rawStock = await rawStockExpr("raw_materials");
   const { rate } = await getUsdToUzsRate();
 
   const [rawRes, fgRes, cntRes] = await Promise.all([
@@ -58,12 +61,12 @@ router.get("/ombor/summary", async (_req, res): Promise<void> => {
       SELECT
         COALESCE(SUM(
           CASE WHEN UPPER(currency) = 'USD'
-               THEN current_stock * default_cost * $1::numeric
-               ELSE current_stock * default_cost
+               THEN ${rawStock} * default_cost * $1::numeric
+               ELSE ${rawStock} * default_cost
           END
         ), 0)::numeric AS value_uzs,
         COUNT(*)::int AS total_count,
-        COUNT(*) FILTER (WHERE minimum_stock > 0 AND current_stock <= minimum_stock)::int AS low_count
+        COUNT(*) FILTER (WHERE minimum_stock > 0 AND ${rawStock} <= minimum_stock)::int AS low_count
       FROM raw_materials
       WHERE active = TRUE
     `, [rate ?? 0]),
@@ -79,7 +82,7 @@ router.get("/ombor/summary", async (_req, res): Promise<void> => {
           * CASE WHEN p.currency_type = 'USD' THEN $1::numeric ELSE 1 END
         ), 0)::numeric AS value_uzs,
         COUNT(DISTINCT i.product) FILTER (WHERE i.quantity > 0 OR COALESCE(i.weight_kg, 0) > 0)::int AS sku_count
-      FROM inventory i
+      FROM ${inv} i
       JOIN products p ON p.name = i.product
     `, [rate ?? 0]),
 
@@ -88,7 +91,7 @@ router.get("/ombor/summary", async (_req, res): Promise<void> => {
         COUNT(*) FILTER (WHERE location_type = 'container')::int AS total,
         COUNT(*) FILTER (WHERE location_type = 'ayvon')::int AS ayvon_total,
         COUNT(*) FILTER (
-          WHERE id IN (SELECT DISTINCT warehouse_id FROM inventory WHERE quantity > 0 OR COALESCE(weight_kg, 0) > 0)
+          WHERE id IN (SELECT DISTINCT warehouse_id FROM ${inv} x WHERE quantity > 0 OR COALESCE(weight_kg, 0) > 0)
         )::int AS occupied
       FROM warehouses
       WHERE location_type IN ('container', 'ayvon')
@@ -118,6 +121,7 @@ router.get("/ombor/summary", async (_req, res): Promise<void> => {
 
 // ── GET /api/ombor/containers ──────────────────────────────────────────────────
 router.get("/ombor/containers", async (_req, res): Promise<void> => {
+  const inv = await inventorySource();
   const { rate } = await getUsdToUzsRate();
 
   const { rows } = await pool.query(`
@@ -139,7 +143,7 @@ router.get("/ombor/containers", async (_req, res): Promise<void> => {
         * CASE WHEN p.currency_type = 'USD' THEN $1::numeric ELSE 1 END
       ) FILTER (WHERE i.quantity > 0 OR COALESCE(i.weight_kg, 0) > 0), 0)::numeric AS total_value_uzs
     FROM warehouses w
-    LEFT JOIN inventory i ON i.warehouse_id = w.id
+    LEFT JOIN ${inv} i ON i.warehouse_id = w.id
     LEFT JOIN products p  ON p.name = i.product
     WHERE w.location_type IN ('container', 'ayvon')
     GROUP BY w.id, w.name, w.capacity_kg, w.active, w.location_type
@@ -169,6 +173,7 @@ router.get("/ombor/containers", async (_req, res): Promise<void> => {
 
 // ── GET /api/ombor/containers/:id/items ───────────────────────────────────────
 router.get("/ombor/containers/:id/items", async (req, res): Promise<void> => {
+  const inv = await inventorySource();
   const { rate } = await getUsdToUzsRate();
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) { res.status(400).json({ error: "bad id" }); return; }
@@ -178,7 +183,7 @@ router.get("/ombor/containers/:id/items", async (req, res): Promise<void> => {
       SELECT i.id, i.product, i.quantity, i.product_type, i.updated_at,
              p.unit_type, p.default_sale_price, p.currency_type,
              COALESCE(i.weight_kg, 0)::numeric AS weight_kg
-      FROM inventory i
+      FROM ${inv} i
       LEFT JOIN products p ON p.name = i.product
       WHERE i.warehouse_id = $1 AND (i.quantity > 0 OR COALESCE(i.weight_kg, 0) > 0)
       ORDER BY i.product
@@ -225,7 +230,7 @@ router.get("/ombor/containers/:id/items", async (req, res): Promise<void> => {
 });
 
 // ── POST /api/ombor/transfer ───────────────────────────────────────────────────
-router.post("/ombor/transfer", async (req, res): Promise<void> => {
+router.post("/ombor/transfer", telegramOnlyWarehouseGuard, async (req, res): Promise<void> => {
   const { fromId, toId, product, qty, weightKg, note = "" } = req.body ?? {};
   if (!fromId || !toId || !product) {
     res.status(400).json({ error: "fromId, toId, product required" }); return;
@@ -301,7 +306,7 @@ router.post("/ombor/transfer", async (req, res): Promise<void> => {
 });
 
 // ── POST /api/ombor/finished-in ────────────────────────────────────────────────
-router.post("/ombor/finished-in", async (req, res): Promise<void> => {
+router.post("/ombor/finished-in", telegramOnlyWarehouseGuard, async (req, res): Promise<void> => {
   const { warehouseId, product, qty, weightKg, note = "" } = req.body ?? {};
   if (!warehouseId || !product || !qty) {
     res.status(400).json({ error: "warehouseId, product, qty required" }); return;
@@ -382,13 +387,28 @@ async function adjustInventory(req: Request, res: Response): Promise<void> {
     await client.query("BEGIN");
     await guardGenericInventoryWarehouses(client, [warehouseId]);
 
+    // Cutoverdan keyin (#290) qator katalog ID si bo'yicha topiladi: bot ro'yxati
+    // yagona manbadagi asosiy nomni ko'rsatadi, qator esa alias nom bilan turishi mumkin.
+    const ledger = await isCatalogReady();
     const curRes = await client.query(
-      `SELECT i.quantity, i.weight_kg, i.product_type, LOWER(p.unit_type) AS unit_type
+      ledger
+        ? `SELECT i.id, i.quantity, i.weight_kg, i.product_type, LOWER(p.unit_type) AS unit_type
+             FROM inventory i
+             JOIN products p ON p.id = i.product_id
+            WHERE i.warehouse_id=$1
+              AND i.product_id = (SELECT id FROM products WHERE name=$2
+                                  UNION ALL SELECT product_id FROM catalog_name_alias WHERE name=$2 LIMIT 1)
+            ORDER BY i.id FOR UPDATE OF i`
+        : `SELECT i.id, i.quantity, i.weight_kg, i.product_type, LOWER(p.unit_type) AS unit_type
        FROM inventory i
        LEFT JOIN products p ON p.name = i.product
        WHERE i.warehouse_id=$1 AND i.product=$2 FOR UPDATE OF i`,
       [warehouseId, product],
     );
+    if (curRes.rows.length > 1) {
+      await client.query("ROLLBACK");
+      res.status(409).json({ error: "Bu joyda mahsulot bir necha nom bilan turibdi — avval birlashtiring" }); return;
+    }
     if (!curRes.rows.length) {
       await client.query("ROLLBACK");
       res.status(404).json({ error: "Mahsulot bu konteynerda topilmadi" }); return;
@@ -416,8 +436,8 @@ async function adjustInventory(req: Request, res: Response): Promise<void> {
     }
 
     await client.query(
-      "UPDATE inventory SET quantity=$1, weight_kg=$2, updated_at=NOW() WHERE warehouse_id=$3 AND product=$4",
-      [newQty, newWeight, warehouseId, product],
+      "UPDATE inventory SET quantity=$1, weight_kg=$2, updated_at=NOW() WHERE id=$3",
+      [newQty, newWeight, curRes.rows[0].id],
     );
 
     // Harakatni to'g'rilangan miqdorlar bilan log qilamiz.
@@ -451,10 +471,11 @@ async function adjustInventory(req: Request, res: Response): Promise<void> {
     client.release();
   }
 }
-router.post("/ombor/adjust", adjustInventory);
+router.post("/ombor/adjust", telegramOnlyWarehouseGuard, adjustInventory);
 
 // ── GET /api/ombor/search ──────────────────────────────────────────────────────
 router.get("/ombor/search", async (req, res): Promise<void> => {
+  const inv = await inventorySource();
   const q = String(req.query.q ?? "").trim();
   if (!q || q.length < 1) { res.json([]); return; }
 
@@ -463,7 +484,7 @@ router.get("/ombor/search", async (req, res): Promise<void> => {
       i.product, i.quantity, COALESCE(i.weight_kg, 0)::numeric AS weight_kg, i.product_type,
       w.id AS warehouse_id, w.name AS warehouse_name, w.location_type,
       p.unit_type
-    FROM inventory i
+    FROM ${inv} i
     JOIN warehouses w ON w.id = i.warehouse_id
     LEFT JOIN products p ON p.name = i.product
     WHERE (i.quantity > 0 OR COALESCE(i.weight_kg, 0) > 0) AND (i.product ILIKE $1 OR w.name ILIKE $1)
@@ -485,12 +506,13 @@ router.get("/ombor/search", async (req, res): Promise<void> => {
 
 // ── GET /api/ombor/raw-materials ───────────────────────────────────────────────
 router.get("/ombor/raw-materials", async (_req, res): Promise<void> => {
+  const rawStock = await rawStockExpr("rm");
   const { rate } = await getUsdToUzsRate();
 
   const { rows } = await pool.query(`
     SELECT
       rm.id, rm.name, rm.unit, rm.unit_type, rm.default_cost, rm.currency,
-      rm.current_stock, rm.minimum_stock, rm.active,
+      ${rawStock} AS current_stock, rm.minimum_stock, rm.active,
       COALESCE(
         (SELECT SUM(pm.quantity_required * b.quantity)::numeric
          FROM product_materials pm
@@ -635,6 +657,7 @@ router.post("/ombor/raw-adjust", legacyLedgerGuard, async (req, res): Promise<vo
 
 // ── GET /api/ombor/finished-goods ─────────────────────────────────────────────
 router.get("/ombor/finished-goods", async (_req, res): Promise<void> => {
+  const inv = await inventorySource();
   const { rate } = await getUsdToUzsRate();
   const { rows } = await pool.query(`
     SELECT i.product, SUM(i.quantity)::numeric AS stock_qty,
@@ -648,7 +671,7 @@ router.get("/ombor/finished-goods", async (_req, res): Promise<void> => {
              * p.default_sale_price
              * CASE WHEN p.currency_type = 'USD' THEN $1::numeric ELSE 1 END
            ), 0)::numeric AS total_value_uzs
-    FROM inventory i
+    FROM ${inv} i
     JOIN products p ON p.name = i.product
     GROUP BY i.product, p.default_sale_price, p.currency_type, p.unit_type, p.minimum_stock
     HAVING SUM(i.quantity) > 0 OR COALESCE(SUM(i.weight_kg) FILTER (WHERE i.weight_kg > 0), 0) > 0
@@ -1054,6 +1077,7 @@ router.get("/ombor/flow/department/:id", async (req, res): Promise<void> => {
 // Butun oqim holati: xom konteynerlar (+itemlar), bo'limlar (+WIP), tayyor
 // konteynerlar, KPI'lar, ogohlantirishlar, va so'nggi harakatlar tarixi.
 router.get("/ombor/flow", async (_req, res): Promise<void> => {
+  const inv = await inventorySource();
   const [rawRes, rawItemsRes, deptRes, finRes, allRes, histRes] = await Promise.all([
     pool.query(`
       SELECT w.id, w.name, w.capacity_kg,
@@ -1070,14 +1094,14 @@ router.get("/ombor/flow", async (_req, res): Promise<void> => {
                  AND (sm.created_at AT TIME ZONE 'Asia/Tashkent')::date = (NOW() AT TIME ZONE 'Asia/Tashkent')::date
              ), 0)::numeric AS today_out
       FROM warehouses w
-      LEFT JOIN inventory i ON i.warehouse_id = w.id
+      LEFT JOIN ${inv} i ON i.warehouse_id = w.id
       WHERE w.location_type IN ('container','ayvon') AND w.purpose='raw' AND w.active = TRUE
       GROUP BY w.id, w.name, w.capacity_kg
       ORDER BY w.name
     `),
     pool.query(`
       SELECT i.warehouse_id, i.product AS material, i.weight_kg, i.quantity
-      FROM inventory i
+      FROM ${inv} i
       JOIN warehouses w ON w.id = i.warehouse_id
       WHERE w.purpose='raw' AND i.product_type='raw' AND i.quantity > 0
       ORDER BY i.product
@@ -1105,7 +1129,7 @@ router.get("/ombor/flow", async (_req, res): Promise<void> => {
              COALESCE(SUM(i.weight_kg) FILTER (WHERE i.weight_kg > 0), 0)::numeric AS total_kg,
              COUNT(DISTINCT i.product) FILTER (WHERE i.quantity > 0 OR COALESCE(i.weight_kg, 0) > 0)::int AS sku_count
       FROM warehouses w
-      LEFT JOIN inventory i ON i.warehouse_id = w.id AND i.product_type='finished'
+      LEFT JOIN ${inv} i ON i.warehouse_id = w.id AND i.product_type='finished'
       WHERE w.location_type IN ('container','ayvon') AND w.purpose='finished' AND w.active = TRUE
       GROUP BY w.id, w.name, w.capacity_kg
       ORDER BY w.name

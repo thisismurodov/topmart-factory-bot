@@ -137,6 +137,9 @@ def ledger_move(cur, *, product_id: int, movement_type: str, from_wh: int | None
         raise LedgerError("LOCATION", "Joy topilmadi yoki faol emas")
     if not allow_restricted and any(_restricted(w) for w in whs.values()):
         raise LedgerError("RESTRICTED_LOCATION", "C-03 va mashina joylari bu amal orqali o‘zgarmaydi")
+    # #290: bo'lim joyiga qoldiq faqat ishlab chiqarish topshirig'i orqali kiradi.
+    if dst is not None and production_order_id is None and whs[dst]["location_type"] == "department":
+        raise LedgerError("DEPARTMENT_TARGET", "Bo‘lim joyiga faqat ishlab chiqarish topshirig‘i orqali kiritiladi")
 
     cur.execute("""SELECT id, name, product_kind, active, lower(COALESCE(unit_type,'dona')) AS unit
                      FROM products WHERE id=%s""", (product_id,))
@@ -190,6 +193,14 @@ def ledger_move(cur, *, product_id: int, movement_type: str, from_wh: int | None
             cur.execute("""UPDATE inventory SET quantity = quantity + %s, weight_kg = weight_kg + %s,
                                   updated_at = NOW() WHERE id=%s""", (qty, kg, rows[0]["id"]))
         else:
+            # #290: shu joyda shu nom boshqa katalog ID ga tegishli qatorda tursa —
+            # ikkinchi qator ochmaymiz va boshqa mahsulotga yozmaymiz.
+            cur.execute("SELECT product_id FROM inventory WHERE warehouse_id=%s AND product=%s",
+                        (dst, prod["name"]))
+            clash = cur.fetchone()
+            if clash is not None:
+                raise LedgerError("NAME_CONFLICT",
+                                  f"Qabul joyida «{prod['name']}» nomi boshqa mahsulot qatorida turibdi")
             cur.execute("""INSERT INTO inventory (warehouse_id, product, product_id, quantity, weight_kg,
                                                   product_type, updated_at)
                            VALUES (%s,%s,%s,%s,%s,%s,NOW())""",
@@ -233,18 +244,34 @@ def product_profile(product_id: int) -> dict | None:
         return cur.fetchone()
 
 
-def purpose_options(product_id: int) -> list[str]:
-    """Profil ruxsatlari bo'yicha chiqim maqsadlari: PRODUCTION / SALE / TRANSFER."""
-    p = product_profile(product_id)
-    if not p or not p["active"]:
-        return []
+# #290: chiqim maqsadlari mahsulot turiga (product_kind) qarab. Tur kiritilmagan
+# (NULL) mahsulotlar uchun eski profil bayroqlari ishlatiladi.
+KIND_PURPOSES = {
+    "RAW_MATERIAL": ("PRODUCTION", "SALE", "TRANSFER"),
+    "SEMI_FINISHED": ("PRODUCTION", "SALE", "TRANSFER"),
+    "FINISHED_GOOD": ("SALE", "TRANSFER"),
+}
+
+
+def _purposes_for(p: dict) -> list[str]:
+    kind = (p.get("product_kind") or "").upper()
+    if kind in KIND_PURPOSES:
+        return list(KIND_PURPOSES[kind])
     out = []
-    if p["can_be_used_in_production"]:
+    if p.get("can_be_used_in_production"):
         out.append("PRODUCTION")
-    if p["can_be_sold"]:
+    if p.get("can_be_sold"):
         out.append("SALE")
     out.append("TRANSFER")
     return out
+
+
+def purpose_options(product_id: int) -> list[str]:
+    """Chiqim maqsadlari: PRODUCTION / SALE / TRANSFER (tur bo'yicha, NULL → bayroqlar)."""
+    p = product_profile(product_id)
+    if not p or not p["active"]:
+        return []
+    return _purposes_for(p)
 
 
 def outputs_for_component(component_id: int) -> list[dict]:
@@ -303,9 +330,10 @@ def _existing_order(cur, key: str) -> dict | None:
 
 
 def _validate_pair(cur, component_id: int, output_id: int, source_wh: int) -> None:
-    cur.execute("""SELECT active, can_be_used_in_production FROM products WHERE id=%s""", (component_id,))
+    cur.execute("""SELECT active, can_be_used_in_production, can_be_sold, product_kind
+                     FROM products WHERE id=%s""", (component_id,))
     c = cur.fetchone()
-    if not c or not c["active"] or not c["can_be_used_in_production"]:
+    if not c or not c["active"] or "PRODUCTION" not in _purposes_for(c):
         raise LedgerError("NOT_ALLOWED", "Bu mahsulot ishlab chiqarishga berilmaydi (profil ruxsati yo‘q)")
     cur.execute("""SELECT 1 FROM product_recipes r JOIN products p ON p.id=r.product_id
                     WHERE r.product_id=%s AND r.component_product_id=%s AND p.active""", (output_id, component_id))
@@ -414,8 +442,10 @@ def batch_consumption_plan(cur, items: list[dict], line_for_item: list[int | Non
     """Retsept × (kg mahsulot → kiritilgan kg; dona → dona soni). Bo'lim yetmasa DepartmentStockError."""
     need: dict[tuple[int, int], dict] = {}
     for idx, it in enumerate(items):
-        cur.execute("SELECT id, lower(COALESCE(unit_type,'dona')) u FROM products WHERE name=%s", (it["product"],))
-        p = cur.fetchone()
+        # #290: alias nom ham katalog ID ga (asosiy nom bilan bir xil retsept/sarf).
+        pid = resolve_product_id(cur, it["product"])
+        cur.execute("SELECT id, lower(COALESCE(unit_type,'dona')) u FROM products WHERE id=%s", (pid,))
+        p = cur.fetchone() if pid is not None else None
         if not p:
             raise LedgerError("PRODUCT", f"{it['product']} katalogda yo‘q")
         base = _d(it.get("weight_kg")) if p["u"] == "kg" else _d(it.get("quantity"))

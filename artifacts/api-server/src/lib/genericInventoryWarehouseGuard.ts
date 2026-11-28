@@ -27,7 +27,7 @@ export async function guardGenericInventoryWarehouses(
   if (ids.length === 0) return ids;
 
   const { rows } = await client.query(
-     `SELECT id, name, location_type
+     `SELECT id, name, location_type, to_jsonb(warehouses) ->> 'kind' AS kind
         FROM warehouses
       WHERE id = ANY($1::int[])
       ORDER BY id
@@ -46,6 +46,15 @@ export async function guardGenericInventoryWarehouses(
     String(row.name).trim().toUpperCase() === "C-03")) {
     throw new GenericInventoryWarehouseError(
       "Vehicle warehouses and C-03 require dedicated Top Mart accounting flows",
+      400,
+    );
+  }
+  // Bo'lim joylari (cutoverdan keyin warehouses.kind='department') ga mahsulot
+  // FAQAT ishlab chiqarish topshirig'i (bot ledgeri) orqali tushadi va chiqadi.
+  if (rows.some((row) => String(row.kind ?? "") === "department" ||
+    String(row.location_type) === "department")) {
+    throw new GenericInventoryWarehouseError(
+      "Bo‘lim omboriga mahsulot faqat ishlab chiqarish topshirig‘i orqali tushadi",
       400,
     );
   }

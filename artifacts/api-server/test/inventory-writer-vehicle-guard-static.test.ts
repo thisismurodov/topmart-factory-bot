@@ -22,7 +22,7 @@ const inventoryMutation = /\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:public\
 // Inline the shared named handler for source inspection. Both authenticated
 // entrypoints call the same guarded writer; keep checking its actual SQL body.
 function inlineAdjustment(source: string): string {
-  const definition = /async function adjustInventory\(req: Request, res: Response\): Promise<void> \{([\s\S]*?)\n}\nrouter\.post\("\/ombor\/adjust", adjustInventory\);/;
+  const definition = /async function adjustInventory\(req: Request, res: Response\): Promise<void> \{([\s\S]*?)\n}\nrouter\.post\("\/ombor\/adjust", (?:telegramOnlyWarehouseGuard, )?adjustInventory\);/;
   if (!source.includes("async function adjustInventory(")) return source;
   expect(source).toMatch(definition);
   expect(source).toContain("await adjustInventory(req, res)");

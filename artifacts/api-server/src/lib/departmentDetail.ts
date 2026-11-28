@@ -19,6 +19,7 @@
 
 import type { Pool, PoolClient } from "pg";
 import { norm, ACTIVE_LINE_IDS } from "./flowGraph";
+import { inventorySourceVia } from "./stockSource";
 
 // ── Kontrakt turlari ─────────────────────────────────────────────────────────
 export interface DeptEmployee {
@@ -231,6 +232,7 @@ export async function buildDepartmentDetail(
   try {
     // Yagona izchil snapshot + yozishdan DB darajasida himoya.
     await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const src = await inventorySourceVia(client);
 
     const lineQ = await client.query(
       `SELECT id, name, created_at FROM production_lines WHERE id = $1`,
@@ -390,7 +392,7 @@ export async function buildDepartmentDetail(
       `SELECT i.warehouse_id AS wid, w.name AS container, w.location_type AS loc,
               i.product, i.quantity::float8 AS qty, i.weight_kg::float8 AS kg,
               i.product_type AS ptype
-       FROM inventory i
+       FROM ${src.inv} i
        JOIN warehouses w ON w.id = i.warehouse_id
        WHERE i.quantity > 0 OR i.weight_kg > 0
        ORDER BY i.warehouse_id, i.product`,
@@ -398,7 +400,7 @@ export async function buildDepartmentDetail(
     const itemsQ = await client.query(`SELECT display_name AS name, sku FROM items ORDER BY id`);
     const bomQ = await client.query(
       `SELECT pm.product_name, pm.quantity_required::float8 AS per_unit,
-              rm.name AS material_name, rm.current_stock::float8 AS stock, rm.currency
+              rm.name AS material_name, ${src.rawStock("rm")}::float8 AS stock, rm.currency
        FROM product_materials pm
        LEFT JOIN raw_materials rm ON rm.id = pm.raw_material_id
        ORDER BY pm.id`,

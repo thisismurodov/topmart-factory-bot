@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
 import { getUsdToUzsRate } from "../lib/exchangeRate";
 import { legacyLedgerGuard } from "../lib/catalog-schema";
+import { rawStockExpr } from "../lib/stockSource";
 
 const router: IRouter = Router();
 
@@ -19,7 +20,7 @@ function toRow(r: any, rate: number | null = null) {
     currency,
     // Joriy (current) UZS ekvivalenti — USD bo'lsa jonli kursga ko'paytiriladi.
     calculatedUzsCost: rate != null && isUsd ? defaultCost * rate : defaultCost,
-    currentStock:      Number(r.current_stock),
+    currentStock:      Number(r.live_stock ?? r.current_stock),
     minimumStock:      Number(r.minimum_stock),
     active:            r.active,
     createdAt:         r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
@@ -29,8 +30,9 @@ function toRow(r: any, rate: number | null = null) {
 // ── GET /raw-materials ────────────────────────────────────────────────────────
 router.get("/raw-materials", async (_req, res): Promise<void> => {
   const { rate } = await getUsdToUzsRate();
+  const rawStock = await rawStockExpr("rm");
   const { rows } = await pool.query(
-    "SELECT * FROM raw_materials ORDER BY name"
+    `SELECT rm.*, ${rawStock} AS live_stock FROM raw_materials rm ORDER BY rm.name`
   );
   res.json(rows.map(r => toRow(r, rate)));
 });
@@ -38,11 +40,12 @@ router.get("/raw-materials", async (_req, res): Promise<void> => {
 // ── GET /raw-materials/low-stock ──────────────────────────────────────────────
 // Minimal zahiradan kam yoki teng bo'lib qolgan faol xom ashyolar.
 router.get("/raw-materials/low-stock", async (_req, res): Promise<void> => {
+  const rawStock = await rawStockExpr("rm");
   const { rate } = await getUsdToUzsRate();
   const { rows } = await pool.query(
-    `SELECT * FROM raw_materials
-     WHERE active = TRUE AND minimum_stock > 0 AND current_stock <= minimum_stock
-     ORDER BY name`
+    `SELECT rm.*, ${rawStock} AS live_stock FROM raw_materials rm
+     WHERE rm.active = TRUE AND rm.minimum_stock > 0 AND ${rawStock} <= rm.minimum_stock
+     ORDER BY rm.name`
   );
   res.json(rows.map(r => toRow(r, rate)));
 });

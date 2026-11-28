@@ -1,5 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { pool } from "@workspace/db";
+import { inventorySource } from "../lib/stockSource";
 import { createHash } from "node:crypto";
 
 const router: IRouter = Router();
@@ -500,10 +501,11 @@ router.get("/topmart/overview", async (req, res): Promise<void> => {
       return;
     }
     const c = config.rows[0];
+    const inv = await inventorySource();
     const [inventory, sales, c3Totals, vehicleTotals, loadableItems, externalProfit] = await Promise.all([
       pool.query(
         `SELECT product, quantity, weight_kg, product_type, updated_at
-           FROM inventory WHERE warehouse_id=$1 ORDER BY product`,
+           FROM ${inv} x WHERE warehouse_id=$1 ORDER BY product`,
         [c.central_warehouse_id],
       ),
       pool.query(
@@ -522,14 +524,14 @@ router.get("/topmart/overview", async (req, res): Promise<void> => {
       pool.query(
         `SELECT COALESCE(SUM(quantity),0) total_quantity,
                 COALESCE(SUM(weight_kg),0) total_weight_kg
-           FROM inventory
+           FROM ${inv} x
           WHERE warehouse_id=$1`,
         [c.central_warehouse_id],
       ),
       pool.query(
         `SELECT COALESCE(SUM(i.quantity),0) total_quantity,
                 COALESCE(SUM(i.weight_kg),0) total_weight_kg
-           FROM inventory i
+           FROM ${inv} i
            JOIN warehouses w ON w.id=i.warehouse_id
           WHERE COALESCE(w.location_type,'general')='vehicle'`,
       ),
@@ -550,7 +552,7 @@ router.get("/topmart/overview", async (req, res): Promise<void> => {
                 TRUNC(i.quantity)::integer AS available_quantity,
                 i.weight_kg AS available_weight_kg,
                 p.pieces_per_box
-           FROM inventory i
+           FROM ${inv} i
            JOIN products p
              ON p.name=i.product
             AND p.active=TRUE

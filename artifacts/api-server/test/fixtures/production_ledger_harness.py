@@ -47,6 +47,7 @@ FUNCS = {
     "get_warehouses": db.get_warehouses,
     "add_raw_material": db.add_raw_material,
     "get_inventory_line": db.get_inventory_line,
+    "get_stock_for_warehouse": db.get_stock_for_warehouse,
     "get_unit_for_item": db.get_unit_for_item,
     "concurrent_issue": concurrent_issue,
 }

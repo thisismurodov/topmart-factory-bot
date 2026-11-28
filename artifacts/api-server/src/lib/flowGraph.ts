@@ -17,6 +17,7 @@
 //  - purpose≠kontent faqat warning; DB qiymatiga tegilmaydi.
 
 import type { Pool, PoolClient } from "pg";
+import { inventorySourceVia } from "./stockSource";
 
 // ── Kontrakt turlari ─────────────────────────────────────────────────────────
 export interface FlowContainerItem {
@@ -191,6 +192,7 @@ export async function buildFlowGraph(pool: Pool): Promise<FlowGraphResponse> {
   try {
     // Yagona izchil snapshot + yozishdan DB darajasida himoya.
     await client.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const src = await inventorySourceVia(client);
 
     // Vehicle warehouses (location_type='vehicle') belong to the vehicle-
     // distribution pilot; their stock is NOT part of the production flow graph.
@@ -202,7 +204,7 @@ export async function buildFlowGraph(pool: Pool): Promise<FlowGraphResponse> {
              COALESCE(SUM(i.weight_kg), 0)::float8 AS kg,
              COALESCE(SUM(i.quantity), 0)::float8 AS dona
       FROM warehouses w
-      LEFT JOIN inventory i ON i.warehouse_id = w.id
+      LEFT JOIN ${src.inv} i ON i.warehouse_id = w.id
       WHERE COALESCE(w.location_type,'general') != 'vehicle'
       GROUP BY w.id, w.name, w.purpose, w.location_type, w.capacity_kg
       ORDER BY w.name
@@ -210,7 +212,7 @@ export async function buildFlowGraph(pool: Pool): Promise<FlowGraphResponse> {
     const positionsQ = await client.query(`
       SELECT i.warehouse_id AS wid, i.product, i.quantity::float8 AS qty,
              i.weight_kg::float8 AS kg, i.product_type AS ptype
-      FROM inventory i
+      FROM ${src.inv} i
       JOIN warehouses w ON w.id = i.warehouse_id
       WHERE (i.quantity > 0 OR i.weight_kg > 0)
         AND COALESCE(w.location_type,'general') != 'vehicle'
@@ -272,7 +274,7 @@ export async function buildFlowGraph(pool: Pool): Promise<FlowGraphResponse> {
     `);
     const itemsQ = await client.query(`SELECT display_name AS name, sku FROM items ORDER BY id`);
     const rawmatQ = await client.query(`
-      SELECT id, name, current_stock::float8 AS stock, currency
+      SELECT id, name, ${src.rawStock("raw_materials")}::float8 AS stock, currency
       FROM raw_materials ORDER BY id
     `);
     const salaryByWorkerQ = await client.query(`
@@ -287,10 +289,10 @@ export async function buildFlowGraph(pool: Pool): Promise<FlowGraphResponse> {
     // the flow graph totals stay consistent with the loaders above.
     const countsQ = await client.query(`
       SELECT
-        (SELECT COUNT(*) FROM inventory i
+        (SELECT COUNT(*) FROM ${src.inv} i
            JOIN warehouses w ON w.id = i.warehouse_id
           WHERE COALESCE(w.location_type,'general') != 'vehicle')::int AS inventory_rows,
-        (SELECT COUNT(*) FROM inventory i
+        (SELECT COUNT(*) FROM ${src.inv} i
            JOIN warehouses w ON w.id = i.warehouse_id
           WHERE (i.quantity > 0 OR i.weight_kg > 0)
             AND COALESCE(w.location_type,'general') != 'vehicle')::int AS inventory_nonzero,

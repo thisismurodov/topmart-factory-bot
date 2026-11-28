@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo, type CSSProperties } from "react";
 import { authFetch } from "@/App";
+import { useGetCatalogStatus } from "@workspace/api-client-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { formatNumber, formatCurrency } from "@/lib/format";
 import {
@@ -428,7 +429,9 @@ function ContainerDetailView({
   onTransfer,
   onReceive,
   onAdjust,
+  writesClosed,
 }: {
+  writesClosed: boolean;
   containerId: number;
   containerName: string;
   locationType?: "container" | "ayvon";
@@ -463,12 +466,18 @@ function ContainerDetailView({
           </h2>
         </div>
         <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-          <Button variant="outline" size="sm" onClick={onReceive}>
-            <Plus style={{ width: 14, height: 14, marginRight: 6 }} /> Qabul qilish
-          </Button>
-          <Button size="sm" onClick={() => onTransfer("", 0)}>
-            <ArrowLeftRight style={{ width: 14, height: 14, marginRight: 6 }} /> Transfer
-          </Button>
+          {writesClosed ? (
+            <TelegramOnlyNote />
+          ) : (
+            <>
+              <Button variant="outline" size="sm" onClick={onReceive}>
+                <Plus style={{ width: 14, height: 14, marginRight: 6 }} /> Qabul qilish
+              </Button>
+              <Button size="sm" onClick={() => onTransfer("", 0)}>
+                <ArrowLeftRight style={{ width: 14, height: 14, marginRight: 6 }} /> Transfer
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -552,7 +561,7 @@ function ContainerDetailView({
                       </span>
                     </td>
                     <td style={{ padding: "12px 16px" }}>
-                      <button
+                      {!writesClosed && <button
                         onClick={() => onTransfer(item.product, item.quantity, item.weightKg ?? 0)}
                         style={{
                           border: "none", background: "none", cursor: "pointer",
@@ -561,10 +570,10 @@ function ContainerDetailView({
                         }}
                       >
                         <ArrowLeftRight style={{ width: 12, height: 12 }} /> Transfer
-                      </button>
+                      </button>}
                     </td>
                     <td style={{ padding: "12px 16px" }}>
-                      <button
+                      {!writesClosed && <button
                         onClick={() => onAdjust(item)}
                         style={{
                           border: "none", background: "none", cursor: "pointer",
@@ -573,7 +582,7 @@ function ContainerDetailView({
                         }}
                       >
                         <SlidersHorizontal style={{ width: 12, height: 12 }} /> To'g'rilash
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                 ))}
@@ -1069,6 +1078,21 @@ function movementIcon(type: string) {
   return                     { emoji: "↔️", color: "#2563EB", label: "Transfer" };
 }
 
+// #290: cutoverdan keyin ombor yozish amallari dashboardda yopiladi.
+function TelegramOnlyNote() {
+  return (
+    <span
+      data-testid="text-warehouse-telegram-only"
+      style={{
+        fontSize: 12, fontWeight: 500, color: "#6B7280", background: "#F4F7F5",
+        borderRadius: 8, padding: "6px 10px",
+      }}
+    >
+      Ombor harakatlari Telegram botda
+    </span>
+  );
+}
+
 function MovementRow({ m }: { m: Movement }) {
   const { emoji, color } = movementIcon(m.movementType);
   return (
@@ -1531,6 +1555,8 @@ export default function Inventory() {
 
   const { data: summary, isLoading: loadSummary } = useSummary();
   const { data: containers = [], isLoading: loadContainers } = useContainers();
+  // Cutoverdan keyin (#290) ombor harakatlari faqat Telegram botda.
+  const writesClosed = useGetCatalogStatus().data?.ready === true;
 
   const refreshAll = useCallback(() => {
     qc.invalidateQueries({ queryKey: ["ombor-summary"] });
@@ -1607,13 +1633,15 @@ export default function Inventory() {
               <Button variant="outline" size="sm" onClick={refreshAll}>
                 <RefreshCw style={{ width: 14, height: 14, marginRight: 6 }} /> Yangilash
               </Button>
-              <Button size="sm" onClick={() => setModal({ kind: "rawin" })}
-                style={{ background: "#0B6B3A", color: "#fff" }}>
-                <Plus style={{ width: 14, height: 14, marginRight: 6 }} /> Xom ashyo
-              </Button>
+              {writesClosed ? <TelegramOnlyNote /> : (
+                <Button size="sm" onClick={() => setModal({ kind: "rawin" })}
+                  style={{ background: "#0B6B3A", color: "#fff" }}>
+                  <Plus style={{ width: 14, height: 14, marginRight: 6 }} /> Xom ashyo
+                </Button>
+              )}
             </>
           )}
-          {selectedContainer && (
+          {selectedContainer && !writesClosed && (
             <>
               <Button variant="outline" size="sm" onClick={() => setModal({
                 kind: "receive", warehouseId: selectedContainer.id, warehouseName: selectedContainer.name,
@@ -1689,6 +1717,7 @@ export default function Inventory() {
           containerId={selectedContainer.id}
           containerName={selectedContainer.name}
           locationType={selectedContainer.locationType}
+          writesClosed={writesClosed}
           onBack={() => setSelectedContainer(null)}
           onTransfer={(product, qty, weightKg) =>
             setModal({ kind: "transfer", fromId: selectedContainer.id, fromName: selectedContainer.name, product, qty, weightKg })

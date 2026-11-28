@@ -85,16 +85,22 @@ if [[ -x "$HERE/migrate.sh" ]]; then
   MIGRATION=1
   # Har ikkala ishga tushirish ham rc=0 bilan tugashi shart: xato bilan tugagan,
   # hech narsa o'zgartirmagan migratsiya "no-op" deb o'tib ketmasin.
-  if crit "4_migration_run1" "$HERE/migrate.sh" "$DSN" > "$OUT/migration-run1.txt" 2>&1; then
+  MIG_ARGS=(--backup-dir "$OUT/migration-backup" --report-dir "$OUT/migration-report")
+  if crit "4_migration_run1" "$HERE/migrate.sh" "$DSN" "${MIG_ARGS[@]}" > "$OUT/migration-run1.txt" 2>&1; then
     check "migration_run1" PASS "rc=0"
     "${TOOLS[@]}" fingerprint --dsn "$DSN" --out "$OUT/fp-2-run1.json"
-    if crit "4_migration_run2" "$HERE/migrate.sh" "$DSN" > "$OUT/migration-run2.txt" 2>&1; then
+    if crit "4_migration_run2" "$HERE/migrate.sh" "$DSN" "${MIG_ARGS[@]}" > "$OUT/migration-run2.txt" 2>&1; then
       "${TOOLS[@]}" fingerprint --dsn "$DSN" --out "$OUT/fp-2-run2.json"
       if d=$("${TOOLS[@]}" diff --pre "$OUT/fp-2-run1.json" --post "$OUT/fp-2-run2.json"); then
         check "migration_rerun_noop" PASS "2-ishga tushirish rc=0 va hech narsani o'zgartirmadi"
       else check "migration_rerun_noop" FAIL "$d"; fi
     else check "migration_rerun_noop" FAIL "2-ishga tushirish xato bilan tugadi"; fi
-  else check "migration_rerun_noop" FAIL "1-ishga tushirish xato bilan tugadi — qayta ishga tushirish tekshirilmadi"; fi
+  else
+    if grep -q "^TO'XTADI:" "$OUT/migration-run1.txt"; then
+      check "migration_review_open" FAIL "$(grep "^TO'XTADI:" "$OUT/migration-run1.txt") — ro'yxat: $OUT/migration-run1.txt"
+    fi
+    check "migration_rerun_noop" FAIL "1-ishga tushirish xato bilan tugadi — qayta ishga tushirish tekshirilmadi"
+  fi
 else
   check "migration_run" SKIPPED "scripts/cutover/migrate.sh hali yo'q — #282/#283 yaratadi"
   check "migration_rerun_noop" SKIPPED "migratsiya skripti yo'q"
@@ -109,7 +115,9 @@ case $? in
   4) check "reconcile_inventory" FAIL "joy × mahsulot qoldig'ida farq bor — $OUT/reconciliation.json" ;;
   *) check "reconcile_inventory" FAIL "reconciliation buyrug'i xato bilan tugadi" ;;
 esac
-"${TOOLS[@]}" acceptance --dsn "$DSN" --pre "$OUT/fp-0-before.json" --out "$OUT/acceptance.json"
+EVIDENCE=()
+[[ -n "${CUTOVER_APP_EVIDENCE:-}" && -s "$CUTOVER_APP_EVIDENCE" ]] && EVIDENCE=(--evidence "$CUTOVER_APP_EVIDENCE")
+"${TOOLS[@]}" acceptance --dsn "$DSN" --pre "$OUT/fp-0-before.json" --out "$OUT/acceptance.json" "${EVIDENCE[@]}"
 [[ -s "$OUT/acceptance.json" ]] || check "acceptance_run" FAIL "qabul tekshiruvi natija bermadi"
 
 echo "== 6. Smoke: API klon bazada, maintenance yoqilgan =="
@@ -241,9 +249,8 @@ for a in acc:
         sm = [v for k, v in checks.items() if k.startswith("api_vs_sql_")]
         st = "PASS" if sm and all(v == "PASS" for v in sm) else "FAIL"
         detail = "smoke: API = SQL (xomashyo, mahsulot, konteyner kg)"
-    elif st == "SEE_RERUN":
-        st = checks.get("migration_rerun_noop", "SKIPPED")
-        detail = "migratsiyani qayta ishga tushirish natijasi"
+    # Eslatma: migration_rerun_noop qabul sharti 2/7 uchun dalil EMAS — ular faqat
+    # ilova replay/harakatlar soni testi dalili (--evidence) bilan PASS bo'ladi.
     # Migratsiyasiz (infratuzilma) repetitsiyada joriy bazadagi FAIL — bu boshlang'ich
     # holat (BASELINE), cutover natijasi emas; migratsiya bor bo'lsa — haqiqiy FAIL.
     if st == "FAIL" and not migration:

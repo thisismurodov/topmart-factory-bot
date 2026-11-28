@@ -25,6 +25,8 @@ import { cn } from "@/lib/utils";
 import { Plus, Trash2, Pencil, Package, Scale, Wand2, Check, ChevronsUpDown } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import { SalesBotProductsSection } from "@/components/distribution/SalesBotProductsSection";
+import { CatalogProfileTab } from "@/components/catalog/CatalogProfileTab";
+import { useGetCatalogStatus } from "@workspace/api-client-react";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type ProductionLine = { id: number; name: string };
@@ -800,8 +802,10 @@ function ProductDialog({
   product?: Product | null;
   rawMaterials: RawMaterial[];
 }) {
-  const [tab, setTab] = useState<"info" | "bom" | "tiers">("info");
+  const [tab, setTab] = useState<"info" | "bom" | "tiers" | "catalog">("info");
   const isEdit = !!product;
+  // Yagona katalog (#282) faqat migratsiyadan keyin yoqiladi.
+  const catalogReady = useGetCatalogStatus().data?.ready === true;
   const createProd = useCreateProduct();
   const updateProd = useUpdateProduct();
   const isPending = createProd.isPending || updateProd.isPending;
@@ -917,7 +921,7 @@ function ProductDialog({
 
         {isEdit && (
           <div className="flex gap-1 border-b">
-            {(["info", "bom", "tiers"] as const).map(t => (
+            {(catalogReady ? (["info", "bom", "tiers", "catalog"] as const) : (["info", "bom", "tiers"] as const)).map(t => (
               <button
                 key={t}
                 type="button"
@@ -928,7 +932,7 @@ function ProductDialog({
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {t === "info" ? "Asosiy ma'lumot" : t === "bom" ? "Xarajatlar (BOM)" : "Narx bosqichlari"}
+                {t === "info" ? "Asosiy ma'lumot" : t === "bom" ? "Xarajatlar (BOM)" : t === "tiers" ? "Narx bosqichlari" : "Profil va retsept"}
               </button>
             ))}
           </div>
@@ -1377,6 +1381,10 @@ function ProductDialog({
 
         {isEdit && tab === "tiers" && (
           <TierTab product={product!} />
+        )}
+
+        {isEdit && catalogReady && tab === "catalog" && (
+          <CatalogProfileTab productId={product!.id} />
         )}
       </DialogContent>
     </Dialog>

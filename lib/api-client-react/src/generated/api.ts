@@ -24,6 +24,11 @@ import type {
   BatchList,
   BotVisibilityInput,
   BotVisibilityResult,
+  CatalogComponent,
+  CatalogProductProfile,
+  CatalogProfileUpdate,
+  CatalogRecipeUpdate,
+  CatalogStatus,
   ClaimExistingVehicleHandoffLabelsInput,
   CreateVehicleHandoffInput,
   CreateVehicleReconciliationInput,
@@ -1829,6 +1834,363 @@ export const useDeleteProduct = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeleteProductMutationOptions(options));
+    }
+
+export const getGetCatalogStatusUrl = () => {
+
+
+
+
+  return `/api/catalog/status`
+}
+
+/**
+ * @summary Whether the unified catalog migration has completed
+ */
+export const getCatalogStatus = async ( options?: RequestInit): Promise<CatalogStatus> => {
+
+  return customFetch<CatalogStatus>(getGetCatalogStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCatalogStatusQueryKey = () => {
+    return [
+    `/api/catalog/status`
+    ] as const;
+    }
+
+
+export const getGetCatalogStatusQueryOptions = <TData = Awaited<ReturnType<typeof getCatalogStatus>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCatalogStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCatalogStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCatalogStatus>>> = ({ signal }) => getCatalogStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCatalogStatus>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCatalogStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getCatalogStatus>>>
+export type GetCatalogStatusQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Whether the unified catalog migration has completed
+ */
+
+export function useGetCatalogStatus<TData = Awaited<ReturnType<typeof getCatalogStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCatalogStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCatalogStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetCatalogComponentsUrl = () => {
+
+
+
+
+  return `/api/catalog/components`
+}
+
+/**
+ * @summary Products allowed as recipe components
+ */
+export const getCatalogComponents = async ( options?: RequestInit): Promise<CatalogComponent[]> => {
+
+  return customFetch<CatalogComponent[]>(getGetCatalogComponentsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCatalogComponentsQueryKey = () => {
+    return [
+    `/api/catalog/components`
+    ] as const;
+    }
+
+
+export const getGetCatalogComponentsQueryOptions = <TData = Awaited<ReturnType<typeof getCatalogComponents>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCatalogComponents>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCatalogComponentsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCatalogComponents>>> = ({ signal }) => getCatalogComponents({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCatalogComponents>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCatalogComponentsQueryResult = NonNullable<Awaited<ReturnType<typeof getCatalogComponents>>>
+export type GetCatalogComponentsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Products allowed as recipe components
+ */
+
+export function useGetCatalogComponents<TData = Awaited<ReturnType<typeof getCatalogComponents>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCatalogComponents>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCatalogComponentsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetCatalogProductProfileUrl = (id: number,) => {
+
+
+
+
+  return `/api/catalog/products/${id}/profile`
+}
+
+export const getCatalogProductProfile = async (id: number, options?: RequestInit): Promise<CatalogProductProfile> => {
+
+  return customFetch<CatalogProductProfile>(getGetCatalogProductProfileUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCatalogProductProfileQueryKey = (id: number,) => {
+    return [
+    `/api/catalog/products/${id}/profile`
+    ] as const;
+    }
+
+
+export const getGetCatalogProductProfileQueryOptions = <TData = Awaited<ReturnType<typeof getCatalogProductProfile>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCatalogProductProfile>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCatalogProductProfileQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCatalogProductProfile>>> = ({ signal }) => getCatalogProductProfile(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCatalogProductProfile>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCatalogProductProfileQueryResult = NonNullable<Awaited<ReturnType<typeof getCatalogProductProfile>>>
+export type GetCatalogProductProfileQueryError = ErrorType<void>
+
+
+
+export function useGetCatalogProductProfile<TData = Awaited<ReturnType<typeof getCatalogProductProfile>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCatalogProductProfile>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCatalogProductProfileQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getUpdateCatalogProductProfileUrl = (id: number,) => {
+
+
+
+
+  return `/api/catalog/products/${id}/profile`
+}
+
+export const updateCatalogProductProfile = async (id: number,
+    catalogProfileUpdate: CatalogProfileUpdate, options?: RequestInit): Promise<CatalogProductProfile> => {
+
+  return customFetch<CatalogProductProfile>(getUpdateCatalogProductProfileUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      catalogProfileUpdate,)
+  }
+);}
+
+
+
+
+export const getUpdateCatalogProductProfileMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCatalogProductProfile>>, TError,{id: number;data: BodyType<CatalogProfileUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateCatalogProductProfile>>, TError,{id: number;data: BodyType<CatalogProfileUpdate>}, TContext> => {
+
+const mutationKey = ['updateCatalogProductProfile'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateCatalogProductProfile>>, {id: number;data: BodyType<CatalogProfileUpdate>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateCatalogProductProfile(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCatalogProductProfileMutationResult = NonNullable<Awaited<ReturnType<typeof updateCatalogProductProfile>>>
+    export type UpdateCatalogProductProfileMutationBody = BodyType<CatalogProfileUpdate>
+    export type UpdateCatalogProductProfileMutationError = ErrorType<void>
+
+    export const useUpdateCatalogProductProfile = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCatalogProductProfile>>, TError,{id: number;data: BodyType<CatalogProfileUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateCatalogProductProfile>>,
+        TError,
+        {id: number;data: BodyType<CatalogProfileUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateCatalogProductProfileMutationOptions(options));
+    }
+
+export const getReplaceCatalogProductRecipeUrl = (id: number,) => {
+
+
+
+
+  return `/api/catalog/products/${id}/recipe`
+}
+
+export const replaceCatalogProductRecipe = async (id: number,
+    catalogRecipeUpdate: CatalogRecipeUpdate, options?: RequestInit): Promise<CatalogProductProfile> => {
+
+  return customFetch<CatalogProductProfile>(getReplaceCatalogProductRecipeUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      catalogRecipeUpdate,)
+  }
+);}
+
+
+
+
+export const getReplaceCatalogProductRecipeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceCatalogProductRecipe>>, TError,{id: number;data: BodyType<CatalogRecipeUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof replaceCatalogProductRecipe>>, TError,{id: number;data: BodyType<CatalogRecipeUpdate>}, TContext> => {
+
+const mutationKey = ['replaceCatalogProductRecipe'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof replaceCatalogProductRecipe>>, {id: number;data: BodyType<CatalogRecipeUpdate>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  replaceCatalogProductRecipe(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReplaceCatalogProductRecipeMutationResult = NonNullable<Awaited<ReturnType<typeof replaceCatalogProductRecipe>>>
+    export type ReplaceCatalogProductRecipeMutationBody = BodyType<CatalogRecipeUpdate>
+    export type ReplaceCatalogProductRecipeMutationError = ErrorType<void>
+
+    export const useReplaceCatalogProductRecipe = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof replaceCatalogProductRecipe>>, TError,{id: number;data: BodyType<CatalogRecipeUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof replaceCatalogProductRecipe>>,
+        TError,
+        {id: number;data: BodyType<CatalogRecipeUpdate>},
+        TContext
+      > => {
+      return useMutation(getReplaceCatalogProductRecipeMutationOptions(options));
     }
 
 export const getGetSalaryReportUrl = (params?: GetSalaryReportParams,) => {

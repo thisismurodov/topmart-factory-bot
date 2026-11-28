@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
 import { syncSalesCatalog } from "./products";
 import { uniqueProductSku } from "../lib/sku";
+import { sellableColumn } from "../lib/catalog-schema";
 
 const VALID_SALE_TYPES = ["dona", "kg"] as const;
 const VALID_CURRENCIES  = ["UZS", "USD"] as const;
@@ -13,9 +14,11 @@ const router: IRouter = Router();
 
 // ── GET all ───────────────────────────────────────────────────────────────────
 router.get("/sales-products", async (_req, res): Promise<void> => {
+  // Cutoverdan keyin savdo ro'yxati faqat `can_be_sold` mahsulotlar (yagona katalog).
+  const col = await sellableColumn();
   const { rows } = await pool.query(
     `SELECT id, name, unit_type AS sale_type, default_sale_price AS default_price, currency_type AS currency, active
-     FROM products WHERE active = TRUE AND in_sales = TRUE ORDER BY name`
+     FROM products WHERE active = TRUE AND ${col} = TRUE ORDER BY name`
   );
 
   const ids = rows.map(r => r.id);
@@ -64,7 +67,13 @@ router.post("/sales-products", async (req, res): Promise<void> => {
   try {
     // Master yozuvda SKU bo'lishi shart — savdo katalogi SKU orqali bog'lanadi.
     const autoSku = await uniqueProductSku(name.trim());
-    const { rows } = await pool.query(
+    const sellCol = await sellableColumn();
+    const client = await pool.connect();
+    let rows: any[];
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('topmart.actor', $1, true)", [`user:${req.userId}`]);
+      ({ rows } = await client.query(
       `INSERT INTO products
          (name, sku, unit_type, rate_type, currency_type, default_sale_price,
           active, in_sales, in_production)
@@ -74,7 +83,15 @@ router.post("/sales-products", async (req, res): Promise<void> => {
              sku = CASE WHEN products.sku <> '' THEN products.sku ELSE EXCLUDED.sku END
        RETURNING id, name, unit_type AS sale_type, default_sale_price AS default_price, currency_type AS currency`,
       [name.trim(), saleType, currency, Number(defaultPrice), autoSku]
-    );
+      ));
+      // Yagona katalog yoqilgan bo'lsa savdo ruxsati ham shu tranzaksiyada (audit trigger bilan).
+      if (sellCol === "can_be_sold") {
+        await client.query("UPDATE products SET can_be_sold=TRUE WHERE id=$1 AND NOT can_be_sold", [rows[0].id]);
+      }
+      await client.query("COMMIT");
+    } catch (e) {
+      await client.query("ROLLBACK"); throw e;
+    } finally { client.release(); }
     const r = rows[0];
     await syncSalesCatalog(r.name);
     res.status(201).json({
@@ -129,9 +146,19 @@ router.put("/sales-products/:id", async (req, res): Promise<void> => {
 router.delete("/sales-products/:id", async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const upd = await pool.query(
-    "UPDATE products SET in_sales=FALSE WHERE id=$1 RETURNING name", [id],
-  );
+  const sellCol = await sellableColumn();
+  const client = await pool.connect();
+  let upd;
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('topmart.actor', $1, true)", [`user:${req.userId}`]);
+    upd = await client.query(
+      `UPDATE products SET in_sales=FALSE${sellCol === "can_be_sold" ? ", can_be_sold=FALSE" : ""} WHERE id=$1 RETURNING name`, [id],
+    );
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK"); throw e;
+  } finally { client.release(); }
   if (upd.rows.length) await syncSalesCatalog(upd.rows[0].name); // faol=0 proyeksiyada
   res.json({ ok: true });
 });
@@ -168,7 +195,7 @@ router.post("/sales-products/:id/tiers", async (req, res): Promise<void> => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const prod = await client.query("SELECT id FROM products WHERE id=$1 AND in_sales=TRUE", [id]);
+    const prod = await client.query(`SELECT id FROM products WHERE id=$1 AND ${await sellableColumn()}=TRUE`, [id]);
     if (!prod.rows.length) { await client.query("ROLLBACK"); res.status(404).json({ error: "Product not found" }); return; }
 
     // Serialize concurrent tier writes per product to keep overlap-check atomic.
@@ -226,7 +253,7 @@ router.get("/sales-products/:id/price", async (req, res): Promise<void> => {
   const qty = Number(req.query.qty) || 0;
 
   const { rows } = await pool.query(
-    "SELECT default_sale_price AS default_price, currency_type AS currency FROM products WHERE id=$1 AND active = TRUE AND in_sales = TRUE", [id]
+    `SELECT default_sale_price AS default_price, currency_type AS currency FROM products WHERE id=$1 AND active = TRUE AND ${await sellableColumn()} = TRUE`, [id]
   );
   if (!rows.length) { res.status(404).json({ error: "Not found" }); return; }
 

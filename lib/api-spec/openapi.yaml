@@ -508,6 +508,108 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
 
+  # ── Yagona katalog (#282): profil, ruxsatlar, ID-retsept ──────────────
+  /catalog/status:
+    get:
+      operationId: getCatalogStatus
+      tags: [products]
+      summary: Whether the unified catalog migration has completed
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogStatus"
+  /catalog/components:
+    get:
+      operationId: getCatalogComponents
+      tags: [products]
+      summary: Products allowed as recipe components
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CatalogComponent"
+        "409":
+          description: Catalog migration has not run yet
+  /catalog/products/{id}/profile:
+    get:
+      operationId: getCatalogProductProfile
+      tags: [products]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogProductProfile"
+        "404":
+          description: Product not found
+        "409":
+          description: Catalog migration has not run yet
+    patch:
+      operationId: updateCatalogProductProfile
+      tags: [products]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogProfileUpdate"
+      responses:
+        "200":
+          description: Saved; change written to audit log in the same transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogProductProfile"
+        "400":
+          description: Invalid input
+        "403":
+          description: Administrator required
+        "404":
+          description: Product not found
+        "409":
+          description: Catalog migration has not run yet
+  /catalog/products/{id}/recipe:
+    put:
+      operationId: replaceCatalogProductRecipe
+      tags: [products]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CatalogRecipeUpdate"
+      responses:
+        "200":
+          description: Saved; every change audited in the same transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogProductProfile"
+        "400":
+          description: Invalid input
+        "403":
+          description: Administrator required
+        "404":
+          description: Product not found
+        "409":
+          description: Catalog migration has not run yet
+        "422":
+          description: Component not allowed or unit mismatch
+
   # ── Salary ────────────────────────────────────────────────────────────
   /salary/report:
     get:
@@ -2129,6 +2231,95 @@ paths:
 
 components:
   schemas:
+    CatalogStatus:
+      type: object
+      required: [ready]
+      properties:
+        ready:
+          type: boolean
+    CatalogProductKind:
+      type: string
+      enum: [RAW_MATERIAL, SEMI_FINISHED, FINISHED_GOOD]
+    CatalogComponent:
+      type: object
+      required: [id, name, unitType, productKind]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        unitType: {type: string}
+        productKind:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/CatalogProductKind"
+    CatalogRecipeLine:
+      type: object
+      required: [id, componentProductId, componentName, qtyPerUnit, unit]
+      properties:
+        id: {type: integer}
+        componentProductId: {type: integer}
+        componentName: {type: string}
+        qtyPerUnit: {type: number}
+        unit:
+          type: string
+          enum: [kg, dona, metr]
+    CatalogProductProfile:
+      type: object
+      required: [id, name, unitType, productKind, canBeSold, canBeUsedInProduction, canBeUsedAsSemiFinished,
+                 standardText, technicalRequirements, unitWeightKg, normOutputPerInput, wastePct, recipe]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        unitType: {type: string}
+        productKind:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/CatalogProductKind"
+        canBeSold: {type: boolean}
+        canBeUsedInProduction: {type: boolean}
+        canBeUsedAsSemiFinished: {type: boolean}
+        standardText: {type: string, nullable: true}
+        technicalRequirements: {type: string, nullable: true}
+        unitWeightKg: {type: number, nullable: true}
+        normOutputPerInput: {type: number, nullable: true}
+        wastePct: {type: number, nullable: true}
+        recipe:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogRecipeLine"
+    CatalogProfileUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        productKind:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/CatalogProductKind"
+        canBeSold: {type: boolean}
+        canBeUsedInProduction: {type: boolean}
+        canBeUsedAsSemiFinished: {type: boolean}
+        standardText: {type: string, nullable: true, maxLength: 4000}
+        technicalRequirements: {type: string, nullable: true, maxLength: 4000}
+        unitWeightKg: {type: number, nullable: true, exclusiveMinimum: true, minimum: 0}
+        normOutputPerInput: {type: number, nullable: true, exclusiveMinimum: true, minimum: 0}
+        wastePct: {type: number, nullable: true, minimum: 0, maximum: 99.999}
+    CatalogRecipeUpdate:
+      type: object
+      required: [lines]
+      additionalProperties: false
+      properties:
+        lines:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [componentProductId, qtyPerUnit, unit]
+            additionalProperties: false
+            properties:
+              componentProductId: {type: integer, minimum: 1}
+              qtyPerUnit: {type: number, exclusiveMinimum: true, minimum: 0}
+              unit:
+                type: string
+                enum: [kg, dona, metr]
     BotVisibilityInput:
       type: object
       required: [visible, expectedVisible]

@@ -225,6 +225,9 @@ router.post("/sales", async (req, res): Promise<void> => {
     if (!resolved.found) {
       res.status(400).json({ error: `Mahsulot topilmadi: ${it.productName}` }); return;
     }
+    if (!resolved.sellable) {
+      res.status(400).json({ error: `Mahsulot sotuvga ruxsat etilmagan: ${it.productName}` }); return;
+    }
     resolvedItems.push({
       productName: String(it.productName).slice(0, 120),
       saleType:    resolved.saleType,

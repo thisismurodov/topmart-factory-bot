@@ -1,4 +1,5 @@
 import { pool } from "@workspace/db";
+import { sellableColumn } from "./catalog-schema";
 
 // Server-authoritative tier-price resolver. Given a product name and a quantity,
 // returns the price + currency that MUST be stored on the sale item — selecting the
@@ -11,18 +12,23 @@ export interface ResolvedPrice {
   currency: string;
   saleType: string;
   fromTier: boolean;
+  /** Savdoga ruxsat: cutoverdan keyin `can_be_sold`, oldin har doim true (eski xulq). */
+  sellable: boolean;
 }
 
 export async function resolveProductPrice(
   productName: string,
   quantity: number,
 ): Promise<ResolvedPrice> {
+  const col = await sellableColumn();
   const p = await pool.query(
-    "SELECT id, unit_type, default_sale_price, currency_type FROM products WHERE name=$1",
+    `SELECT id, unit_type, default_sale_price, currency_type,
+            ${col === "can_be_sold" ? "can_be_sold" : "TRUE"} AS sellable
+       FROM products WHERE name=$1`,
     [productName],
   );
   if (!p.rows.length) {
-    return { found: false, unitPrice: 0, currency: "USD", saleType: "dona", fromTier: false };
+    return { found: false, unitPrice: 0, currency: "USD", saleType: "dona", fromTier: false, sellable: false };
   }
   const prod = p.rows[0];
 
@@ -40,6 +46,7 @@ export async function resolveProductPrice(
         currency: t.rows[0].currency,
         saleType: prod.unit_type,
         fromTier: true,
+        sellable: prod.sellable === true,
       };
     }
   }
@@ -50,5 +57,6 @@ export async function resolveProductPrice(
     currency: prod.currency_type,
     saleType: prod.unit_type,
     fromTier: false,
+    sellable: prod.sellable === true,
   };
 }

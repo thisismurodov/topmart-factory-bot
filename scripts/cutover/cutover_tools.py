@@ -42,6 +42,26 @@ NAME_COLUMNS = [
     ("distribution", "vehicle_replenishment_requests", "product_name"),
     ("distribution", "vehicle_reconciliation_items", "product_name"),
 ]
+# Qabul sharti 1 uchun MAJBURIY product_id ustunlari: (sxema, jadval, nom ustuni, product_id ustuni).
+# migrate_catalog.LEDGER_COLUMNS bilan bir xil bo'lishi shart (test tekshiradi).
+REQUIRED_PRODUCT_ID = [
+    ("public", "inventory", "product", "product_id"),
+    ("public", "stock_movements", "product", "product_id"),
+    ("public", "batches", "product", "product_id"),
+    ("public", "sales", "product", "product_id"),
+    ("public", "sale_items", "product_name", "product_id"),
+    ("public", "wip_movements", "product", "product_id"),
+    ("public", "wip_movements", "raw_material", "raw_material_product_id"),
+    ("public", "product_materials", "product_name", "product_id"),
+    ("public", "production_labels", "product_name", "product_id"),
+    ("public", "packer_product_assignments", "product_name", "product_id"),
+    ("distribution", "vehicle_handoff_items", "product_name", "product_id"),
+    ("distribution", "vehicle_sale_allocations", "product_name", "product_id"),
+    ("distribution", "vehicle_stock_targets", "product_name", "product_id"),
+    ("distribution", "vehicle_return_items", "product_name", "product_id"),
+    ("distribution", "vehicle_replenishment_requests", "product_name", "product_id"),
+    ("distribution", "vehicle_reconciliation_items", "product_name", "product_id"),
+]
 # Tarixiy hisobotlar: migratsiyadan oldin va keyin bir xil natija berishi shart.
 HISTORY_QUERIES = {
     "sales_by_month_currency": """
@@ -298,40 +318,55 @@ def reconcile_markdown(rep: dict, title: str) -> str:
 
 
 # ── qabul shartlari ────────────────────────────────────────────────────────
-def acceptance(conn, pre: dict, post_fp: dict) -> list[dict]:
+def acceptance(conn, pre: dict, post_fp: dict, evidence: dict | None = None) -> list[dict]:
     res = []
 
     def add(n, title, status, detail):
         res.append({"n": n, "title": title, "status": status, "detail": detail})
 
-    # 1. Bitta mahsulot — bitta product_id
+    # 1. Bitta mahsulot — bitta product_id. Majburiy ustunlar ro'yxati aniq
+    # (REQUIRED_PRODUCT_ID): mavjud jadvalda ustun yo'q bo'lsa — jim o'tkazilmaydi.
     dups = _q(conn, """SELECT lower(regexp_replace(name, '\\s+', ' ', 'g')) k, count(*) n
                          FROM public.products GROUP BY 1 HAVING count(*) > 1""")
-    pid_tables = [(s, t) for s, t, _ in NAME_COLUMNS if _table_exists(conn, s, t)]
-    have_pid = [f"{s}.{t}" for s, t in pid_tables if _column_exists(conn, s, t, "product_id")]
-    if not _column_exists(conn, "public", "inventory", "product_id"):
-        add(1, "Bitta mahsulot uchun bitta product_id", "PENDING",
-            f"Yangi sxema (#282) hali yo'q: inventory.product_id ustuni mavjud emas. Hozirgi katalog dublikatlari: {len(dups)}.")
+    migrated = _migration_complete(conn)
+    missing_cols, nulls, checked, absent = [], {}, [], []
+    for s, t, name_col, pid in REQUIRED_PRODUCT_ID:
+        if not _table_exists(conn, s, t):
+            absent.append(f"{s}.{t}")
+            continue
+        if not _column_exists(conn, s, t, pid):
+            missing_cols.append(f"{s}.{t}.{pid}")
+            continue
+        checked.append(f"{s}.{t}.{pid}")
+        n = _q(conn, f'SELECT count(*) n FROM "{s}"."{t}" WHERE "{name_col}" IS NOT NULL AND "{pid}" IS NULL')[0]["n"]
+        if n:
+            nulls[f"{s}.{t}.{pid}"] = n
+    detail = (f"dublikatlar={len(dups)}; yo'q ustunlar={missing_cols or 'yo‘q'}; product_id bo'sh={nulls or 'yo‘q'}; "
+              f"tekshirildi={len(checked)}/{len(REQUIRED_PRODUCT_ID)}; jadval mavjud emas={absent or 'yo‘q'}; "
+              f"migratsiya 99_complete={'ha' if migrated else 'yo‘q'}")
+    if not checked and not migrated:
+        add(1, "Bitta mahsulot uchun bitta product_id", "PENDING", "Yangi sxema (#282) hali qo'llanmagan. " + detail)
+    elif dups or missing_cols or nulls or not migrated:
+        add(1, "Bitta mahsulot uchun bitta product_id", "FAIL", "Qisman migratsiya yoki bo'sh product_id. " + detail)
     else:
-        nulls = {}
-        for s, t in pid_tables:
-            if _column_exists(conn, s, t, "product_id"):
-                n = _q(conn, f'SELECT count(*) n FROM "{s}"."{t}" WHERE product_id IS NULL')[0]["n"]
-                if n:
-                    nulls[f"{s}.{t}"] = n
-        ok = not dups and not nulls
-        add(1, "Bitta mahsulot uchun bitta product_id", "PASS" if ok else "FAIL",
-            f"dublikatlar={len(dups)}, product_id bo'sh qatorlar={nulls}, product_id bor jadvallar={have_pid}")
+        add(1, "Bitta mahsulot uchun bitta product_id", "PASS", detail)
 
-    # 2. Bitta operatsiya — bitta harakat (idempotency kaliti va yagona yozish xizmati)
+    # 2. Bitta operatsiya — bitta harakat. Faqat ilova darajasidagi replay /
+    # harakatlar soni testi dalili bilan PASS bo'ladi (#283); dublikat yo'qligi yetarli emas.
+    ev = evidence or {}
+    dup_keys = None
     if _column_exists(conn, "public", "stock_movements", "idempotency_key"):
-        d = _q(conn, """SELECT count(*) n FROM (SELECT idempotency_key FROM public.stock_movements
+        dup_keys = _q(conn, """SELECT count(*) n FROM (SELECT idempotency_key FROM public.stock_movements
                          WHERE idempotency_key IS NOT NULL GROUP BY 1 HAVING count(*)>1) x""")[0]["n"]
-        add(2, "Bitta operatsiya uchun bitta stock movement", "PASS" if d == 0 else "FAIL",
-            f"takrorlangan idempotency kalitlari: {d}")
+    if dup_keys:
+        add(2, "Bitta operatsiya uchun bitta stock movement", "FAIL", f"takrorlangan idempotency kalitlari: {dup_keys}")
+    elif ev.get("operation_count") == "PASS" and dup_keys == 0:
+        add(2, "Bitta operatsiya uchun bitta stock movement", "PASS",
+            "harakatlar soni testi dalili PASS; takrorlangan kalit yo'q")
     else:
         add(2, "Bitta operatsiya uchun bitta stock movement", "PENDING",
-            "Yagona yozish xizmati va idempotency kaliti (#283) hali yo'q.")
+            f"Dalil yo'q: harakatlar soni testi (operation_count) natijasi talab qilinadi; idempotency ustuni "
+            f"{'bor' if dup_keys is not None else 'yo‘q'}. #283.")
 
     # 3. Umumiy va konteyner qoldiqlari mos
     raw_rows = _q(conn, """SELECT r.name, r.current_stock,
@@ -360,11 +395,21 @@ def acceptance(conn, pre: dict, post_fp: dict) -> list[dict]:
     add(6, "Tarixiy hisobotlar saqlanadi", "PASS" if not changed else "FAIL",
         f"{len(pre['history'])} ta hisobot so'rovi oldin/keyin solishtirildi; farq: {changed or 'yo‘q'}")
 
-    # 7. Takroriy so'rov qoldiqni ikki marta o'zgartirmaydi — migratsiya qayta
-    # ishga tushirilishi rehearse.sh da tekshiriladi; ilova darajasi #283 da.
-    add(7, "Takroriy so'rovlar qoldiqni ikki marta o'zgartirmaydi", "SEE_RERUN",
-        "Migratsiyani qayta ishga tushirish fingerprinti rehearse.sh da; ilova idempotency testi #283 da.")
+    # 7. Takroriy so'rov qoldiqni ikki marta o'zgartirmaydi. Migratsiyani qayta
+    # ishga tushirish (migration_rerun_noop) BU SHART UCHUN DALIL EMAS — faqat ilova
+    # replay testi (bir xil so'rov ikki marta → bitta harakat) dalili qabul qilinadi.
+    if ev.get("replay") == "PASS":
+        add(7, "Takroriy so'rovlar qoldiqni ikki marta o'zgartirmaydi", "PASS", "replay testi dalili PASS")
+    else:
+        add(7, "Takroriy so'rovlar qoldiqni ikki marta o'zgartirmaydi", "PENDING",
+            "Dalil yo'q: ilova replay testi (replay) natijasi talab qilinadi (#283).")
     return res
+
+
+def _migration_complete(conn) -> bool:
+    if not _table_exists(conn, "public", "migration_runs"):
+        return False
+    return bool(_q(conn, "SELECT 1 FROM public.migration_runs WHERE step='99_complete'"))
 
 
 def _old_write_guards(conn) -> dict:
@@ -386,6 +431,7 @@ def main() -> None:
     ap.add_argument("--out")
     ap.add_argument("--out-md")
     ap.add_argument("--title", default="Reconciliation hisoboti")
+    ap.add_argument("--evidence", help="ilova testlari dalili JSON: {operation_count: PASS, replay: PASS}")
     a = ap.parse_args()
     dump = lambda obj, path: json.dump(obj, open(path, "w"), default=_jsonable, ensure_ascii=False, indent=1)
     if a.cmd == "diff":
@@ -404,7 +450,8 @@ def main() -> None:
         # Qoldiq farqi = qat'iy xato (4). Rehearse.sh buni FAIL deb hisoblaydi.
         sys.exit(4 if rep["summary"]["inventory_mismatches"] else 0)
     elif a.cmd == "acceptance":
-        res = acceptance(conn, json.load(open(a.pre)), fingerprint(conn))
+        ev = json.load(open(a.evidence)) if a.evidence else None
+        res = acceptance(conn, json.load(open(a.pre)), fingerprint(conn), ev)
         dump(res, a.out)
         for r in res:
             print(f"  [{r['status']}] {r['n']}. {r['title']} — {r['detail']}")

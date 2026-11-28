@@ -5,6 +5,110 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+export interface CatalogStatus {
+  ready: boolean;
+}
+
+export type CatalogProductKind = typeof CatalogProductKind[keyof typeof CatalogProductKind];
+
+
+export const CatalogProductKind = {
+  RAW_MATERIAL: 'RAW_MATERIAL',
+  SEMI_FINISHED: 'SEMI_FINISHED',
+  FINISHED_GOOD: 'FINISHED_GOOD',
+} as const;
+
+export interface CatalogComponent {
+  id: number;
+  name: string;
+  unitType: string;
+  productKind: CatalogProductKind | null;
+}
+
+export type CatalogRecipeLineUnit = typeof CatalogRecipeLineUnit[keyof typeof CatalogRecipeLineUnit];
+
+
+export const CatalogRecipeLineUnit = {
+  kg: 'kg',
+  dona: 'dona',
+  metr: 'metr',
+} as const;
+
+export interface CatalogRecipeLine {
+  id: number;
+  componentProductId: number;
+  componentName: string;
+  qtyPerUnit: number;
+  unit: CatalogRecipeLineUnit;
+}
+
+export interface CatalogProductProfile {
+  id: number;
+  name: string;
+  unitType: string;
+  productKind: CatalogProductKind | null;
+  canBeSold: boolean;
+  canBeUsedInProduction: boolean;
+  canBeUsedAsSemiFinished: boolean;
+  standardText: string | null;
+  technicalRequirements: string | null;
+  unitWeightKg: number | null;
+  normOutputPerInput: number | null;
+  wastePct: number | null;
+  recipe: CatalogRecipeLine[];
+}
+
+export interface CatalogProfileUpdate {
+  productKind?: CatalogProductKind | null;
+  canBeSold?: boolean;
+  canBeUsedInProduction?: boolean;
+  canBeUsedAsSemiFinished?: boolean;
+  /** @maxLength 4000 */
+  standardText?: string | null;
+  /** @maxLength 4000 */
+  technicalRequirements?: string | null;
+  /**
+     * @minimum 0
+     * @exclusiveMinimum true
+     */
+  unitWeightKg?: number | null;
+  /**
+     * @minimum 0
+     * @exclusiveMinimum true
+     */
+  normOutputPerInput?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 99.999
+     */
+  wastePct?: number | null;
+}
+
+export type CatalogRecipeUpdateLinesItemUnit = typeof CatalogRecipeUpdateLinesItemUnit[keyof typeof CatalogRecipeUpdateLinesItemUnit];
+
+
+export const CatalogRecipeUpdateLinesItemUnit = {
+  kg: 'kg',
+  dona: 'dona',
+  metr: 'metr',
+} as const;
+
+export type CatalogRecipeUpdateLinesItem = {
+  /** @minimum 1 */
+  componentProductId: number;
+  /**
+     * @minimum 0
+     * @exclusiveMinimum true
+     */
+  qtyPerUnit: number;
+  unit: CatalogRecipeUpdateLinesItemUnit;
+};
+
+export interface CatalogRecipeUpdate {
+  /** @maxItems 100 */
+  lines: CatalogRecipeUpdateLinesItem[];
+}
+
 export interface BotVisibilityInput {
   visible: boolean;
   expectedVisible: boolean;

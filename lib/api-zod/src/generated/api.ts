@@ -385,6 +385,147 @@ export const DeleteProductResponse = zod.object({
 
 
 /**
+ * @summary Whether the unified catalog migration has completed
+ */
+export const GetCatalogStatusResponse = zod.object({
+  "ready": zod.boolean()
+})
+
+
+/**
+ * @summary Products allowed as recipe components
+ */
+export const GetCatalogComponentsResponseItem = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "unitType": zod.string(),
+  "productKind": zod.enum(['RAW_MATERIAL', 'SEMI_FINISHED', 'FINISHED_GOOD']).nullable()
+})
+export const GetCatalogComponentsResponse = zod.array(GetCatalogComponentsResponseItem)
+
+
+export const GetCatalogProductProfileParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetCatalogProductProfileResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "unitType": zod.string(),
+  "productKind": zod.enum(['RAW_MATERIAL', 'SEMI_FINISHED', 'FINISHED_GOOD']).nullable(),
+  "canBeSold": zod.boolean(),
+  "canBeUsedInProduction": zod.boolean(),
+  "canBeUsedAsSemiFinished": zod.boolean(),
+  "standardText": zod.string().nullable(),
+  "technicalRequirements": zod.string().nullable(),
+  "unitWeightKg": zod.number().nullable(),
+  "normOutputPerInput": zod.number().nullable(),
+  "wastePct": zod.number().nullable(),
+  "recipe": zod.array(zod.object({
+  "id": zod.number(),
+  "componentProductId": zod.number(),
+  "componentName": zod.string(),
+  "qtyPerUnit": zod.number(),
+  "unit": zod.enum(['kg', 'dona', 'metr'])
+}))
+})
+
+
+export const UpdateCatalogProductProfileParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const updateCatalogProductProfileBodyStandardTextMax = 4000;
+
+export const updateCatalogProductProfileBodyTechnicalRequirementsMax = 4000;
+
+export const updateCatalogProductProfileBodyUnitWeightKgExclusiveMin = 0;
+
+export const updateCatalogProductProfileBodyNormOutputPerInputExclusiveMin = 0;
+
+export const updateCatalogProductProfileBodyWastePctMin = 0;
+export const updateCatalogProductProfileBodyWastePctMax = 99.999;
+
+
+
+export const UpdateCatalogProductProfileBody = zod.object({
+  "productKind": zod.enum(['RAW_MATERIAL', 'SEMI_FINISHED', 'FINISHED_GOOD']).nullish(),
+  "canBeSold": zod.boolean().optional(),
+  "canBeUsedInProduction": zod.boolean().optional(),
+  "canBeUsedAsSemiFinished": zod.boolean().optional(),
+  "standardText": zod.string().max(updateCatalogProductProfileBodyStandardTextMax).nullish(),
+  "technicalRequirements": zod.string().max(updateCatalogProductProfileBodyTechnicalRequirementsMax).nullish(),
+  "unitWeightKg": zod.number().gt(updateCatalogProductProfileBodyUnitWeightKgExclusiveMin).nullish(),
+  "normOutputPerInput": zod.number().gt(updateCatalogProductProfileBodyNormOutputPerInputExclusiveMin).nullish(),
+  "wastePct": zod.number().min(updateCatalogProductProfileBodyWastePctMin).max(updateCatalogProductProfileBodyWastePctMax).nullish()
+})
+
+export const UpdateCatalogProductProfileResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "unitType": zod.string(),
+  "productKind": zod.enum(['RAW_MATERIAL', 'SEMI_FINISHED', 'FINISHED_GOOD']).nullable(),
+  "canBeSold": zod.boolean(),
+  "canBeUsedInProduction": zod.boolean(),
+  "canBeUsedAsSemiFinished": zod.boolean(),
+  "standardText": zod.string().nullable(),
+  "technicalRequirements": zod.string().nullable(),
+  "unitWeightKg": zod.number().nullable(),
+  "normOutputPerInput": zod.number().nullable(),
+  "wastePct": zod.number().nullable(),
+  "recipe": zod.array(zod.object({
+  "id": zod.number(),
+  "componentProductId": zod.number(),
+  "componentName": zod.string(),
+  "qtyPerUnit": zod.number(),
+  "unit": zod.enum(['kg', 'dona', 'metr'])
+}))
+})
+
+
+export const ReplaceCatalogProductRecipeParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+
+export const replaceCatalogProductRecipeBodyLinesItemQtyPerUnitExclusiveMin = 0;
+
+export const replaceCatalogProductRecipeBodyLinesMax = 100;
+
+
+
+export const ReplaceCatalogProductRecipeBody = zod.object({
+  "lines": zod.array(zod.object({
+  "componentProductId": zod.number().min(1),
+  "qtyPerUnit": zod.number().gt(replaceCatalogProductRecipeBodyLinesItemQtyPerUnitExclusiveMin),
+  "unit": zod.enum(['kg', 'dona', 'metr'])
+})).max(replaceCatalogProductRecipeBodyLinesMax)
+})
+
+export const ReplaceCatalogProductRecipeResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "unitType": zod.string(),
+  "productKind": zod.enum(['RAW_MATERIAL', 'SEMI_FINISHED', 'FINISHED_GOOD']).nullable(),
+  "canBeSold": zod.boolean(),
+  "canBeUsedInProduction": zod.boolean(),
+  "canBeUsedAsSemiFinished": zod.boolean(),
+  "standardText": zod.string().nullable(),
+  "technicalRequirements": zod.string().nullable(),
+  "unitWeightKg": zod.number().nullable(),
+  "normOutputPerInput": zod.number().nullable(),
+  "wastePct": zod.number().nullable(),
+  "recipe": zod.array(zod.object({
+  "id": zod.number(),
+  "componentProductId": zod.number(),
+  "componentName": zod.string(),
+  "qtyPerUnit": zod.number(),
+  "unit": zod.enum(['kg', 'dona', 'metr'])
+}))
+})
+
+
+/**
  * @summary Monthly salary report
  */
 export const GetSalaryReportQueryParams = zod.object({

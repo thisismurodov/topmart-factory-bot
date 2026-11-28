@@ -15,4 +15,4 @@ description: Durable decisions for the single-system cutover write freeze and ro
 **Why:** `--clean` leaves migration-created objects behind and drops the freeze triggers mid-restore. Because the backup is taken after the freeze, the restored DB opens already frozen.
 
 **Rule:** A rehearsal only authorizes asking for GO when its verdict is CUTOVER-READY. INFRA-ONLY, meaning no migration yet or pending acceptance checks, is not enough.
-**Why:** the completion review rejected an earlier run that reported "FAIL 0" next to a failing acceptance check.
+**Why:** pending acceptance checks mean the cutover result is not yet proven against real data.

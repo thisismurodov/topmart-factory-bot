@@ -75,3 +75,4 @@
 - [Railway deploy pause & bot env vars](railway-deploy-pause.md) — bot vars live per Railway service; deploys may be paused on Free/Hobby, verify a new deployment appears.
 - [Sanoqda nom almashtirish](physical-count-name-replacement.md) — sanalgan konteynerda eski nomlar o‘chiriladi, sanoq nomlari kg+qop soni bilan qo‘yiladi; profilni egasi to‘ldiradi.
 - [Cutover maintenance mode](cutover-maintenance-mode.md) — write freeze = system_mode flag + DB guard trigger; init sessions exempt via topmart.cutover_writer; 5 prod writers.
+- [Unified catalog migration gate](catalog-migration-gate.md) — catalog schema only via migration after owner GO; no fuzzy/unit-mismatch links; raw rows use approved raw mapping.

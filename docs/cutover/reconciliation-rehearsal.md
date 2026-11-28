@@ -1,4 +1,4 @@
-# Reconciliation hisoboti — repetitsiya 20261128-041737
+# Reconciliation hisoboti — repetitsiya 20261128-044416
 
 Manba: production bazaning read-only nusxasi (lokal klon). Prod bazaga hech narsa yozilmagan.
 
@@ -6,10 +6,10 @@ Manba: production bazaning read-only nusxasi (lokal klon). Prod bazaga hech nars
 
 - Ombor qatorlari (joy × mahsulot): **359**, oldin/keyin farq qilgan: **0**
 - Jami kg: oldin 223118.6110481310136060 → keyin 223118.6110481310136060; jami dona/qop: 305441.000 → 305441.000
-- Xomashyo katalogi: 24 ta; moslik: EXACT 12, REVIEW_UNIT_OR_DUP 1, REVIEW_NORMALIZED 0, REVIEW_SIMILAR 0, NEW_PRODUCT 11
+- Xomashyo katalogi: 24 ta; moslik: EXACT 23, REVIEW_UNIT_OR_DUP 1, REVIEW_NORMALIZED 0, REVIEW_SIMILAR 0, NEW_PRODUCT 0
 - Qo'lda tekshirish ro'yxati: **1** ta nom
 - Katalog ichidagi yozilishi farqli dublikatlar: **0**
-- Ledgerda bor, lekin mahsulot katalogida yo'q nomlar: **153** nom, 3510 qator
+- Ledgerda bor, lekin mahsulot katalogida yo'q nomlar: **142** nom, 3443 qator
 
 ## 1. Qo'lda tekshirish ro'yxati (avtomatik birlashtirilmaydi)
 
@@ -19,17 +19,6 @@ Manba: production bazaning read-only nusxasi (lokal klon). Prod bazaga hech nars
 
 Yangi mahsulot sifatida ochiladigan xomashyolar (katalogda o'xshashi yo'q):
 
-- FDY Polyester (Raw)
-- Polipropilen CF 1000D Ko'k
-- Polipropilen CF 1000D Oq
-- Polipropilen CF 1000D Qizil
-- Polipropilen CF 1000D Qora
-- Polipropilen CF 1000D Sariq
-- Polipropilen CF 1000D Yashil
-- Polipropilen CF 1500D Ko'k
-- Polipropilen CF 1500D Qizil
-- Polipropilen CF 1500D Qora
-- Polipropilen CF 1500D Sariq
 
 ## 2. Konteyner qoldig'i va xomashyo ustuni farqi
 
@@ -73,17 +62,11 @@ Yangi mahsulot sifatida ochiladigan xomashyolar (katalogda o'xshashi yo'q):
 | public.production_labels.product_name | Nuxta qizil o’rta | 145 | yo‘q |  |
 | public.stock_movements.product | Sariq Arqon Ikki Qavat | 43 | yo‘q |  |
 | public.batches.product | Sariq Arqon Ikki Qavat | 42 | yo‘q |  |
-| public.stock_movements.product | Polipropilen CF 1000D Oq | 11 | ha |  |
 | public.sale_items.product_name | PP 2 x 1500 OQ | 10 | yo‘q |  |
-| public.stock_movements.product | Polipropilen CF 1500D Ko'k | 8 | ha |  |
-| public.stock_movements.product | Polipropilen CF 1500D Qizil | 7 | ha |  |
 | public.sale_items.product_name | Shlanka PP / Oq | 6 | yo‘q |  |
 | public.stock_movements.product | PP 2 X 1500 / OQ | 6 | yo‘q |  |
-| public.stock_movements.product | Polipropilen CF 1000D Qizil | 6 | ha |  |
-| public.stock_movements.product | Polipropilen CF 1500D Sariq | 6 | ha |  |
 | public.sale_items.product_name | PP 2 X 1500 / OQ | 5 | yo‘q |  |
 | public.sale_items.product_name | Ikki Qavatli Arqon Oq Pp | 5 | yo‘q |  |
-| public.stock_movements.product | Polipropilen CF 1000D Ko'k | 5 | ha |  |
 | public.stock_movements.product | Ikki Qavat Arqon / 4 kg | 5 | yo‘q |  |
 | public.stock_movements.product | Polyamide 144 | 5 | yo‘q |  |
 | public.stock_movements.product | Ikki Qavat Arqon / 5 kg | 5 | yo‘q |  |
@@ -93,7 +76,6 @@ Yangi mahsulot sifatida ochiladigan xomashyolar (katalogda o'xshashi yo'q):
 | public.stock_movements.product | Nuxta Rangli Katta | 4 | yo‘q |  |
 | public.stock_movements.product | Passport Strupa 24 talik | 4 | yo‘q |  |
 | public.stock_movements.product | Ikki Qavat Arqon / 6 kg | 4 | yo‘q |  |
-| public.stock_movements.product | Polipropilen CF 1500D Qora | 4 | ha |  |
 | public.stock_movements.product | Alpinist 16 mm | 4 | yo‘q |  |
 | public.stock_movements.product | Polyamide 144 oq TWS | 4 | yo‘q |  |
 | public.stock_movements.product | Passport Strupa 16 talik | 4 | yo‘q |  |
@@ -116,7 +98,6 @@ Yangi mahsulot sifatida ochiladigan xomashyolar (katalogda o'xshashi yo'q):
 | public.inventory.product | Sariq Arqon Ikki Qavat | 2 | yo‘q |  |
 | public.inventory.product | Ikki Qavat Arqon / 4 kg | 2 | yo‘q |  |
 | public.inventory.product | Ikki Qavat Arqon / 6 kg | 2 | yo‘q |  |
-| public.inventory.product | Polipropilen CF 1500D Qora | 2 | ha |  |
 | public.inventory.product | Ikki Qavat Arqon / 5 kg | 2 | yo‘q |  |
 | public.inventory.product | Sholcha Oq | 2 | yo‘q |  |
 | public.sale_items.product_name | Shlanka FDY/Yashil | 2 | yo‘q |  |
@@ -134,10 +115,7 @@ Yangi mahsulot sifatida ochiladigan xomashyolar (katalogda o'xshashi yo'q):
 | public.stock_movements.product | Toshkent Arqon 10 mm Yashil | 2 | yo‘q |  |
 | public.stock_movements.product | Toshkent Arqon 14 mm Qora | 2 | yo‘q |  |
 | public.stock_movements.product | Rossiya Tros | 2 | yo‘q |  |
-| public.stock_movements.product | Polipropilen CF 1000D Sariq | 2 | ha |  |
 | public.stock_movements.product | Toshkent Oq 16 mm Ichi Oq PP TWS — 50 metr | 2 | yo‘q |  |
-| public.stock_movements.product | Polipropilen CF 1000D Qora | 2 | ha |  |
-| public.stock_movements.product | FDY Polyester (Raw) | 2 | ha |  |
 | public.stock_movements.product | Ustki 187 TWS Oq ichki Zubr 16 mm Arqon | 2 | yo‘q |  |
 | public.stock_movements.product | Ustki Gilam Ichki Sariq Polyamide | 2 | yo‘q |  |
 | public.stock_movements.product | Nuxta qizil o’rta | 2 | yo‘q |  |
@@ -147,7 +125,6 @@ Yangi mahsulot sifatida ochiladigan xomashyolar (katalogda o'xshashi yo'q):
 | public.stock_movements.product | Shlanka FDY / QIzil | 2 | yo‘q |  |
 | public.stock_movements.product | Ustki Oq TWS ichki Polyamide Oq Arqon | 2 | yo‘q |  |
 | public.stock_movements.product | Strupa Sari | 2 | yo‘q |  |
-| public.stock_movements.product | Polipropilen CF 1000D Yashil | 2 | ha |  |
 | public.stock_movements.product | Toshkent Arqon 14 mm Oq — 100 metr | 2 | yo‘q |  |
 | public.stock_movements.product | FDY Tros Aralash | 2 | yo‘q |  |
 | public.stock_movements.product | Neylon 210D / 60 | 2 | yo‘q |  |
@@ -195,15 +172,9 @@ Yangi mahsulot sifatida ochiladigan xomashyolar (katalogda o'xshashi yo'q):
 | public.batches.product | Reja ip Sapojniy 30 gramm | 1 | yo‘q |  |
 | public.inventory.product | Shlanka FDY/Yashil | 1 | yo‘q |  |
 | public.inventory.product | Shlanka FDY/ Ko'k | 1 | yo‘q |  |
-| public.inventory.product | Polipropilen CF 1500D Qizil | 1 | ha |  |
 | public.inventory.product | Qop ip - 120 talik | 1 | yo‘q |  |
-| public.inventory.product | Polipropilen CF 1500D Ko'k | 1 | ha |  |
 | public.inventory.product | Ikki Qavat Arqon Rangli | 1 | yo‘q |  |
 | public.inventory.product | Nuxta Rangli Katta | 1 | yo‘q |  |
-| public.inventory.product | Polipropilen CF 1500D Sariq | 1 | ha |  |
-| public.inventory.product | Polipropilen CF 1000D Sariq | 1 | ha |  |
-| public.inventory.product | Polipropilen CF 1000D Qora | 1 | ha |  |
-| public.inventory.product | FDY Polyester (Raw) | 1 | ha |  |
 | public.inventory.product | PP 2 X 1500 / OQ | 1 | yo‘q |  |
 | public.inventory.product | Qop ip - 80 talik | 1 | yo‘q |  |
 | public.inventory.product | Sholcha | 1 | yo‘q |  |
@@ -215,19 +186,15 @@ Yangi mahsulot sifatida ochiladigan xomashyolar (katalogda o'xshashi yo'q):
 | public.inventory.product | Shlanka FDY / QIzil | 1 | yo‘q |  |
 | public.inventory.product | PP 2 X 1500 / Qizil | 1 | yo‘q |  |
 | public.inventory.product | Polyamide 144 | 1 | yo‘q |  |
-| public.inventory.product | Polipropilen CF 1000D Oq | 1 | ha |  |
 | public.inventory.product | Strupa Sari | 1 | yo‘q |  |
-| public.inventory.product | Polipropilen CF 1000D Yashil | 1 | ha |  |
 | public.inventory.product | Nuxta qizil kichik | 1 | yo‘q |  |
 | public.inventory.product | Polyamide Cord 0.3mm | 1 | yo‘q |  |
-| public.inventory.product | Polipropilen CF 1000D Qizil | 1 | ha |  |
 | public.inventory.product | Shlanka FDY / OQ | 1 | yo‘q |  |
 | public.inventory.product | Reja ip PP / 50 gr | 1 | yo‘q |  |
 | public.inventory.product | Shlanka PP / Rangli | 1 | yo‘q |  |
 | public.inventory.product | Kurtka Tros 4-5 kg | 1 | yo‘q |  |
 | public.inventory.product | 5 mm Gibrid Lenta | 1 | yo‘q |  |
 | public.inventory.product | Qora Rang | 1 | yo‘q |  |
-| public.inventory.product | Polipropilen CF 1000D Ko'k | 1 | ha |  |
 | public.inventory.product | Shlanka PP / Oq | 1 | yo‘q |  |
 | public.sale_items.product_name | 0.5 Kg qazi ip | 1 | yo‘q |  |
 | public.sale_items.product_name | QopIp/100 | 1 | yo‘q |  |
@@ -416,8 +383,8 @@ Yangi mahsulot sifatida ochiladigan xomashyolar (katalogda o'xshashi yo'q):
 | C-03 | Tulpor | 0.000 | 16.50 | 0.000 | 16.50 | ✓ | ✓ |
 | C-03 | Vayenni Qop | 0.000 | 0.000 | 0.000 | 0.000 | ✓ | ✓ |
 | C-04 | Eshma Xitoy Strupa PP Oq TWS | 0.000 | 230.85 | 0.000 | 230.85 | ✓ | ✓ |
-| C-04 | Polipropilen CF 1000D Yashil | 0.000 | 1020.00 | 0.000 | 1020.00 | ✓ | ✗ |
-| C-04 | Polipropilen CF 1500D Qora | 0.000 | 3250.00 | 0.000 | 3250.00 | ✓ | ✗ |
+| C-04 | Polipropilen CF 1000D Yashil | 0.000 | 1020.00 | 0.000 | 1020.00 | ✓ | ✓ |
+| C-04 | Polipropilen CF 1500D Qora | 0.000 | 3250.00 | 0.000 | 3250.00 | ✓ | ✓ |
 | C-04 | PP Oq TWS Strupa 12 talik | 0.000 | 766.55 | 0.000 | 766.55 | ✓ | ✓ |
 | C-04 | Strupa Salafan | 0.000 | 375.80 | 0.000 | 375.80 | ✓ | ✓ |
 | C-04 | XB Strupa | 0.000 | 349.90 | 0.000 | 349.90 | ✓ | ✓ |
@@ -446,7 +413,7 @@ Yangi mahsulot sifatida ochiladigan xomashyolar (katalogda o'xshashi yo'q):
 | C-06 | Shlanka Tortqi PP Oq TWS — 50 metr | 0.000 | 224.90 | 0.000 | 224.90 | ✓ | ✓ |
 | C-06 | Shlanka Tortqi PP Yashil TWS — 50 metr | 0.000 | 66.35 | 0.000 | 66.35 | ✓ | ✓ |
 | C-07 | 0.5 mm Babin Sariq | 0.000 | 1065.50 | 0.000 | 1065.50 | ✓ | ✓ |
-| C-07 | Polipropilen CF 1000D Oq | 0.000 | 6030.00 | 0.000 | 6030.00 | ✓ | ✗ |
+| C-07 | Polipropilen CF 1000D Oq | 0.000 | 6030.00 | 0.000 | 6030.00 | ✓ | ✓ |
 | C-07 | Qop ip 800 gramm | 0.000 | 2140.00 | 0.000 | 2140.00 | ✓ | ✓ |
 | C-08 | 1-5 metr Sholcha Sariq | 0.000 | 20620.00 | 0.000 | 20620.00 | ✓ | ✓ |
 | C-08 | Sholcha Sariq | 0.000 | 0 | 0.000 | 0 | ✓ | ✗ |
@@ -455,24 +422,24 @@ Yangi mahsulot sifatida ochiladigan xomashyolar (katalogda o'xshashi yo'q):
 | C-10 | 0.4 mm Babin Sariq | 0.000 | 8827.10 | 0.000 | 8827.10 | ✓ | ✓ |
 | C-10 | 0.5 mm Babin Qora | 0.000 | 3238.00 | 0.000 | 3238.00 | ✓ | ✓ |
 | C-10 | 0.6 mm Babin Sariq | 0.000 | 523.10 | 0.000 | 523.10 | ✓ | ✓ |
-| C-11 | Polipropilen CF 1500D Ko'k | 0.000 | 2790.00 | 0.000 | 2790.00 | ✓ | ✗ |
-| C-11 | Polipropilen CF 1500D Qizil | 0.000 | 3300.00 | 0.000 | 3300.00 | ✓ | ✗ |
-| C-11 | Polipropilen CF 1500D Sariq | 0.000 | 2730.00 | 0.000 | 2730.00 | ✓ | ✗ |
+| C-11 | Polipropilen CF 1500D Ko'k | 0.000 | 2790.00 | 0.000 | 2790.00 | ✓ | ✓ |
+| C-11 | Polipropilen CF 1500D Qizil | 0.000 | 3300.00 | 0.000 | 3300.00 | ✓ | ✓ |
+| C-11 | Polipropilen CF 1500D Sariq | 0.000 | 2730.00 | 0.000 | 2730.00 | ✓ | ✓ |
 | C-12 | 70 metr Sariq Strupa 16 | 0.000 | 639.25 | 0.000 | 639.25 | ✓ | ✓ |
-| C-12 | Polipropilen CF 1000D Qora | 0.000 | 10461.00 | 0.000 | 10461.00 | ✓ | ✗ |
-| C-12 | Polipropilen CF 1500D Qora | 0.000 | 4060.00 | 0.000 | 4060.00 | ✓ | ✗ |
+| C-12 | Polipropilen CF 1000D Qora | 0.000 | 10461.00 | 0.000 | 10461.00 | ✓ | ✓ |
+| C-12 | Polipropilen CF 1500D Qora | 0.000 | 4060.00 | 0.000 | 4060.00 | ✓ | ✓ |
 | C-13 | 1-5 metr Sholcha Sariq | 0.000 | 23678.00 | 0.000 | 23678.00 | ✓ | ✓ |
 | C-13 | Sholcha Sariq | 0.000 | 0 | 0.000 | 0 | ✓ | ✗ |
-| C-14 | FDY Polyester (Raw) | 0.000 | 7980.00 | 0.000 | 7980.00 | ✓ | ✗ |
+| C-14 | FDY Polyester (Raw) | 0.000 | 7980.00 | 0.000 | 7980.00 | ✓ | ✓ |
 | C-14 | Kanob 10 mm | 0.000 | 145.40 | 0.000 | 145.40 | ✓ | ✓ |
 | C-14 | Kanob 12 mm | 0.000 | 402.80 | 0.000 | 402.80 | ✓ | ✓ |
 | C-14 | Kanob 14 mm | 0.000 | 264.55 | 0.000 | 264.55 | ✓ | ✓ |
 | C-14 | Kanob 16 mm | 0.000 | 202.00 | 0.000 | 202.00 | ✓ | ✓ |
 | C-14 | Reja ip 50 gr / OQ | 2600.000 | 0.0 | 2600.000 | 0.0 | ✓ | ✓ |
 | C-14 | XB Lomboz Arqon | 0.000 | 933.40 | 0.000 | 933.40 | ✓ | ✓ |
-| C-15 | Polipropilen CF 1000D Ko'k | 0.000 | 3630.00 | 0.000 | 3630.00 | ✓ | ✗ |
-| C-15 | Polipropilen CF 1000D Qizil | 0.000 | 3330.00 | 0.000 | 3330.00 | ✓ | ✗ |
-| C-15 | Polipropilen CF 1000D Sariq | 0.000 | 5460.00 | 0.000 | 5460.00 | ✓ | ✗ |
+| C-15 | Polipropilen CF 1000D Ko'k | 0.000 | 3630.00 | 0.000 | 3630.00 | ✓ | ✓ |
+| C-15 | Polipropilen CF 1000D Qizil | 0.000 | 3330.00 | 0.000 | 3330.00 | ✓ | ✓ |
+| C-15 | Polipropilen CF 1000D Sariq | 0.000 | 5460.00 | 0.000 | 5460.00 | ✓ | ✓ |
 | C-16 | Qop ip 100 talik | 54100.000 | 6221.500 | 54100.000 | 6221.500 | ✓ | ✓ |
 | C-16 | Qop Ip - 100 talik | 0.000 | 0 | 0.000 | 0 | ✓ | ✗ |
 | C-16 | Qop ip - 120 talik | 0.000 | 0 | 0.000 | 0 | ✓ | ✗ |

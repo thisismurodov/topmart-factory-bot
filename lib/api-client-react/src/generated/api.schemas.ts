@@ -336,6 +336,107 @@ export interface OmborAppMovementBatchResult {
   movements: OmborAppMovementResultLine[];
 }
 
+export type OmborAppProductionOptionsProduct = {
+  id: number;
+  name: string;
+  unitType: string;
+  /** @nullable */
+  productKind: string | null;
+};
+
+export type OmborAppProductionOptionsPurposesItem = typeof OmborAppProductionOptionsPurposesItem[keyof typeof OmborAppProductionOptionsPurposesItem];
+
+
+export const OmborAppProductionOptionsPurposesItem = {
+  PRODUCTION: 'PRODUCTION',
+  SALE: 'SALE',
+  TRANSFER: 'TRANSFER',
+} as const;
+
+export type OmborAppProductionOptionsOutputsItem = {
+  id: number;
+  name: string;
+  unitType: string;
+};
+
+export type OmborAppProductionOptionsLinesItem = {
+  id: number;
+  name: string;
+  workers: string[];
+};
+
+export interface OmborAppProductionOptions {
+  product: OmborAppProductionOptionsProduct;
+  purposes: OmborAppProductionOptionsPurposesItem[];
+  outputs: OmborAppProductionOptionsOutputsItem[];
+  lines: OmborAppProductionOptionsLinesItem[];
+}
+
+export type OmborAppProductionOutputInfoRowsItem = {
+  warehouseId: number;
+  warehouse: string;
+  locationType: string;
+  quantity: number;
+  weightKg: number;
+};
+
+export type OmborAppProductionOutputInfoRecipeItem = {
+  name: string;
+  qtyPerUnit: number;
+  unit: string;
+};
+
+export type OmborAppProductionOutputInfoNorms = {
+  /** @nullable */
+  standardText: string | null;
+  /** @nullable */
+  technicalRequirements: string | null;
+  /** @nullable */
+  unitWeightKg: number | null;
+  /** @nullable */
+  normOutputPerInput: number | null;
+  /** @nullable */
+  wastePct: number | null;
+};
+
+export interface OmborAppProductionOutputInfo {
+  unit: string;
+  total: number;
+  rows: OmborAppProductionOutputInfoRowsItem[];
+  recipe: OmborAppProductionOutputInfoRecipeItem[];
+  norms: OmborAppProductionOutputInfoNorms;
+}
+
+export interface OmborAppProductionCancelInput {
+  clientOpId: string;
+  componentId: number;
+  outputId: number;
+  sourceWarehouseId: number;
+}
+
+export interface OmborAppProductionIssueInput {
+  clientOpId: string;
+  componentId: number;
+  outputId: number;
+  sourceWarehouseId: number;
+  lineId: number;
+  /** @nullable */
+  weightKg?: string | null;
+  bags?: number;
+  /** @nullable */
+  quantity?: string | null;
+  /** @nullable */
+  reasonNote?: string | null;
+}
+
+export interface OmborAppProductionOrderResult {
+  orderId: number;
+  status: string;
+  replayed: boolean;
+  /** @nullable */
+  movementId: number | null;
+}
+
 export interface OmborAppWriteError {
   error: string;
   code?: string;
@@ -2007,4 +2108,12 @@ export const GetOmborAppSalesPeriod = {
   today: 'today',
   week: 'week',
 } as const;
+
+export type GetOmborAppProductionOptionsParams = {
+productId: number;
+};
+
+export type GetOmborAppProductionOutputInfoParams = {
+outputId: number;
+};
 

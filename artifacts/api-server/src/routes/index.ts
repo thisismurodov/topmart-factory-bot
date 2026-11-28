@@ -16,6 +16,7 @@ import customersRouter from "./customers";
 import salesRouter from "./sales";
 import omborAppWritesRouter from "./ombor-app-writes";
 import omborAppSalesRouter from "./ombor-app-sales";
+import omborAppProductionRouter from "./ombor-app-production";
 import topmartRouter, { topmartExternalPurchaseRouter } from "./topmart";
 import topmartFinanceRouter from "./topmart-finance";
 import inventoryRouter from "./inventory";
@@ -65,6 +66,7 @@ router.use(fieldRouter);
 router.use(omborAppWritesRouter);
 // Savdo/nasiya (Mini App admin + bot kaliti) — yagona savdo yozuvchisi lib/saleWriter.
 router.use(omborAppSalesRouter);
+router.use(omborAppProductionRouter);
 router.use(omborAppRouter);
 
 // ── Vehicle handoff (F3) — dedicated auth wall (admin Bearer OR bot key) ──────

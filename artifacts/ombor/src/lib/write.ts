@@ -61,3 +61,6 @@ export function moveErrorText(e: unknown): string {
   if (status == null) return "Internet aloqasi yo'q.";
   return 'Server xatosi (' + status + ').';
 }
+
+/** Xom ashyo / yarim tayyor chiqimi maqsad orqali o'tadi (bot «➖ Chiqim» bilan bir xil). */
+export const isProductionKind = (productType: string) => productType === 'raw' || productType === 'pre-finished';

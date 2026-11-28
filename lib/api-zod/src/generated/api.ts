@@ -3211,3 +3211,104 @@ export const GetOmborAppCustomerDebtsResponseItem = zod.object({
 export const GetOmborAppCustomerDebtsResponse = zod.array(GetOmborAppCustomerDebtsResponseItem)
 
 
+/**
+ * @summary Chiqim purposes for a product, recipe outputs and departments with workers
+ */
+export const GetOmborAppProductionOptionsQueryParams = zod.object({
+  "productId": zod.coerce.number()
+})
+
+export const GetOmborAppProductionOptionsResponse = zod.object({
+  "product": zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "unitType": zod.string(),
+  "productKind": zod.string().nullable()
+}),
+  "purposes": zod.array(zod.enum(['PRODUCTION', 'SALE', 'TRANSFER'])),
+  "outputs": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "unitType": zod.string()
+})),
+  "lines": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "workers": zod.array(zod.string())
+}))
+})
+
+
+/**
+ * @summary Where the planned output already is (without DM-001/C-03), its recipe and norms
+ */
+export const GetOmborAppProductionOutputInfoQueryParams = zod.object({
+  "outputId": zod.coerce.number()
+})
+
+export const GetOmborAppProductionOutputInfoResponse = zod.object({
+  "unit": zod.string(),
+  "total": zod.number(),
+  "rows": zod.array(zod.object({
+  "warehouseId": zod.number(),
+  "warehouse": zod.string(),
+  "locationType": zod.string(),
+  "quantity": zod.number(),
+  "weightKg": zod.number()
+})),
+  "recipe": zod.array(zod.object({
+  "name": zod.string(),
+  "qtyPerUnit": zod.number(),
+  "unit": zod.string()
+})),
+  "norms": zod.object({
+  "standardText": zod.string().nullable(),
+  "technicalRequirements": zod.string().nullable(),
+  "unitWeightKg": zod.number().nullable(),
+  "normOutputPerInput": zod.number().nullable(),
+  "wastePct": zod.number().nullable()
+})
+})
+
+
+/**
+ * @summary Finish the chiqim without issuing (order CANCELLED, stock unchanged)
+ */
+export const CancelOmborAppProductionOrderBody = zod.object({
+  "clientOpId": zod.string(),
+  "componentId": zod.number(),
+  "outputId": zod.number(),
+  "sourceWarehouseId": zod.number()
+})
+
+export const CancelOmborAppProductionOrderResponse = zod.object({
+  "orderId": zod.number(),
+  "status": zod.string(),
+  "replayed": zod.boolean(),
+  "movementId": zod.number().nullable()
+})
+
+
+/**
+ * @summary Issue raw material to a department (order ISSUED + one TRANSFER, idempotent)
+ */
+export const IssueOmborAppProductionOrderBody = zod.object({
+  "clientOpId": zod.string(),
+  "componentId": zod.number(),
+  "outputId": zod.number(),
+  "sourceWarehouseId": zod.number(),
+  "lineId": zod.number(),
+  "weightKg": zod.string().nullish(),
+  "bags": zod.number().optional(),
+  "quantity": zod.string().nullish(),
+  "reasonNote": zod.string().nullish()
+})
+
+export const IssueOmborAppProductionOrderResponse = zod.object({
+  "orderId": zod.number(),
+  "status": zod.string(),
+  "replayed": zod.boolean(),
+  "movementId": zod.number().nullable()
+})
+
+

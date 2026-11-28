@@ -2588,6 +2588,62 @@ paths:
         "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
         "403": { description: "Not an admin", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
 
+  /ombor-app/production/options:
+    get:
+      operationId: getOmborAppProductionOptions
+      tags: [ombor-app]
+      summary: Chiqim purposes for a product, recipe outputs and departments with workers
+      parameters:
+        - {name: productId, in: query, required: true, schema: {type: integer}}
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppProductionOptions" } } } }
+        "400": { description: Invalid, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+  /ombor-app/production/output-info:
+    get:
+      operationId: getOmborAppProductionOutputInfo
+      tags: [ombor-app]
+      summary: Where the planned output already is (without DM-001/C-03), its recipe and norms
+      parameters:
+        - {name: outputId, in: query, required: true, schema: {type: integer}}
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppProductionOutputInfo" } } } }
+        "400": { description: Invalid, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "404": { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+  /ombor-app/production/cancel:
+    post:
+      operationId: cancelOmborAppProductionOrder
+      tags: [ombor-app]
+      summary: Finish the chiqim without issuing (order CANCELLED, stock unchanged)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppProductionCancelInput" } } }
+      responses:
+        "200": { description: Replayed, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppProductionOrderResult" } } } }
+        "201": { description: Cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppProductionOrderResult" } } } }
+        "400": { description: Invalid, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "409": { description: Conflict, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "422": { description: Rule violation, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "503": { description: System maintenance, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+  /ombor-app/production/issue:
+    post:
+      operationId: issueOmborAppProductionOrder
+      tags: [ombor-app]
+      summary: Issue raw material to a department (order ISSUED + one TRANSFER, idempotent)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppProductionIssueInput" } } }
+      responses:
+        "200": { description: Replayed, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppProductionOrderResult" } } } }
+        "201": { description: Issued, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppProductionOrderResult" } } } }
+        "400": { description: Invalid, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "401": { description: "Missing or invalid Telegram initData", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } } }
+        "409": { description: Not enough stock or conflict, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "422": { description: Rule violation, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
+        "503": { description: System maintenance, content: { application/json: { schema: { $ref: "#/components/schemas/OmborAppWriteError" } } } }
 
 components:
   schemas:
@@ -2864,6 +2920,101 @@ components:
         movements:
           type: array
           items: {$ref: "#/components/schemas/OmborAppMovementResultLine"}
+    OmborAppProductionOptions:
+      type: object
+      required: [product, purposes, outputs, lines]
+      properties:
+        product:
+          type: object
+          required: [id, name, unitType, productKind]
+          properties:
+            id: {type: integer}
+            name: {type: string}
+            unitType: {type: string}
+            productKind: {type: ["string", "null"]}
+        purposes: {type: array, items: {type: string, enum: [PRODUCTION, SALE, TRANSFER]}}
+        outputs:
+          type: array
+          items:
+            type: object
+            required: [id, name, unitType]
+            properties:
+              id: {type: integer}
+              name: {type: string}
+              unitType: {type: string}
+        lines:
+          type: array
+          items:
+            type: object
+            required: [id, name, workers]
+            properties:
+              id: {type: integer}
+              name: {type: string}
+              workers: {type: array, items: {type: string}}
+    OmborAppProductionOutputInfo:
+      type: object
+      required: [unit, total, rows, recipe, norms]
+      properties:
+        unit: {type: string}
+        total: {type: number}
+        rows:
+          type: array
+          items:
+            type: object
+            required: [warehouseId, warehouse, locationType, quantity, weightKg]
+            properties:
+              warehouseId: {type: integer}
+              warehouse: {type: string}
+              locationType: {type: string}
+              quantity: {type: number}
+              weightKg: {type: number}
+        recipe:
+          type: array
+          items:
+            type: object
+            required: [name, qtyPerUnit, unit]
+            properties:
+              name: {type: string}
+              qtyPerUnit: {type: number}
+              unit: {type: string}
+        norms:
+          type: object
+          required: [standardText, technicalRequirements, unitWeightKg, normOutputPerInput, wastePct]
+          properties:
+            standardText: {type: ["string", "null"]}
+            technicalRequirements: {type: ["string", "null"]}
+            unitWeightKg: {type: ["number", "null"]}
+            normOutputPerInput: {type: ["number", "null"]}
+            wastePct: {type: ["number", "null"]}
+    OmborAppProductionCancelInput:
+      type: object
+      required: [clientOpId, componentId, outputId, sourceWarehouseId]
+      properties:
+        clientOpId: {type: string}
+        componentId: {type: integer}
+        outputId: {type: integer}
+        sourceWarehouseId: {type: integer}
+    OmborAppProductionIssueInput:
+      type: object
+      required: [clientOpId, componentId, outputId, sourceWarehouseId, lineId]
+      properties:
+        clientOpId: {type: string}
+        componentId: {type: integer}
+        outputId: {type: integer}
+        sourceWarehouseId: {type: integer}
+        lineId: {type: integer}
+        weightKg: {type: ["string", "null"]}
+        bags: {type: integer}
+        quantity: {type: ["string", "null"]}
+        reasonNote: {type: ["string", "null"]}
+    OmborAppProductionOrderResult:
+      type: object
+      required: [orderId, status, replayed, movementId]
+      properties:
+        orderId: {type: integer}
+        status: {type: string}
+        replayed: {type: boolean}
+        movementId: {type: ["integer", "null"]}
     OmborAppWriteError:
       type: object
       required: [error]

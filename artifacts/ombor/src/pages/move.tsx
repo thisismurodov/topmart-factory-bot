@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useParams, Link } from 'wouter';
+import { useParams, Link, useLocation, useSearch } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Trash2, Pencil, Container, MapPin } from 'lucide-react';
 import {
@@ -11,7 +11,7 @@ import { useStock } from '@/hooks/use-stock';
 import { SearchBox, Panel, SectionLabel, ListSkeleton, Empty, InlineError, TypeTag } from '@/components/ui-bits';
 import { NumField, TextField, PrimaryBtn, ErrorNote, Done, StickyBar } from '@/components/write-bits';
 import { fmtNum, norm, qtyText } from '@/lib/format';
-import { moveSlug, moveTitle, newOpId, canReceive, canSend, cleanDecimal, moveErrorText, errBody, isDefiniteReject, type MoveType } from '@/lib/write';
+import { moveSlug, moveTitle, newOpId, canReceive, canSend, cleanDecimal, moveErrorText, errBody, isDefiniteReject, isProductionKind, type MoveType } from '@/lib/write';
 import { haptic } from '@/lib/telegram';
 import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription,
@@ -39,7 +39,10 @@ function MoveFlow({ type }: { type: MoveType }) {
   const qc = useQueryClient();
   const needFrom = type !== 'IN';
   const needTo = type !== 'OUT';
-  const [fromId, setFromId] = useState<number | null>(null);
+  const [, navigate] = useLocation();
+  // «Chiqim → Transfer» dan kelganda manba joy oldindan tanlangan bo'ladi.
+  const preFrom = Number(new URLSearchParams(useSearch()).get('from'));
+  const [fromId, setFromId] = useState<number | null>(type === 'TRANSFER' && preFrom > 0 ? preFrom : null);
   const [toId, setToId] = useState<number | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [editing, setEditing] = useState<Prod | null>(null);
@@ -272,7 +275,12 @@ function MoveFlow({ type }: { type: MoveType }) {
                     const inBasket = lines.some((l) => l.product.id === p.id);
                     return (
                       <button key={p.id} type="button" data-testid={'pick-product-' + p.id} style={{ animationDelay: Math.min(i, 14) * 18 + 'ms' }}
-                        onClick={() => { haptic(); setEditing(p); }}
+                        onClick={() => {
+                          haptic();
+                          // Xom ashyo / yarim tayyor chiqimi: avval maqsad (ishlab chiqarish / sotuv / transfer).
+                          if (type === 'OUT' && isProductionKind(p.productType)) navigate(`/amal/chiqim/maqsad?wh=${fromId}&p=${p.id}`);
+                          else setEditing(p);
+                        }}
                         className="rise flex w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-muted/70">
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[14.5px] font-semibold">{p.name}</span>

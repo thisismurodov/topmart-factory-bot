@@ -159,6 +159,7 @@ beforeAll(async () => {
   const { default: ombor } = await import("../src/routes/ombor");
   const { default: inventoryV2 } = await import("../src/routes/inventory-v2");
   const { default: omborWrites } = await import("../src/routes/ombor-app-writes");
+  const { default: omborProduction } = await import("../src/routes/ombor-app-production");
   process.env.WAREHOUSE_BOT_KEY = BOT_KEY;
   process.env.OMBOR_DEV_BYPASS = "1";
   const app = express();
@@ -168,7 +169,7 @@ beforeAll(async () => {
     (req as unknown as { log: Record<string, () => void> }).log = { error() {}, info() {}, warn() {} };
     next();
   });
-  app.use("/api", omborWrites, rawMaterials, productMaterials, productionOrders, ombor, inventoryV2);
+  app.use("/api", omborWrites, omborProduction, rawMaterials, productMaterials, productionOrders, ombor, inventoryV2);
   server = app.listen(0);
   apiUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }, 180_000);
@@ -662,6 +663,77 @@ describe("yagona ishlab chiqarish ledgeri (#283)", () => {
     expect((await call("GET", "/api/production-orders/999999")).status).toBe(404);
   });
 
+  it("Mini App «Chiqim → Ishlab chiqarish»: maqsad, qoldiq, yakunlash, sabab majburiy, bo'limga TRANSFER", async () => {
+    const H = { "content-type": "application/json", "x-ombor-dev-id": "7001" };
+    const get = async (p: string) => { const r = await fetch(`${apiUrl}/api${p}`, { headers: H }); return { status: r.status, json: await r.json() }; };
+    const post = async (p: string, body: unknown) => {
+      const r = await fetch(`${apiUrl}/api${p}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+      return { status: r.status, json: await r.json().catch(() => null) };
+    };
+    const c06 = (await q(`INSERT INTO warehouses (name, location_type, purpose) VALUES ('PL-C06','container','raw') RETURNING id`))[0].id;
+    expect((await post("/ombor-app/movements/batch", { clientOpId: "test-op-c06-kirim", type: "IN", toWarehouseId: c06,
+      lines: [{ productId: ids.ip, quantity: "4", weightKg: "40" }] })).status).toBe(201);
+
+    const o = await get(`/ombor-app/production/options?productId=${ids.ip}`);
+    expect(o.status).toBe(200);
+    expect(o.json.purposes).toEqual(bot("purpose_options", { product_id: ids.ip }).result);
+    expect(o.json.outputs.map((x: any) => x.id)).toEqual(
+      bot("outputs_for_component", { component_id: ids.ip }).result.map((x: any) => Number(x.id)));
+    expect(o.json.lines.map((l: any) => l.id)).toContain(line.l1);
+    expect(o.json.lines.map((l: any) => l.id)).not.toContain(line.l2);
+
+    const info = await get(`/ombor-app/production/output-info?outputId=${ids.arqon}`);
+    const sc = bot("stock_check", { output_id: ids.arqon }).result;
+    expect(info.json.total).toBe(Number(sc.total));
+    expect(info.json.rows.map((r: any) => r.warehouseId)).toEqual(sc.rows.map((r: any) => r.warehouse_id));
+    expect(info.json.rows.map((r: any) => r.warehouseId)).not.toContain(wh.dm);
+    expect(info.json.rows.map((r: any) => r.warehouseId)).not.toContain(wh.c03);
+    expect(info.json.total).toBeGreaterThan(0);
+
+    const base = { componentId: ids.ip, outputId: ids.arqon, sourceWarehouseId: c06 };
+    // Yakunlash: CANCELLED, ombor o'zgarmaydi; qayta yuborish → shu topshiriq
+    const n0 = await count(`SELECT count(*)::int n FROM stock_movements`);
+    const c1 = await post("/ombor-app/production/cancel", { ...base, clientOpId: "test-porder-stop-1" });
+    expect(c1.status, JSON.stringify(c1.json)).toBe(201);
+    const c2 = await post("/ombor-app/production/cancel", { ...base, clientOpId: "test-porder-stop-1" });
+    expect(c2.json).toMatchObject({ orderId: c1.json.orderId, replayed: true, status: "CANCELLED" });
+    expect(await count(`SELECT count(*)::int n FROM stock_movements`)).toBe(n0);
+    expect(await inv(c06, ids.ip)).toEqual({ q: 4, kg: 40 });
+
+    // Sabab majburiy (mahsulot bor); bo'sh liniya; C-03/mashina manba; ortiqcha
+    const iss = (over: Record<string, unknown>) => post("/ombor-app/production/issue",
+      { ...base, lineId: line.l1, weightKg: "12.5", bags: 1, reasonNote: "Katta buyurtma", ...over });
+    expect((await iss({ clientOpId: "test-porder-noreason", reasonNote: "  " })).json.code).toBe("REASON_REQUIRED");
+    expect((await iss({ clientOpId: "test-porder-emptyline", lineId: line.l2 })).json.code).toBe("LINE");
+    expect((await iss({ clientOpId: "test-porder-c03-src", sourceWarehouseId: wh.c03 })).json.code).toBe("RESTRICTED_LOCATION");
+    expect((await iss({ clientOpId: "test-porder-too-much", weightKg: "41" })).json.code).toBe("INSUFFICIENT");
+    expect((await iss({ clientOpId: "test-porder-fine-kg", weightKg: "1.00001" })).status).toBe(400);
+    // dashboard sessiyasi / initData yo'q → 401
+    expect((await fetch(`${apiUrl}/api/ombor-app/production/issue`, { method: "POST",
+      headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(401);
+    expect(await count(`SELECT count(*)::int n FROM stock_movements`)).toBe(n0);
+
+    const r1 = await iss({ clientOpId: "test-porder-issue-1" });
+    expect(r1.status, JSON.stringify(r1.json)).toBe(201);
+    const r2 = await iss({ clientOpId: "test-porder-issue-1" });
+    expect(r2.json).toMatchObject({ orderId: r1.json.orderId, movementId: r1.json.movementId, replayed: true });
+    expect((await iss({ clientOpId: "test-porder-issue-1", lineId: line.l2 })).status).toBe(409);
+    expect(await inv(c06, ids.ip)).toEqual({ q: 3, kg: 27.5 });
+    const dep = (await q(`SELECT id FROM warehouses WHERE production_line_id=$1`, [line.l1]))[0].id;
+    const [ord] = await q(`SELECT status, override_reason_code, override_note, department_warehouse_id, created_by
+                             FROM production_orders WHERE id=$1`, [r1.json.orderId]);
+    expect(ord).toEqual({ status: "ISSUED", override_reason_code: "OTHER", override_note: "Katta buyurtma",
+      department_warehouse_id: dep, created_by: "PL Omborchi" });
+    const [mv] = await q(`SELECT movement_type, from_warehouse_id, to_warehouse_id, production_order_id, weight_kg::float8 kg, quantity::float8 qn
+                            FROM stock_movements WHERE id=$1`, [r1.json.movementId]);
+    expect(mv).toEqual({ movement_type: "TRANSFER", from_warehouse_id: c06, to_warehouse_id: dep,
+      production_order_id: r1.json.orderId, kg: 12.5, qn: 1 });
+    expect(await count(`SELECT count(*)::int n FROM production_order_issues WHERE production_order_id=$1`, [r1.json.orderId])).toBe(1);
+    // Oddiy Mini App o'tkazishi bo'limga hali ham yopiq
+    expect((await post("/ombor-app/movements/batch", { clientOpId: "test-op-dep-transfer", type: "TRANSFER", fromWarehouseId: c06,
+      toWarehouseId: dep, lines: [{ productId: ids.ip, quantity: "1", weightKg: "1" }] })).json.code).toBe("DEPARTMENT_TARGET");
+  });
+
   it("migratsiyadan keyin bot/API init qayta ishlaydi va triggerlarni buzmaydi", async () => {
     freshBoot(false);
     expect(await count(`SELECT count(*)::int n FROM pg_trigger WHERE tgname IN
@@ -678,7 +750,10 @@ describe("statik himoya: eski yozish yo'llari va topshiriq yaratuvchilari", () =
       ...readdirSync(path.join(root, "artifacts/api-server/src"), { recursive: true }).map((f) => `artifacts/api-server/src/${f}`),
     ].filter((f) => /\.(py|ts)$/.test(f));
     const writers = files.filter((f) => /INSERT INTO production_order(s|_issues)\b|UPDATE production_orders\b/.test(read(f)));
-    expect(writers).toEqual(["artifacts/telegram-bot/bot/production_ledger.py"]);
+    expect(writers.sort()).toEqual([
+      "artifacts/api-server/src/lib/productionIssue.ts", // Mini App «Chiqim → Ishlab chiqarish» (bot bilan bir xil qoidalar)
+      "artifacts/telegram-bot/bot/production_ledger.py",
+    ]);
     for (const f of ["artifacts/api-server/src/init-db.ts", "artifacts/telegram-bot/bot/database.py"]) {
       expect(read(f)).not.toMatch(/CREATE (TABLE|(OR REPLACE )?VIEW)( IF NOT EXISTS)? (production_orders|production_order_issues|stock_by_location)\b|legacy_ledger_write_block|ensure_department_warehouse/);
     }

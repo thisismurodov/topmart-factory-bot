@@ -45,6 +45,8 @@ import type {
   GetBatchesParams,
   GetDashboardMonthlyParams,
   GetOmborAppMovementsParams,
+  GetOmborAppProductionOptionsParams,
+  GetOmborAppProductionOutputInfoParams,
   GetOmborAppSaleCustomersParams,
   GetOmborAppSalesParams,
   GetSalaryReportParams,
@@ -73,6 +75,11 @@ import type {
   OmborAppMovementBatchInput,
   OmborAppMovementBatchResult,
   OmborAppMovements,
+  OmborAppProductionCancelInput,
+  OmborAppProductionIssueInput,
+  OmborAppProductionOptions,
+  OmborAppProductionOrderResult,
+  OmborAppProductionOutputInfo,
   OmborAppSale,
   OmborAppSaleCustomer,
   OmborAppSaleCustomerInput,
@@ -8160,4 +8167,314 @@ export function useGetOmborAppCustomerDebts<TData = Awaited<ReturnType<typeof ge
 
 
 
+
+export const getGetOmborAppProductionOptionsUrl = (params: GetOmborAppProductionOptionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/ombor-app/production/options?${stringifiedParams}` : `/api/ombor-app/production/options`
+}
+
+/**
+ * @summary Chiqim purposes for a product, recipe outputs and departments with workers
+ */
+export const getOmborAppProductionOptions = async (params: GetOmborAppProductionOptionsParams, options?: RequestInit): Promise<OmborAppProductionOptions> => {
+
+  return customFetch<OmborAppProductionOptions>(getGetOmborAppProductionOptionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppProductionOptionsQueryKey = (params?: GetOmborAppProductionOptionsParams,) => {
+    return [
+    `/api/ombor-app/production/options`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetOmborAppProductionOptionsQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppProductionOptions>>, TError = ErrorType<OmborAppWriteError | ErrorResponse>>(params: GetOmborAppProductionOptionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppProductionOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppProductionOptionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppProductionOptions>>> = ({ signal }) => getOmborAppProductionOptions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppProductionOptions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppProductionOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppProductionOptions>>>
+export type GetOmborAppProductionOptionsQueryError = ErrorType<OmborAppWriteError | ErrorResponse>
+
+
+/**
+ * @summary Chiqim purposes for a product, recipe outputs and departments with workers
+ */
+
+export function useGetOmborAppProductionOptions<TData = Awaited<ReturnType<typeof getOmborAppProductionOptions>>, TError = ErrorType<OmborAppWriteError | ErrorResponse>>(
+ params: GetOmborAppProductionOptionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppProductionOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppProductionOptionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetOmborAppProductionOutputInfoUrl = (params: GetOmborAppProductionOutputInfoParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/ombor-app/production/output-info?${stringifiedParams}` : `/api/ombor-app/production/output-info`
+}
+
+/**
+ * @summary Where the planned output already is (without DM-001/C-03), its recipe and norms
+ */
+export const getOmborAppProductionOutputInfo = async (params: GetOmborAppProductionOutputInfoParams, options?: RequestInit): Promise<OmborAppProductionOutputInfo> => {
+
+  return customFetch<OmborAppProductionOutputInfo>(getGetOmborAppProductionOutputInfoUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppProductionOutputInfoQueryKey = (params?: GetOmborAppProductionOutputInfoParams,) => {
+    return [
+    `/api/ombor-app/production/output-info`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetOmborAppProductionOutputInfoQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppProductionOutputInfo>>, TError = ErrorType<OmborAppWriteError | ErrorResponse>>(params: GetOmborAppProductionOutputInfoParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppProductionOutputInfo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppProductionOutputInfoQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppProductionOutputInfo>>> = ({ signal }) => getOmborAppProductionOutputInfo(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppProductionOutputInfo>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppProductionOutputInfoQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppProductionOutputInfo>>>
+export type GetOmborAppProductionOutputInfoQueryError = ErrorType<OmborAppWriteError | ErrorResponse>
+
+
+/**
+ * @summary Where the planned output already is (without DM-001/C-03), its recipe and norms
+ */
+
+export function useGetOmborAppProductionOutputInfo<TData = Awaited<ReturnType<typeof getOmborAppProductionOutputInfo>>, TError = ErrorType<OmborAppWriteError | ErrorResponse>>(
+ params: GetOmborAppProductionOutputInfoParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppProductionOutputInfo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppProductionOutputInfoQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getCancelOmborAppProductionOrderUrl = () => {
+
+
+
+
+  return `/api/ombor-app/production/cancel`
+}
+
+/**
+ * @summary Finish the chiqim without issuing (order CANCELLED, stock unchanged)
+ */
+export const cancelOmborAppProductionOrder = async (omborAppProductionCancelInput: OmborAppProductionCancelInput, options?: RequestInit): Promise<OmborAppProductionOrderResult> => {
+
+  return customFetch<OmborAppProductionOrderResult>(getCancelOmborAppProductionOrderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      omborAppProductionCancelInput,)
+  }
+);}
+
+
+
+
+export const getCancelOmborAppProductionOrderMutationOptions = <TError = ErrorType<OmborAppWriteError | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelOmborAppProductionOrder>>, TError,{data: BodyType<OmborAppProductionCancelInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelOmborAppProductionOrder>>, TError,{data: BodyType<OmborAppProductionCancelInput>}, TContext> => {
+
+const mutationKey = ['cancelOmborAppProductionOrder'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelOmborAppProductionOrder>>, {data: BodyType<OmborAppProductionCancelInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  cancelOmborAppProductionOrder(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelOmborAppProductionOrderMutationResult = NonNullable<Awaited<ReturnType<typeof cancelOmborAppProductionOrder>>>
+    export type CancelOmborAppProductionOrderMutationBody = BodyType<OmborAppProductionCancelInput>
+    export type CancelOmborAppProductionOrderMutationError = ErrorType<OmborAppWriteError | ErrorResponse>
+
+    /**
+ * @summary Finish the chiqim without issuing (order CANCELLED, stock unchanged)
+ */
+export const useCancelOmborAppProductionOrder = <TError = ErrorType<OmborAppWriteError | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelOmborAppProductionOrder>>, TError,{data: BodyType<OmborAppProductionCancelInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof cancelOmborAppProductionOrder>>,
+        TError,
+        {data: BodyType<OmborAppProductionCancelInput>},
+        TContext
+      > => {
+      return useMutation(getCancelOmborAppProductionOrderMutationOptions(options));
+    }
+
+export const getIssueOmborAppProductionOrderUrl = () => {
+
+
+
+
+  return `/api/ombor-app/production/issue`
+}
+
+/**
+ * @summary Issue raw material to a department (order ISSUED + one TRANSFER, idempotent)
+ */
+export const issueOmborAppProductionOrder = async (omborAppProductionIssueInput: OmborAppProductionIssueInput, options?: RequestInit): Promise<OmborAppProductionOrderResult> => {
+
+  return customFetch<OmborAppProductionOrderResult>(getIssueOmborAppProductionOrderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      omborAppProductionIssueInput,)
+  }
+);}
+
+
+
+
+export const getIssueOmborAppProductionOrderMutationOptions = <TError = ErrorType<OmborAppWriteError | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof issueOmborAppProductionOrder>>, TError,{data: BodyType<OmborAppProductionIssueInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof issueOmborAppProductionOrder>>, TError,{data: BodyType<OmborAppProductionIssueInput>}, TContext> => {
+
+const mutationKey = ['issueOmborAppProductionOrder'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof issueOmborAppProductionOrder>>, {data: BodyType<OmborAppProductionIssueInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  issueOmborAppProductionOrder(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IssueOmborAppProductionOrderMutationResult = NonNullable<Awaited<ReturnType<typeof issueOmborAppProductionOrder>>>
+    export type IssueOmborAppProductionOrderMutationBody = BodyType<OmborAppProductionIssueInput>
+    export type IssueOmborAppProductionOrderMutationError = ErrorType<OmborAppWriteError | ErrorResponse>
+
+    /**
+ * @summary Issue raw material to a department (order ISSUED + one TRANSFER, idempotent)
+ */
+export const useIssueOmborAppProductionOrder = <TError = ErrorType<OmborAppWriteError | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof issueOmborAppProductionOrder>>, TError,{data: BodyType<OmborAppProductionIssueInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof issueOmborAppProductionOrder>>,
+        TError,
+        {data: BodyType<OmborAppProductionIssueInput>},
+        TContext
+      > => {
+      return useMutation(getIssueOmborAppProductionOrderMutationOptions(options));
+    }
 

@@ -56,6 +56,8 @@ export type LedgerMoveInput = {
   createdBy: string;
   note?: string;
   reason?: string | null;
+  /** Ishlab chiqarish topshirig'i (bo'limga TRANSFER) — faqat productionIssue. */
+  productionOrderId?: number | null;
 };
 
 export type LedgerMoveResult = {
@@ -117,7 +119,7 @@ export async function ledgerMove(c: PoolClient, m: LedgerMoveInput): Promise<Led
   if ([...whs.values()].some(restricted)) {
     throw ledgerErr("RESTRICTED_LOCATION", "C-03 va mashina joylari bu amal orqali o‘zgarmaydi");
   }
-  if (dst != null && whs.get(dst).location_type === "department") {
+  if (dst != null && whs.get(dst).location_type === "department" && m.productionOrderId == null) {
     throw ledgerErr("DEPARTMENT_TARGET", "Bo‘lim joyiga faqat ishlab chiqarish topshirig‘i orqali kiritiladi");
   }
 
@@ -168,9 +170,9 @@ export async function ledgerMove(c: PoolClient, m: LedgerMoveInput): Promise<Led
     `INSERT INTO stock_movements
        (product, product_id, quantity, movement_type, from_warehouse_id, to_warehouse_id,
         note, created_by, product_type, weight_kg, reason, production_order_id, idempotency_key)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, NULLIF($10::numeric, 0),$11,NULL,$12) RETURNING id`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, NULLIF($10::numeric, 0),$11,$13,$12) RETURNING id`,
     [prod.name, m.productId, m.quantity, t, src, dst, m.note ?? "", m.createdBy, ptype, kg,
-     m.reason ?? null, m.idempotencyKey]);
+     m.reason ?? null, m.idempotencyKey, m.productionOrderId ?? null]);
   const mid = Number(ins.rows[0].id);
 
   if (dst != null) {

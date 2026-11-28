@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
 import ActionsPage from '@/pages/actions';
 import MovePage from '@/pages/move';
+import IssuePage from '@/pages/issue';
 import ExternalPurchasePage from '@/pages/external';
 import SalesPage, { SaleDetailPage } from '@/pages/sales';
 import SaleNewPage from '@/pages/sale-new';
@@ -23,6 +24,7 @@ function Router() {
           <Route path="/" component={ActionsPage} />
           <Route path="/amal" component={ActionsPage} />
           <Route path="/amal/tashqi-xarid" component={ExternalPurchasePage} />
+          <Route path="/amal/chiqim/maqsad" component={IssuePage} />
           <Route path="/amal/:type" component={MovePage} />
           <Route path="/savdo" component={SalesPage} />
           <Route path="/savdo/yangi" component={SaleNewPage} />

@@ -28,6 +28,7 @@ Arqon ishlab chiqarish zavodi uchun Telegram bot — partiyalarni kiritish, nazo
 - `artifacts/telegram-bot/bot/handlers/` — bot handlers
 - `artifacts/api-server/src/routes/` — REST API (workers, products, batches, dashboard, salary, customers, sales, inventory)
 - `artifacts/field/` — TopMart Field Assistant: yetkazib beruvchi agent uchun Telegram Mini App (`/field`); React+Vite+Leaflet, wouter sahifalar: `/` (start), `/map`, `/drive`, `/visit/:id(/sale|/nosale)`, `/summary`
+- `artifacts/ombor/` — TopMart Ombor: ombor botining Telegram Mini App'i (`/ombor/`), FAQAT O'QISH: `/` qoldiqlar (joylar + qidiruv), `/joy/:id`, `/mahsulot/:id`, `/tarix`. API `routes/ombor-app.ts` (`/api/ombor-app/*`), qoldiq faqat `stock_by_location`'dan (bot «📋 Qoldiqlar» bilan bir manba). Auth: initData HMAC `TELEGRAM_BOT_TOKEN` bilan + `user_roles.role IN (admin, omborchi)`; dev bypass `OMBOR_DEV_BYPASS=1` + `X-Ombor-Dev-Id` (klient `?devId=`). Bot tugmasi «📱 Ilovani ochish» → inline web_app, manzil `OMBOR_APP_URL` (default `https://$REPLIT_DEV_DOMAIN/ombor/`).
 - `artifacts/api-server/src/routes/field.ts` — Mini App REST API (`/api/field/*`), auth: `middleware/telegramInitData.ts` (initData HMAC + dev bypass)
 - `lib/db/src/schema/` — Drizzle ORM schema (PostgreSQL)
 - `artifacts/dashboard/src/pages/` — React sahifalar
@@ -64,6 +65,8 @@ Arqon ishlab chiqarish zavodi uchun Telegram bot — partiyalarni kiritish, nazo
 - `AI_INTEGRATIONS_OPENAI_*` — Replit AI integration o'zgaruvchilari. DIQQAT: bu ICHKI proksi manzili (http://127.0.0.1:...), faqat Replit muhitida (workspace + Replit deployment) ishlaydi. Railway'ga KO'CHIRMANG — u yerda proksi yo'q. API server ularsiz ham ko'tariladi (lazy klient); Railway'da AI endpointlar chaqirilganda aniq xato qaytadi, AI funksiyalar Replit deployment orqali ishlaydi
 - `DISTRIBUTION_BOT_TOKEN` — API serverda Mini App initData'ni tekshirish uchun distribution bot tokeni (productionda majburiy)
 - `FIELD_DEV_BYPASS` — faqat dev: `1` bo'lsa `X-Field-Dev-Id` bypass yoqiladi (productionda hech qachon qo'yilmasin)
+- `OMBOR_DEV_BYPASS` — faqat dev: `1` bo'lsa ombor Mini App `X-Ombor-Dev-Id` bypass (productionda qo'yilmasin)
+- `OMBOR_APP_URL` — ombor boti uchun Mini App manzili (Railway'da o'rnatilishi shart)
 - `FIELD_APP_URL` — distribution bot uchun Mini App manzili (default: `https://$REPLIT_DEV_DOMAIN/field/`)
 
 ## User preferences

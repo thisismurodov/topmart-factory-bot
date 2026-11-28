@@ -28,6 +28,7 @@ from bot.handlers.inventory import build_inventory_handler
 from bot.handlers.debts import register as register_debt_handlers
 from bot.handlers.vehicle_handoff import build_vehicle_handoff_handler
 from bot.handlers.day_preparation import register as register_day_preparation
+from bot.handlers.miniapp import register as register_miniapp_handlers
 from bot.scheduler import start_scheduler
 from bot.config import AI_HOUR
 
@@ -121,6 +122,7 @@ def main() -> None:
         app.add_handler(TypeHandler(Update, reject_during_maintenance), group=-101)
         app.add_handler(TypeHandler(Update, reject_blocked_user), group=-100)
         register_day_preparation(app)
+        register_miniapp_handlers(app)
 
         register_cleardata(app)
         register_salary_handlers(app)

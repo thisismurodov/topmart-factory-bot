@@ -54,6 +54,18 @@ export function setAuthTokenGetter(getter: AuthTokenGetter | null): void {
   _authTokenGetter = getter;
 }
 
+export type ExtraHeadersGetter = () => Record<string, string> | null;
+let _extraHeadersGetter: ExtraHeadersGetter | null = null;
+
+/**
+ * Register a getter that supplies extra headers attached to every request
+ * (unless the request already sets the same header). Used by Telegram Mini
+ * Apps to send `X-Telegram-Init-Data`. Pass `null` to clear.
+ */
+export function setExtraHeadersGetter(getter: ExtraHeadersGetter | null): void {
+  _extraHeadersGetter = getter;
+}
+
 function isRequest(input: RequestInfo | URL): input is Request {
   return typeof Request !== "undefined" && input instanceof Request;
 }
@@ -357,6 +369,15 @@ export async function customFetch<T = unknown>(
 
   if (responseType === "json" && !headers.has("accept")) {
     headers.set("accept", DEFAULT_JSON_ACCEPT);
+  }
+
+  if (_extraHeadersGetter) {
+    const extra = _extraHeadersGetter();
+    if (extra) {
+      for (const [k, v] of Object.entries(extra)) {
+        if (!headers.has(k)) headers.set(k, v);
+      }
+    }
   }
 
   // Attach bearer token when no Authorization header has been explicitly provided.

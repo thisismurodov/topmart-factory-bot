@@ -182,3 +182,105 @@ export async function fieldAuth(
     next(err);
   }
 }
+
+// ── Ombor Mini App (ombor/ishlab chiqarish boti) autentifikatsiyasi ───────────
+// Mini App ombor boti ichida ochiladi, shuning uchun initData TELEGRAM_BOT_TOKEN
+// (zavod/ombor boti tokeni) bilan imzolanadi — DISTRIBUTION_BOT_TOKEN EMAS.
+// Faqat user_roles.role IN ('admin','omborchi') kira oladi; 'blocked' va
+// ro'yxatda yo'q foydalanuvchilar 403 oladi.
+//
+// Dev bypass: NODE_ENV!=="production" HAMDA OMBOR_DEV_BYPASS=1 bo'lgandagina
+// `X-Ombor-Dev-Id: <telegram_id>` qabul qilinadi (rol tekshiruvi baribir ishlaydi).
+
+export type OmborAppUser = {
+  telegramId: number;
+  name: string;
+  role: "admin" | "omborchi";
+};
+
+export interface OmborAppRequest extends Request {
+  omborUser?: OmborAppUser;
+}
+
+export type OmborRoleLookup = (
+  telegramId: number,
+) => Promise<{ role: string; name: string } | null>;
+
+export type OmborAppAuthDeps = {
+  getBotToken: () => string | undefined;
+  lookupRole: OmborRoleLookup;
+  devBypassEnabled?: () => boolean;
+};
+
+const OMBOR_ALLOWED_ROLES = new Set(["admin", "omborchi"]);
+
+export const dbOmborRoleLookup: OmborRoleLookup = async (telegramId) => {
+  const { rows } = await pool.query<{ role: string; worker_name: string | null }>(
+    `SELECT role, worker_name FROM user_roles WHERE chat_id = $1 LIMIT 1`,
+    [telegramId],
+  );
+  if (rows.length === 0) return null;
+  return { role: rows[0].role, name: rows[0].worker_name ?? "" };
+};
+
+export function makeOmborAppAuth(deps: OmborAppAuthDeps) {
+  const devEnabled =
+    deps.devBypassEnabled ??
+    (() => process.env.NODE_ENV !== "production" && process.env.OMBOR_DEV_BYPASS === "1");
+  return async function omborAppAuth(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      let telegramId: number | null = null;
+      const devId = req.headers["x-ombor-dev-id"];
+      if (devEnabled() && typeof devId === "string" && /^\d{1,15}$/.test(devId)) {
+        telegramId = Number(devId);
+      } else {
+        const initData = req.headers["x-telegram-init-data"];
+        if (typeof initData !== "string" || initData.length === 0) {
+          res.status(401).json({ error: "Avtorizatsiya yo'q — ilovani bot orqali oching" });
+          return;
+        }
+        if (initData.length > 8192) {
+          res.status(401).json({ error: "initData juda uzun" });
+          return;
+        }
+        const botToken = deps.getBotToken();
+        if (!botToken) {
+          req.log?.error("TELEGRAM_BOT_TOKEN o'rnatilmagan — ombor-app auth ishlamaydi");
+          res.status(503).json({ error: "Server sozlanmagan (bot token yo'q)" });
+          return;
+        }
+        const result = validateTelegramInitData(initData, botToken);
+        if (!result.ok) {
+          res.status(401).json({ error: `Avtorizatsiya xatosi: ${result.error}` });
+          return;
+        }
+        telegramId = result.telegramId;
+      }
+
+      const found = await deps.lookupRole(telegramId);
+      if (!found || !OMBOR_ALLOWED_ROLES.has(found.role)) {
+        res.status(403).json({
+          error: "Ruxsat yo'q — ilova faqat admin va omborchilar uchun",
+        });
+        return;
+      }
+      (req as OmborAppRequest).omborUser = {
+        telegramId,
+        name: found.name || String(telegramId),
+        role: found.role as "admin" | "omborchi",
+      };
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+export const omborAppAuth = makeOmborAppAuth({
+  getBotToken: () => process.env.TELEGRAM_BOT_TOKEN,
+  lookupRole: dbOmborRoleLookup,
+});

@@ -2806,3 +2806,82 @@ export const CancelVehicleReconciliationResponse = zod.object({
 })
 
 
+/**
+ * @summary Current Mini App user (Telegram initData auth, admin or omborchi)
+ */
+export const GetOmborAppMeResponse = zod.object({
+  "telegramId": zod.number(),
+  "name": zod.string(),
+  "role": zod.enum(['admin', 'omborchi'])
+})
+
+
+/**
+ * @summary Stock by location from the single stock source (location x product)
+ */
+export const GetOmborAppStockResponse = zod.object({
+  "asOf": zod.string(),
+  "locations": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "locationType": zod.string().describe('container | ayvon | vehicle | department | general'),
+  "kind": zod.string().describe('storage | department'),
+  "productCount": zod.number().describe('Number of products with stock at this location')
+})),
+  "rows": zod.array(zod.object({
+  "warehouseId": zod.number(),
+  "warehouseName": zod.string(),
+  "locationType": zod.string(),
+  "productId": zod.number(),
+  "productName": zod.string(),
+  "sku": zod.string(),
+  "unitType": zod.string().describe('kg or dona. For kg products quantity is the bag (qop) count.'),
+  "productType": zod.string().describe('finished | pre-finished | raw'),
+  "quantity": zod.number(),
+  "weightKg": zod.number(),
+  "updatedAt": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Recent stock movements, newest first, filterable by location/product/type
+ */
+
+
+export const getOmborAppMovementsQueryLimitDefault = 50;
+export const getOmborAppMovementsQueryLimitMax = 200;
+
+
+
+
+export const GetOmborAppMovementsQueryParams = zod.object({
+  "warehouseId": zod.coerce.number().min(1).optional(),
+  "productId": zod.coerce.number().min(1).optional(),
+  "type": zod.enum(['IN', 'OUT', 'TRANSFER', 'BASELINE']).optional(),
+  "limit": zod.coerce.number().min(1).max(getOmborAppMovementsQueryLimitMax).default(getOmborAppMovementsQueryLimitDefault),
+  "beforeId": zod.coerce.number().min(1).optional()
+})
+
+export const GetOmborAppMovementsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "movementType": zod.enum(['IN', 'OUT', 'TRANSFER', 'BASELINE']),
+  "productId": zod.number().nullable(),
+  "productName": zod.string(),
+  "productType": zod.string(),
+  "unitType": zod.string(),
+  "quantity": zod.number(),
+  "weightKg": zod.number(),
+  "fromWarehouseId": zod.number().nullable(),
+  "fromWarehouseName": zod.string().nullable(),
+  "toWarehouseId": zod.number().nullable(),
+  "toWarehouseName": zod.string().nullable(),
+  "createdBy": zod.string(),
+  "note": zod.string(),
+  "createdAt": zod.string()
+})),
+  "nextBeforeId": zod.number().nullable()
+})
+
+

@@ -5,6 +5,93 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+export type OmborAppMeRole = typeof OmborAppMeRole[keyof typeof OmborAppMeRole];
+
+
+export const OmborAppMeRole = {
+  admin: 'admin',
+  omborchi: 'omborchi',
+} as const;
+
+export interface OmborAppMe {
+  telegramId: number;
+  name: string;
+  role: OmborAppMeRole;
+}
+
+export interface OmborAppLocation {
+  id: number;
+  name: string;
+  /** container | ayvon | vehicle | department | general */
+  locationType: string;
+  /** storage | department */
+  kind: string;
+  /** Number of products with stock at this location */
+  productCount: number;
+}
+
+export interface OmborAppStockRow {
+  warehouseId: number;
+  warehouseName: string;
+  locationType: string;
+  productId: number;
+  productName: string;
+  sku: string;
+  /** kg or dona. For kg products quantity is the bag (qop) count. */
+  unitType: string;
+  /** finished | pre-finished | raw */
+  productType: string;
+  quantity: number;
+  weightKg: number;
+  /** @nullable */
+  updatedAt: string | null;
+}
+
+export interface OmborAppStock {
+  asOf: string;
+  locations: OmborAppLocation[];
+  rows: OmborAppStockRow[];
+}
+
+export type OmborAppMovementMovementType = typeof OmborAppMovementMovementType[keyof typeof OmborAppMovementMovementType];
+
+
+export const OmborAppMovementMovementType = {
+  IN: 'IN',
+  OUT: 'OUT',
+  TRANSFER: 'TRANSFER',
+  BASELINE: 'BASELINE',
+} as const;
+
+export interface OmborAppMovement {
+  id: number;
+  movementType: OmborAppMovementMovementType;
+  /** @nullable */
+  productId: number | null;
+  productName: string;
+  productType: string;
+  unitType: string;
+  quantity: number;
+  weightKg: number;
+  /** @nullable */
+  fromWarehouseId: number | null;
+  /** @nullable */
+  fromWarehouseName: string | null;
+  /** @nullable */
+  toWarehouseId: number | null;
+  /** @nullable */
+  toWarehouseName: string | null;
+  createdBy: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface OmborAppMovements {
+  items: OmborAppMovement[];
+  /** @nullable */
+  nextBeforeId: number | null;
+}
+
 export type ProductionOrderStatus = typeof ProductionOrderStatus[keyof typeof ProductionOrderStatus];
 
 
@@ -1589,4 +1676,35 @@ export type ListVehicleReconciliationsParams = {
  */
 limit?: number;
 };
+
+export type GetOmborAppMovementsParams = {
+/**
+ * @minimum 1
+ */
+warehouseId?: number;
+/**
+ * @minimum 1
+ */
+productId?: number;
+type?: GetOmborAppMovementsType;
+/**
+ * @minimum 1
+ * @maximum 200
+ */
+limit?: number;
+/**
+ * @minimum 1
+ */
+beforeId?: number;
+};
+
+export type GetOmborAppMovementsType = typeof GetOmborAppMovementsType[keyof typeof GetOmborAppMovementsType];
+
+
+export const GetOmborAppMovementsType = {
+  IN: 'IN',
+  OUT: 'OUT',
+  TRANSFER: 'TRANSFER',
+  BASELINE: 'BASELINE',
+} as const;
 

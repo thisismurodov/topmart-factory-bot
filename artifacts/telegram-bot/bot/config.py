@@ -37,6 +37,15 @@ VEHICLE_DISTRIBUTION_BOT_KEY = os.environ.get("VEHICLE_DISTRIBUTION_BOT_KEY", ""
 # WAREHOUSE_BOT_KEY — dedicated transport credential for Top Mart external
 # purchase receipt calls. It must never fall back to AI_INTERNAL_KEY.
 WAREHOUSE_BOT_KEY = os.environ.get("WAREHOUSE_BOT_KEY", "")
+# OMBOR_APP_URL — ombor Mini App (artifacts/ombor) manzili. «📱 Ilovani ochish»
+# inline web_app tugmasi shu manzilni ochadi. Railway'da env bilan o'rnatiladi;
+# Replit dev muhitida REPLIT_DEV_DOMAIN'dan avtomatik olinadi. Bo'sh bo'lsa
+# tugma bosilganda "sozlanmagan" xabari chiqadi.
+OMBOR_APP_URL = os.environ.get("OMBOR_APP_URL", "").strip()
+if not OMBOR_APP_URL:
+    _dev_domain = os.environ.get("REPLIT_DEV_DOMAIN", "").strip()
+    if _dev_domain:
+        OMBOR_APP_URL = f"https://{_dev_domain}/ombor/"
 # AI_HOUR — kunlik AI tahlil yuboriladigan soat (0-23, Asia/Tashkent). Standart: 20.
 try:
     AI_HOUR = int(os.environ.get("AI_HOUR", "20"))

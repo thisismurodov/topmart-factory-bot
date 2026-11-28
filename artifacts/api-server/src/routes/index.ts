@@ -33,6 +33,7 @@ import auditRouter from "./audit";
 import distributionRouter, { distributionSuggestionsRouter } from "./distribution";
 import distributionPricingRouter from "./distribution-pricing";
 import fieldRouter from "./field";
+import omborAppRouter from "./ombor-app";
 import vehicleDistributionRouter from "./vehicle-distribution";
 import vehicleHandoffRouter from "./vehicle-distribution/handoff-router";
 import vehicleReplenishmentRouter from "./vehicle-distribution/replenishment-router";
@@ -52,6 +53,11 @@ router.use(authRouter);
 // so'rovga qo'llanadi) OLDIN mount qilinadi. fieldAuth faqat /field/* yo'llariga
 // qo'llanadi.
 router.use(fieldRouter);
+
+// ── Ombor Mini App (ombor boti Mini App) — Telegram initData auth (TELEGRAM_BOT_TOKEN)
+// fieldRouter kabi barcha path'siz auth wall'lardan OLDIN; omborAppAuth faqat
+// /ombor-app/* ga qo'llanadi.
+router.use(omborAppRouter);
 
 // ── Vehicle handoff (F3) — dedicated auth wall (admin Bearer OR bot key) ──────
 // Each router applies its OWN fail-closed auth (makeHandoffAuth / botAuth /

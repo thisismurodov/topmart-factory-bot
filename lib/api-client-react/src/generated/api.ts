@@ -44,6 +44,7 @@ import type {
   ErrorResponse,
   GetBatchesParams,
   GetDashboardMonthlyParams,
+  GetOmborAppMovementsParams,
   GetSalaryReportParams,
   GetSalesParams,
   GetTopmartFinance200,
@@ -60,6 +61,9 @@ import type {
   ListVehicleReturnableLabelsParams,
   LoginInput,
   LoginResult,
+  OmborAppMe,
+  OmborAppMovements,
+  OmborAppStock,
   PatchVehicleReconciliationItemsInput,
   PayrollCloseResult,
   PayrollDayStatus,
@@ -6912,4 +6916,242 @@ export const useCancelVehicleReconciliation = <TError = ErrorType<ErrorResponse>
       > => {
       return useMutation(getCancelVehicleReconciliationMutationOptions(options));
     }
+
+export const getGetOmborAppMeUrl = () => {
+
+
+
+
+  return `/api/ombor-app/me`
+}
+
+/**
+ * @summary Current Mini App user (Telegram initData auth, admin or omborchi)
+ */
+export const getOmborAppMe = async ( options?: RequestInit): Promise<OmborAppMe> => {
+
+  return customFetch<OmborAppMe>(getGetOmborAppMeUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppMeQueryKey = () => {
+    return [
+    `/api/ombor-app/me`
+    ] as const;
+    }
+
+
+export const getGetOmborAppMeQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppMe>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppMe>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppMeQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppMe>>> = ({ signal }) => getOmborAppMe({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppMe>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppMeQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppMe>>>
+export type GetOmborAppMeQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Current Mini App user (Telegram initData auth, admin or omborchi)
+ */
+
+export function useGetOmborAppMe<TData = Awaited<ReturnType<typeof getOmborAppMe>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppMe>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppMeQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetOmborAppStockUrl = () => {
+
+
+
+
+  return `/api/ombor-app/stock`
+}
+
+/**
+ * @summary Stock by location from the single stock source (location x product)
+ */
+export const getOmborAppStock = async ( options?: RequestInit): Promise<OmborAppStock> => {
+
+  return customFetch<OmborAppStock>(getGetOmborAppStockUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppStockQueryKey = () => {
+    return [
+    `/api/ombor-app/stock`
+    ] as const;
+    }
+
+
+export const getGetOmborAppStockQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppStock>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppStock>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppStockQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppStock>>> = ({ signal }) => getOmborAppStock({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppStock>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppStockQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppStock>>>
+export type GetOmborAppStockQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Stock by location from the single stock source (location x product)
+ */
+
+export function useGetOmborAppStock<TData = Awaited<ReturnType<typeof getOmborAppStock>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppStock>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppStockQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetOmborAppMovementsUrl = (params?: GetOmborAppMovementsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/ombor-app/movements?${stringifiedParams}` : `/api/ombor-app/movements`
+}
+
+/**
+ * @summary Recent stock movements, newest first, filterable by location/product/type
+ */
+export const getOmborAppMovements = async (params?: GetOmborAppMovementsParams, options?: RequestInit): Promise<OmborAppMovements> => {
+
+  return customFetch<OmborAppMovements>(getGetOmborAppMovementsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOmborAppMovementsQueryKey = (params?: GetOmborAppMovementsParams,) => {
+    return [
+    `/api/ombor-app/movements`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetOmborAppMovementsQueryOptions = <TData = Awaited<ReturnType<typeof getOmborAppMovements>>, TError = ErrorType<ErrorResponse>>(params?: GetOmborAppMovementsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppMovements>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOmborAppMovementsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOmborAppMovements>>> = ({ signal }) => getOmborAppMovements(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOmborAppMovements>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOmborAppMovementsQueryResult = NonNullable<Awaited<ReturnType<typeof getOmborAppMovements>>>
+export type GetOmborAppMovementsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Recent stock movements, newest first, filterable by location/product/type
+ */
+
+export function useGetOmborAppMovements<TData = Awaited<ReturnType<typeof getOmborAppMovements>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetOmborAppMovementsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOmborAppMovements>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOmborAppMovementsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
 

@@ -1,0 +1,50 @@
+import { type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ErrorBoundary } from '@/components/error-boundary';
+import { Toaster } from '@/components/ui/toaster';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import NotFound from '@/pages/not-found';
+import StockPage from '@/pages/stock';
+import LocationPage from '@/pages/location';
+import ProductPage from '@/pages/product';
+import HistoryPage from '@/pages/history';
+import { AuthGate } from '@/components/auth-gate';
+import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
+
+function Router() {
+  return (
+    <AuthGate>
+      <RoutedErrorBoundary>
+        <Switch>
+          <Route path="/" component={StockPage} />
+          <Route path="/joy/:id" component={LocationPage} />
+          <Route path="/mahsulot/:id" component={ProductPage} />
+          <Route path="/tarix" component={HistoryPage} />
+          <Route component={NotFound} />
+        </Switch>
+      </RoutedErrorBoundary>
+    </AuthGate>
+  );
+}
+
+function RoutedErrorBoundary({ children }: { children: ReactNode }) {
+  const [location] = useLocation();
+  return <ErrorBoundary resetKey={location}><div key={location}>{children}</div></ErrorBoundary>;
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+          <Router />
+        </WouterRouter>
+        <Toaster />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

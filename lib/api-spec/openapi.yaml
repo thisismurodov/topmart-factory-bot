@@ -2281,8 +2281,143 @@ paths:
           description: Enabled but schema not approved
           content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
 
+  # ── Ombor Mini App (warehouse bot Telegram Mini App, read-only) ─────────
+  /ombor-app/me:
+    get:
+      operationId: getOmborAppMe
+      tags: [inventory]
+      summary: Current Mini App user (Telegram initData auth, admin or omborchi)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OmborAppMe"
+        "401":
+          description: Missing or invalid Telegram initData
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "403":
+          description: Not an admin/omborchi or blocked
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+  /ombor-app/stock:
+    get:
+      operationId: getOmborAppStock
+      tags: [inventory]
+      summary: Stock by location from the single stock source (location x product)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OmborAppStock"
+        "401":
+          description: Missing or invalid Telegram initData
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "403":
+          description: Not an admin/omborchi or blocked
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+  /ombor-app/movements:
+    get:
+      operationId: getOmborAppMovements
+      tags: [inventory]
+      summary: Recent stock movements, newest first, filterable by location/product/type
+      parameters:
+        - {name: warehouseId, in: query, required: false, schema: {type: integer, minimum: 1}}
+        - {name: productId, in: query, required: false, schema: {type: integer, minimum: 1}}
+        - {name: type, in: query, required: false, schema: {type: string, enum: [IN, OUT, TRANSFER, BASELINE]}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+        - {name: beforeId, in: query, required: false, schema: {type: integer, minimum: 1}}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OmborAppMovements"
+        "400":
+          description: Invalid query
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "401":
+          description: Missing or invalid Telegram initData
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        "403":
+          description: Not an admin/omborchi or blocked
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+
+
 components:
   schemas:
+    OmborAppMe:
+      type: object
+      required: [telegramId, name, role]
+      properties:
+        telegramId: {type: integer}
+        name: {type: string}
+        role: {type: string, enum: [admin, omborchi]}
+    OmborAppLocation:
+      type: object
+      required: [id, name, locationType, kind, productCount]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        locationType: {type: string, description: "container | ayvon | vehicle | department | general"}
+        kind: {type: string, description: "storage | department"}
+        productCount: {type: integer, description: Number of products with stock at this location}
+    OmborAppStockRow:
+      type: object
+      required: [warehouseId, warehouseName, locationType, productId, productName, sku, unitType, productType, quantity, weightKg, updatedAt]
+      properties:
+        warehouseId: {type: integer}
+        warehouseName: {type: string}
+        locationType: {type: string}
+        productId: {type: integer}
+        productName: {type: string}
+        sku: {type: string}
+        unitType: {type: string, description: "kg or dona. For kg products quantity is the bag (qop) count."}
+        productType: {type: string, description: "finished | pre-finished | raw"}
+        quantity: {type: number}
+        weightKg: {type: number}
+        updatedAt: {type: ["string", "null"]}
+    OmborAppStock:
+      type: object
+      required: [asOf, locations, rows]
+      properties:
+        asOf: {type: string}
+        locations:
+          type: array
+          items: {$ref: "#/components/schemas/OmborAppLocation"}
+        rows:
+          type: array
+          items: {$ref: "#/components/schemas/OmborAppStockRow"}
+    OmborAppMovement:
+      type: object
+      required: [id, movementType, productId, productName, productType, unitType, quantity, weightKg, fromWarehouseId, fromWarehouseName, toWarehouseId, toWarehouseName, createdBy, note, createdAt]
+      properties:
+        id: {type: integer}
+        movementType: {type: string, enum: [IN, OUT, TRANSFER, BASELINE]}
+        productId: {type: ["integer", "null"]}
+        productName: {type: string}
+        productType: {type: string}
+        unitType: {type: string}
+        quantity: {type: number}
+        weightKg: {type: number}
+        fromWarehouseId: {type: ["integer", "null"]}
+        fromWarehouseName: {type: ["string", "null"]}
+        toWarehouseId: {type: ["integer", "null"]}
+        toWarehouseName: {type: ["string", "null"]}
+        createdBy: {type: string}
+        note: {type: string}
+        createdAt: {type: string}
+    OmborAppMovements:
+      type: object
+      required: [items, nextBeforeId]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/OmborAppMovement"}
+        nextBeforeId: {type: ["integer", "null"]}
     ProductionOrderStatus:
       type: string
       enum: [DRAFT, CANCELLED, ISSUED, CLOSED]

@@ -4,6 +4,9 @@ from telegram import (
 )
 from .day_preparation import BUTTON as PREPARATION_BUTTON
 
+# Ombor Mini App'ni ochuvchi tugma matni (handlers/miniapp.py shu matnni tutadi).
+MINIAPP_BUTTON = "📱 Ilovani ochish"
+
 
 def main_menu_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
@@ -29,6 +32,7 @@ def admin_reply_keyboard() -> ReplyKeyboardMarkup:
             ["🚚 Mashinani to‘ldirish"],
             [PREPARATION_BUTTON],
             ["🤖 AI tahlil", "⚙️ Admin panel"],
+            [MINIAPP_BUTTON],
         ],
         resize_keyboard=True,
     )
@@ -41,6 +45,7 @@ def omborchi_reply_keyboard() -> ReplyKeyboardMarkup:
             ["🏬 Ombor"],
             ["🚚 Mashinani to‘ldirish"],
             [PREPARATION_BUTTON],
+            [MINIAPP_BUTTON],
         ],
         resize_keyboard=True,
     )

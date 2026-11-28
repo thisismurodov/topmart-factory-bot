@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/ombor/"
+title = "TopMart Ombor"
+description = "Telegram Mini App for the warehouse/production bot: warehouse operators and admins view stock by location (containers, ayvons, vehicle, departments), search products, see where a product is stored, and browse recent stock movements. Read-only in this first phase; opened from inside the warehouse Telegram bot."
+version = "1.0.0"
+id = "artifacts/ombor"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/ombor/" ]
+localPort = 20048
+
+[services.development]
+run = "pnpm --filter @workspace/ombor run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/ombor", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/ombor/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20048"
+BASE_PATH = "/ombor/"

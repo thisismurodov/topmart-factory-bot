@@ -1,5 +1,6 @@
 import { ReactNode, useEffect } from "react";
 import { Link, useLocation } from "wouter";
+import { MaintenanceBanner } from "./maintenance-banner";
 import { useGetMe, getGetMeQueryKey, useLogout, useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { 
@@ -186,6 +187,7 @@ export function Layout({ children }: { children: ReactNode }) {
             {NAV_ITEMS.find(i => location.startsWith(i.href))?.label || "Bosh sahifa"}
           </h1>
         </div>
+        <MaintenanceBanner />
         {location.startsWith("/flow-map") ? (
           // Flow Map to'liq kenglik/balandlik talab qiladi (graf kanvas) —
           // odatiy padding/max-width o'ramisiz chiziladi.

@@ -152,6 +152,19 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
           description: Healthy
 
+  /system/mode:
+    get:
+      operationId: getSystemMode
+      tags: [health]
+      summary: Current system write mode (active or maintenance during cutover)
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemMode"
+          description: Current mode
+
   # ── Auth ──────────────────────────────────────────────────────────────
   /auth/login:
     post:
@@ -2162,6 +2175,17 @@ components:
         status:
           type: string
       required: [status]
+
+    SystemMode:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [active, maintenance]
+        message:
+          type: string
+          nullable: true
+      required: [mode, message]
 
     ErrorResponse:
       type: object

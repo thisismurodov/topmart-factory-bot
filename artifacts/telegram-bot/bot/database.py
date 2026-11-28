@@ -51,11 +51,13 @@ class ClosedPayrollDayError(RuntimeError):
         )
 
 
-def _connect_with_retry() -> psycopg2.extensions.connection:
+def _connect_with_retry(options: str | None = None) -> psycopg2.extensions.connection:
     """psycopg2.connect + exponential backoff (1 2 4 8 16 s)."""
     delay = 1
     for attempt in range(1, _MAX_RETRIES + 1):
         try:
+            if options:
+                return psycopg2.connect(DATABASE_URL, options=options)
             return psycopg2.connect(DATABASE_URL)
         except psycopg2.OperationalError as exc:
             if attempt == _MAX_RETRIES:
@@ -66,9 +68,15 @@ def _connect_with_retry() -> psycopg2.extensions.connection:
             delay = min(delay * 2, 16)
 
 
+# Cutover: init sessiyasi bazadagi `system_mode` guard'idan o'tadi (yangi reliz
+# maintenance paytida ishga tushadi). Har get_conn yangi ulanish ochadi, belgi
+# faqat init ulanishida turadi.
+_INIT_WRITER_OPTIONS = "-c topmart.cutover_writer=on"
+
+
 @contextmanager
-def get_conn():
-    conn = _connect_with_retry()
+def get_conn(_init_writer: bool = False):
+    conn = _connect_with_retry(_INIT_WRITER_OPTIONS if _init_writer else None)
     cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
         yield conn, cur
@@ -82,7 +90,7 @@ def get_conn():
 
 
 def init_db() -> None:
-    with get_conn() as (conn, cur):
+    with get_conn(_init_writer=True) as (conn, cur):
         cur.execute("""
             CREATE TABLE IF NOT EXISTS workers (
                 name   TEXT PRIMARY KEY,

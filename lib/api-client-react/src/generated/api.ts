@@ -75,6 +75,7 @@ import type {
   SaleInput,
   SaleList,
   SaleStatusInput,
+  SystemMode,
   TopmartLabelReceipt,
   UpdateDistributionPricing200,
   VehicleDailySales,
@@ -467,6 +468,83 @@ export function useHealthCheck<TData = Awaited<ReturnType<typeof healthCheck>>, 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getHealthCheckQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetSystemModeUrl = () => {
+
+
+
+
+  return `/api/system/mode`
+}
+
+/**
+ * @summary Current system write mode (active or maintenance during cutover)
+ */
+export const getSystemMode = async ( options?: RequestInit): Promise<SystemMode> => {
+
+  return customFetch<SystemMode>(getGetSystemModeUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSystemModeQueryKey = () => {
+    return [
+    `/api/system/mode`
+    ] as const;
+    }
+
+
+export const getGetSystemModeQueryOptions = <TData = Awaited<ReturnType<typeof getSystemMode>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSystemMode>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSystemModeQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSystemMode>>> = ({ signal }) => getSystemMode({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSystemMode>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSystemModeQueryResult = NonNullable<Awaited<ReturnType<typeof getSystemMode>>>
+export type GetSystemModeQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Current system write mode (active or maintenance during cutover)
+ */
+
+export function useGetSystemMode<TData = Awaited<ReturnType<typeof getSystemMode>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSystemMode>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSystemModeQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

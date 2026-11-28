@@ -72,11 +72,49 @@ def _wrap_db_errors(fn):
     inner.__name__ = getattr(fn, "__name__", "handler")
     return inner
 
+# --- Cutover: yozishni to'xtatish rejimi ---------------------------------
+# public.system_mode = 'maintenance' bo'lsa har qanday xabar/tugma rad etiladi
+# (bazadagi guard trigger ham yozuvni rad etadi — ikkinchi qatlam).
+import system_mode as _system_mode
+
+
+def _maintenance_reply(update) -> bool:
+    mode = _system_mode.get_system_mode()
+    if mode["mode"] != "maintenance":
+        return False
+    text = mode["message"] or _system_mode.DEFAULT_MESSAGE
+    try:
+        if isinstance(update, types.CallbackQuery):
+            bot.answer_callback_query(update.id, text[:190], show_alert=True)
+        else:
+            uid = getattr(getattr(update, "from_user", None), "id", None)
+            if uid:
+                bot.send_message(uid, text)
+    except Exception:
+        log.exception("maintenance javobi yuborilmadi")
+    return True
+
+
+def _wrap_maintenance(fn):
+    def inner(update, *a, **k):
+        if _maintenance_reply(update):
+            return None
+        return fn(update, *a, **k)
+    inner.__name__ = getattr(fn, "__name__", "handler")
+    return inner
+
+
 class SafeTeleBot(telebot.TeleBot):
     def message_handler(self, *a, **k):
         parent = super().message_handler(*a, **k)
         def deco(fn):
-            return parent(_wrap_db_errors(fn))
+            return parent(_wrap_maintenance(_wrap_db_errors(fn)))
+        return deco
+
+    def callback_query_handler(self, *a, **k):
+        parent = super().callback_query_handler(*a, **k)
+        def deco(fn):
+            return parent(_wrap_maintenance(fn))
         return deco
 
 bot = SafeTeleBot(TOKEN)

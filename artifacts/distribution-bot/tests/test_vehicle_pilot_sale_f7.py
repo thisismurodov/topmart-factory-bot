@@ -13,6 +13,7 @@ import time
 import unittest
 import uuid
 from datetime import date, timedelta
+from unittest import mock
 from decimal import Decimal
 from urllib.parse import urlparse, urlunparse
 from pathlib import Path
@@ -44,6 +45,8 @@ from database.sales import (  # noqa: E402
     is_vehicle_pilot_seller,
     get_vehicle_seller_products,
 )
+from database import replenishment_policy  # noqa: E402
+_REAL_TARGET_POLICY = replenishment_policy.target_requests_enabled
 from database.replenishment_delivery import (  # noqa: E402
     acknowledge,
     configured_recipient_ids,
@@ -216,6 +219,15 @@ class VehiclePilotSaleF7(unittest.TestCase):
 
     def setUp(self):
         close_pool()
+        # Avtomatik to'ldirish so'rovlari (F8) ishlab chiqarishda o'chirilgan
+        # (replenishment_policy). Eski yozuvlar va yordamchilar tarix uchun
+        # saqlanadi, shuning uchun bu testlar ularni yoqilgan holatda tekshiradi;
+        # o'chirilgan standart holat alohida testda tekshiriladi.
+        if not getattr(self, "_policy_default", False):
+            patcher = mock.patch.object(replenishment_policy, "target_requests_enabled",
+                                        return_value=True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         with _db() as conn, conn.cursor() as c:
             c.execute("""
               TRUNCATE distribution.vehicle_sale_allocations,
@@ -874,6 +886,18 @@ class VehiclePilotSaleF7(unittest.TestCase):
             self.scalar("SELECT count(*) FROM distribution.vehicle_replenishment_requests"),
             0,
         )
+
+    def test_f8_retired_by_default_sale_at_min_opens_no_request(self):
+        """Production policy: sales never open automatic target-deficit requests."""
+        self.add_target(target=10, minimum=3)
+        with mock.patch.object(replenishment_policy, "target_requests_enabled",
+                               new=_REAL_TARGET_POLICY):
+            self.assertFalse(replenishment_policy.target_requests_enabled())
+            self.sale()  # post-sale quantity=3 == min
+        self.assertEqual(
+            self.scalar("SELECT count(*) FROM distribution.vehicle_replenishment_requests"), 0)
+        self.assertEqual(
+            self.scalar("SELECT count(*) FROM distribution.vehicle_replenishment_outbox"), 0)
 
     def test_f8_at_min_creates_exact_deficit_and_snapshots(self):
         target_id = self.add_target(target=10, minimum=3)

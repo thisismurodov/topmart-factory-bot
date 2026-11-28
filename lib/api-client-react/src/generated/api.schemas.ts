@@ -98,6 +98,19 @@ export interface HealthStatus {
   status: string;
 }
 
+export type SystemModeMode = typeof SystemModeMode[keyof typeof SystemModeMode];
+
+
+export const SystemModeMode = {
+  active: 'active',
+  maintenance: 'maintenance',
+} as const;
+
+export interface SystemMode {
+  mode: SystemModeMode;
+  message: string | null;
+}
+
 export interface ErrorResponse {
   error: string;
 }

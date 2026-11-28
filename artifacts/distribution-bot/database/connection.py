@@ -1314,7 +1314,12 @@ _VEHICLE_APPROVED = os.environ.get("VEHICLE_DISTRIBUTION_SCHEMA_APPROVED") == "1
 
 def init_db():
     """Idempotent DDL — safe to run at every startup (IF NOT EXISTS)."""
-    conn = psycopg2.connect(**_connect_kwargs())
+    kw = _connect_kwargs()
+    # Cutover: yangi reliz `system_mode='maintenance'` paytida ishga tushadi;
+    # init sessiyasi bazadagi guard'dan o'tishi uchun belgilanadi. Bu ajratilgan
+    # ulanish (pool'ga qo'shilmaydi), shuning uchun belgi boshqa so'rovlarga o'tmaydi.
+    kw["options"] = kw["options"] + " -c topmart.cutover_writer=on"
+    conn = psycopg2.connect(**kw)
     try:
         cur = conn.cursor()
         cur.execute(_INIT_DDL)

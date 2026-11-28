@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
-import { HealthCheckResponse } from "@workspace/api-zod";
+import { HealthCheckResponse, GetSystemModeResponse } from "@workspace/api-zod";
+import { getSystemMode } from "../lib/systemMode";
 import { getBuildRevision } from "../lib/build-revision";
 
 const router: IRouter = Router();
@@ -22,6 +23,11 @@ router.get("/version", (_req, res) => {
       process.env.GIT_COMMIT_SHA ??
       "unknown",
   });
+});
+
+router.get("/system/mode", async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(GetSystemModeResponse.parse(await getSystemMode()));
 });
 
 export default router;

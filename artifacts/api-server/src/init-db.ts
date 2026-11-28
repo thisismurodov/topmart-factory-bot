@@ -1,4 +1,5 @@
-import { pool, db, adminUsersTable } from "@workspace/db";
+import { pool as sharedPool, db, adminUsersTable } from "@workspace/db";
+import type { PoolClient } from "pg";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { logger } from "./lib/logger";
@@ -11,7 +12,29 @@ import { logger } from "./lib/logger";
 // guarantees to exist at runtime. The fresh-db-boot test imports and runs it
 // against a throwaway database, so keep all schema bootstrapping here (do not
 // inline schema DDL back into index.ts).
+type InitClient = PoolClient;
+// Init so'rovlari bitta ajratilgan ulanishda bajariladi (pastdagi initDb).
+let pool: InitClient;
+
+/**
+ * Cutover paytida (public.system_mode = 'maintenance') bazadagi guard trigger
+ * oddiy yozuvlarni rad etadi. Init esa idempotent sxema/seed yaqinlashtirish
+ * bo'lib, yangi reliz aynan shu rejimda ishga tushadi — shuning uchun init
+ * sessiyasi `topmart.cutover_writer` bilan belgilanadi. Bu belgi faqat shu
+ * ulanishda turadi va ulanish oxirida yo'q qilinadi (pool'ga qaytmaydi).
+ */
 export async function initDb(): Promise<void> {
+  const client = await sharedPool.connect();
+  try {
+    await client.query("SET topmart.cutover_writer = 'on'");
+    pool = client;
+    await initDbOnClient();
+  } finally {
+    client.release(true);
+  }
+}
+
+async function initDbOnClient(): Promise<void> {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS print_agent_health (
       agent_id TEXT PRIMARY KEY,
@@ -980,7 +1003,8 @@ export async function initDb(): Promise<void> {
            to_regclass('public.raw_materials')     AS rm
   `);
   if (backfillTables.rows[0].b && backfillTables.rows[0].pm && backfillTables.rows[0].rm) {
-    const client = await pool.connect();
+    // Init allaqachon bitta ajratilgan ulanishda — tranzaksiya shu ulanishda.
+    const client = pool;
     try {
       await client.query("BEGIN");
       // Parallel boot bo'lsa ham ikki nusxa kirmasin (advisory lock, txn oxirida bo'shaydi)
@@ -1018,8 +1042,6 @@ export async function initDb(): Promise<void> {
     } catch (e) {
       await client.query("ROLLBACK");
       throw e;
-    } finally {
-      client.release();
     }
   }
 

@@ -81,6 +81,8 @@ export * from './sale';
 export * from './saleInput';
 export * from './saleList';
 export * from './saleStatusInput';
+export * from './systemMode';
+export * from './systemModeMode';
 export * from './topmartLabelReceipt';
 export * from './updateDistributionPricing200';
 export * from './vehicleCivilDate';

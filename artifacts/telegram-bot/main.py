@@ -11,6 +11,7 @@ warnings.filterwarnings("ignore", message="If 'per_message=False'", category=PTB
 from telegram import Update
 from telegram.ext import ApplicationBuilder, PicklePersistence, ContextTypes, TypeHandler
 from bot.access import reject_blocked_user
+from bot.system_mode import reject_during_maintenance
 
 from bot.database import init_db
 from bot.handlers.input_handler import build_conversation_handler
@@ -116,6 +117,8 @@ def main() -> None:
         )
 
         app.add_error_handler(global_error_handler)
+        # Cutover: yozishni to'xtatish rejimi hamma handlerlardan oldin.
+        app.add_handler(TypeHandler(Update, reject_during_maintenance), group=-101)
         app.add_handler(TypeHandler(Update, reject_blocked_user), group=-100)
         register_day_preparation(app)
 

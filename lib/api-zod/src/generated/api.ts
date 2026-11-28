@@ -113,6 +113,15 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
+ * @summary Current system write mode (active or maintenance during cutover)
+ */
+export const GetSystemModeResponse = zod.object({
+  "mode": zod.enum(['active', 'maintenance']),
+  "message": zod.string().nullable()
+})
+
+
+/**
  * @summary Admin login
  */
 export const LoginBody = zod.object({

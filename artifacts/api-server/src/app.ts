@@ -4,6 +4,7 @@ import pinoHttp from "pino-http";
 import session from "express-session";
 import rateLimit from "express-rate-limit";
 import router from "./routes";
+import { systemModeGuard } from "./middleware/systemModeGuard";
 import { logger } from "./lib/logger";
 
 if (!process.env.SESSION_SECRET) {
@@ -78,6 +79,8 @@ const authLimiter = rateLimit({
 
 app.use("/api/auth", authLimiter);
 app.use("/api", generalLimiter);
+// Cutover: yozishni to'xtatish rejimi barcha yozuvchi so'rovlardan oldin.
+app.use("/api", systemModeGuard);
 app.use("/api", router);
 
 app.get("/", (_req, res) => {

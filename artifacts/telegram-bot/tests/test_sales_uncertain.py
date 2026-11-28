@@ -36,7 +36,8 @@ class UncertainSaleTest(IsolatedAsyncioTestCase):
 
         def api(payload, chat_id):
             calls.append(payload)
-            return (False, "timeout", None) if len(calls) == 1 else (True, _sold(True), 200)
+            return [(False, "timeout", None), (False, "Texnik ish", 503), (False, "Sessiya", 401),
+                    (True, _sold(True), 200)][len(calls) - 1]
 
         with patch.object(h, "api_create_sale", side_effect=api):
             self.assertEqual(await h.confirm_callback(_upd("sv_confirm"), ctx), h.SALE_CONFIRM)
@@ -54,10 +55,16 @@ class UncertainSaleTest(IsolatedAsyncioTestCase):
             self.assertEqual(await h.cancel_text(_upd("x"), ctx), h.SALE_CONFIRM)
             self.assertIn("sale", ctx.user_data)
 
+            # Qayta urinish 503/401 oldi — asl natija hali noma'lum, savdo muzlatilgan qoladi.
+            for _ in range(2):
+                self.assertEqual(await h.confirm_callback(_upd("sv_confirm"), ctx), h.SALE_CONFIRM)
+                self.assertEqual(ctx.user_data["sale"]["uncertain"], "sv_confirm")
+            self.assertEqual(await h.confirm_callback(_upd("sv_back"), ctx), h.SALE_CONFIRM)
+
             # Qayta yuborish: o'sha kalit va tarkib → server asl savdoni qaytaradi, ikkinchi chek yo'q.
             self.assertEqual(await h.confirm_callback(_upd("sv_confirm"), ctx), h.ConversationHandler.END)
-        self.assertEqual(len(calls), 2)
-        self.assertEqual(calls[0], calls[1])
+        self.assertEqual(len(calls), 4)
+        self.assertTrue(all(c == calls[0] for c in calls))
         self.assertNotIn("sale", ctx.user_data)
         ctx.bot.send_message.assert_not_awaited()
 

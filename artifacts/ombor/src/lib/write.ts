@@ -40,9 +40,14 @@ export function errBody(e: unknown): { status?: number; body: ApiErrBody } {
   return { status: typeof any?.status === 'number' ? any.status : undefined, body: data };
 }
 
-/** Server so'rovni yozmasdan rad etgan holatlar (tranzaksiya qaytarilgan). 5xx/tarmoq — noaniq. */
+/**
+ * Amal aniq YOZILMAGANINI isbotlaydigan javoblar: faqat yozuvchi idempotentlik tekshiruvidan
+ * keyin qaytaradigan (yoki bir xil so'rovga doim bir xil) xatolar — 400/404/409/422.
+ * 401/403/429/503 va 5xx/tarmoq yozuvchigacha qaytadi: oldingi urinish yozilgan bo'lishi
+ * mumkin — natija NOMA'LUM, kalit va tarkib saqlanadi.
+ */
 export function isDefiniteReject(status: number | undefined): boolean {
-  return status != null && [400, 401, 403, 404, 409, 422, 429, 503].includes(status);
+  return status != null && [400, 404, 409, 422].includes(status);
 }
 
 /** Ledger xatolari serverdan o'zbekcha keladi; qolganlari holat bo'yicha. */

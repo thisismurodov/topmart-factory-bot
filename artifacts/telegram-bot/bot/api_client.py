@@ -147,8 +147,13 @@ def _warehouse_request_ex(
 
 
 def is_definite_reject(status: int | None) -> bool:
-    """Server so'rovni yozmasdan rad etgan holatlar. 5xx / tarmoq — natija noma'lum."""
-    return status is not None and (status == 0 or 400 <= status < 500 or status == 503)
+    """Savdo/to'lov aniq YOZILMAGANini isbotlaydigan javoblar.
+
+    Faqat yozuvchi idempotentlik tekshiruvidan keyin (yoki bir xil so'rov uchun doim bir xil)
+    qaytaradigan xatolar: 400 (so'rov noto'g'ri), 404, 409, 422; 0 — so'rov umuman yuborilmagan.
+    401/403/429/503 va 5xx yozuvchigacha qaytadi: asl so'rov (oldingi urinish) yozilgan
+    bo'lishi mumkin — natija NOMA'LUM, kalit saqlanadi."""
+    return status in (0, 400, 404, 409, 422)
 
 
 def create_sale(payload: dict, chat_id: int) -> tuple[bool, object, int | None]:

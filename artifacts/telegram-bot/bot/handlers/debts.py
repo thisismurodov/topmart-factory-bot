@@ -28,30 +28,99 @@ from ..database import (
 from ..api_client import add_sale_payment, is_definite_reject
 
 
-def add_debt_payment(context, chat_id: int, sale_id: int, amount: float, note: str) -> dict:
+def _pending_map(context) -> dict:
+    """Natijasi noma'lum to'lovlar — har savdo uchun alohida (bir savdo boshqasini o'chirmaydi)."""
+    m = context.user_data.get("debt_pay_pending")
+    if not isinstance(m, dict) or "key" in m:  # eski bitta-yozuvli format
+        m = {}
+        context.user_data["debt_pay_pending"] = m
+    return m
+
+
+def pending_payment(context, sale_id: int) -> dict | None:
+    return _pending_map(context).get(str(sale_id))
+
+
+def add_debt_payment(context, chat_id: int, sale_id: int, amount: float, note: str,
+                     currency: str = "", cust_id: int | None = None) -> dict:
     """Nasiya to'lovi — API yagona savdo yozuvchisi orqali (Mini App bilan bir xil qoidalar).
 
-    Bir xil (savdo, summa) uchun kalit user_data da saqlanadi: javob yo'qolib qayta
-    yuborilsa server ikkinchi to'lovni yozmaydi. Aniq natijadan keyin kalit o'chiriladi.
+    Javob kelmasa (timeout/5xx/429/503/401...) to'lov NOMA'LUM: summa va kalit shu savdo uchun
+    saqlanadi va muzlatiladi. Natija aniq bo'lmaguncha shu savdoga boshqa summa qabul qilinmaydi —
+    faqat o'sha kalit bilan qayta yuboriladi (server ikkinchi to'lovni yozmaydi). Boshqa
+    savdolarga to'lov bu yozuvga tegmaydi.
     """
     amt = f"{round(float(amount), 2):.2f}"
-    pending = context.user_data.get("debt_pay_pending") or {}
-    if pending.get("sale_id") == sale_id and pending.get("amount") == amt:
-        key = pending["key"]
+    pend = _pending_map(context)
+    cur = pend.get(str(sale_id))
+    if cur and cur["amount"] != amt:
+        return {"ok": False, "uncertain": True, "pending_amount": cur["amount"], "error": (
+            f"Bu savdoga oldingi {cur['amount']} to'lovning natijasi hali noma'lum. "
+            "Avval «🔁 Qayta yuborish» ni bosing — to'lov ikki marta yozilmaydi.")}
+    if cur:
+        key = cur["key"]
     else:
         key = "botpay-" + uuid.uuid4().hex
-        context.user_data["debt_pay_pending"] = {"sale_id": sale_id, "amount": amt, "key": key}
+        pend[str(sale_id)] = {"amount": amt, "key": key, "currency": currency, "cust_id": cust_id}
     ok, body, status = add_sale_payment(sale_id, amt, key, chat_id, note=note)
     if ok:
-        context.user_data.pop("debt_pay_pending", None)
+        pend.pop(str(sale_id), None)
         return {"ok": True, "paid": float(body["amount"]), "new_debt": float(body["debtAmount"]),
                 "status": body["status"], "replayed": bool(body.get("replayed"))}
     if is_definite_reject(status):
-        context.user_data.pop("debt_pay_pending", None)
+        pend.pop(str(sale_id), None)
         return {"ok": False, "error": str(body)}
-    return {"ok": False, "error": (
-        "Server javobi kelmadi — to'lov saqlangan-saqlanmagani noma'lum. "
-        "Xuddi shu summani qayta yuboring: to'lov ikki marta yozilmaydi.")}
+    return {"ok": False, "uncertain": True, "pending_amount": amt, "error": (
+        f"To'lov natijasi noma'lum ({body}). «🔁 Qayta yuborish» ni bosing — "
+        "to'lov ikki marta yozilmaydi.")}
+
+
+def _retry_kb(sale_id: int, cust_id) -> InlineKeyboardMarkup:
+    row = [InlineKeyboardButton("🔁 Qayta yuborish", callback_data=f"dbt_retry:{sale_id}")]
+    if cust_id:
+        row.append(InlineKeyboardButton("⬅️ Mijozga qaytish", callback_data=f"dbt_cust:{cust_id}"))
+    return InlineKeyboardMarkup([row])
+
+
+def _result_text(result: dict, sale_id: int, currency: str) -> str:
+    status_label = "✅ To'liq to'landi" if result["status"] == "paid" else "🔄 Qisman to'landi"
+    msg = (f"✅ <b>To'lov qabul qilindi!</b>" + (" <i>(avval saqlangan)</i>" if result.get("replayed") else "")
+           + f"\n\nSavdo #{sale_id}\nTo'landi: <b>{_fmt(result['paid'], currency)}</b>\n")
+    if result["new_debt"] > 0:
+        msg += f"Qolgan nasiya: <b>{_fmt(result['new_debt'], currency)}</b>\n"
+    msg += f"Holat: {status_label}"
+    return msg
+
+
+def _done_kb(cust_id) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("⬅️ Mijozga qaytish", callback_data=f"dbt_cust:{cust_id}"),
+        InlineKeyboardButton("📋 Nasiyalar", callback_data="dbt_list"),
+    ]])
+
+
+async def cb_dbt_retry(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """dbt_retry:{sale_id} — noma'lum to'lovni AYNAN o'sha summa va kalit bilan qayta yuborish."""
+    query = update.callback_query
+    await query.answer()
+    sale_id = int(query.data.split(":")[1])
+    p = pending_payment(context, sale_id)
+    if not p:
+        await query.edit_message_text("ℹ️ Bu savdo uchun kutilayotgan to'lov yo'q.", reply_markup=_back_kb())
+        return ConversationHandler.END
+    currency, cust_id = p.get("currency") or "UZS", p.get("cust_id")
+    result = add_debt_payment(context, update.effective_chat.id, sale_id, float(p["amount"]),
+                              note="Bot orqali to'lov", currency=currency, cust_id=cust_id)
+    if result["ok"]:
+        await query.edit_message_text(_result_text(result, sale_id, currency), parse_mode="HTML",
+                                      reply_markup=_done_kb(cust_id))
+    elif result.get("uncertain"):
+        await query.edit_message_text(f"⚠️ {result['error']}", reply_markup=_retry_kb(sale_id, cust_id))
+    else:
+        await query.edit_message_text(f"❌ To'lov saqlanmadi: {result['error']}",
+                                      reply_markup=_done_kb(cust_id) if cust_id else _back_kb())
+    return ConversationHandler.END
+
 
 # ── Conversation state ─────────────────────────────────────────────────────────
 DEBT_AWAIT_AMOUNT = 50
@@ -253,6 +322,14 @@ async def cb_dbt_sale(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     currency = parts[2]
     cust_id  = int(parts[3])
 
+    p = pending_payment(context, sale_id)
+    if p:
+        await query.edit_message_text(
+            f"⚠️ #{sale_id} savdoga {p['amount']} to'lovning natijasi hali noma'lum.\n"
+            "Yangi summa kiritishdan oldin «🔁 Qayta yuborish» ni bosing — to'lov ikki marta yozilmaydi.",
+            reply_markup=_retry_kb(sale_id, cust_id))
+        return ConversationHandler.END
+
     context.user_data["debt_sale_id"]  = sale_id
     context.user_data["debt_currency"] = currency
     context.user_data["debt_cust_id"]  = cust_id
@@ -299,20 +376,14 @@ async def cb_dbt_payall(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         return ConversationHandler.END
 
     debt   = float(sale["debt_amount"])
-    result = add_debt_payment(context, update.effective_chat.id, sale_id, debt, note="Bot orqali to'liq to'lov")
+    result = add_debt_payment(context, update.effective_chat.id, sale_id, debt, note="Bot orqali to'liq to'lov",
+                              currency=currency, cust_id=cust_id)
 
     if result["ok"]:
-        pay_status_label = "✅ To'liq to'landi" if result["status"] == "paid" else "🔄 Qisman to'landi"
-        await query.edit_message_text(
-            f"✅ <b>To'lov qabul qilindi!</b>\n\n"
-            f"Savdo #{sale_id} — {_fmt(debt, currency)} to'landi.\n"
-            f"Holat: {pay_status_label}",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("⬅️ Mijozga qaytish", callback_data=f"dbt_cust:{cust_id}"),
-                InlineKeyboardButton("📋 Nasiyalar", callback_data="dbt_list"),
-            ]]),
-        )
+        await query.edit_message_text(_result_text(result, sale_id, currency), parse_mode="HTML",
+                                      reply_markup=_done_kb(cust_id))
+    elif result.get("uncertain"):
+        await query.edit_message_text(f"⚠️ {result['error']}", reply_markup=_retry_kb(sale_id, cust_id))
     else:
         await query.edit_message_text(
             f"❌ Xato: {result['error']}",
@@ -345,32 +416,15 @@ async def debt_amount_received(update: Update, context: ContextTypes.DEFAULT_TYP
         )
         return DEBT_AWAIT_AMOUNT
 
-    result = add_debt_payment(context, update.effective_chat.id, sale_id, amount, note="Bot orqali to'lov")
+    result = add_debt_payment(context, update.effective_chat.id, sale_id, amount, note="Bot orqali to'lov",
+                              currency=currency, cust_id=cust_id)
 
     if result["ok"]:
-        paid_eff = result["paid"]
-        new_debt = result["new_debt"]
-        status   = result["status"]
-
-        status_label = "✅ To'liq to'landi" if status == "paid" else "🔄 Qisman to'landi"
-        msg = (
-            f"✅ <b>To'lov qabul qilindi!</b>\n\n"
-            f"Savdo #{sale_id}\n"
-            f"To'landi: <b>{_fmt(paid_eff, currency)}</b>\n"
-        )
-        if new_debt > 0:
-            msg += f"Qolgan nasiya: <b>{_fmt(new_debt, currency)}</b>\n"
-        else:
-            msg += "Nasiya: <b>✅ To'liq to'landi!</b>\n"
-
-        await update.message.reply_text(
-            msg,
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("⬅️ Mijozga qaytish", callback_data=f"dbt_cust:{cust_id}"),
-                InlineKeyboardButton("📋 Nasiyalar", callback_data="dbt_list"),
-            ]]),
-        )
+        await update.message.reply_text(_result_text(result, sale_id, currency), parse_mode="HTML",
+                                        reply_markup=_done_kb(cust_id))
+    elif result.get("uncertain"):
+        # Noma'lum natija: qayta yuborish tugmasi (suhbatdan tashqarida ham ishlaydi).
+        await update.message.reply_text(f"⚠️ {result['error']}", reply_markup=_retry_kb(sale_id, cust_id))
     else:
         await update.message.reply_text(f"❌ Xato: {result['error']}")
 
@@ -438,6 +492,7 @@ def build_debt_handler() -> ConversationHandler:
                 MessageHandler(filters.TEXT & ~filters.COMMAND, debt_amount_received),
                 CallbackQueryHandler(cb_dbt_payall, pattern=r"^dbt_payall:"),
                 CallbackQueryHandler(cb_dbt_customer, pattern=r"^dbt_cust:"),
+                CallbackQueryHandler(cb_dbt_retry, pattern=r"^dbt_retry:\d+$"),
             ],
         },
         fallbacks=[
@@ -455,5 +510,6 @@ def register(app) -> None:
     app.add_handler(CallbackQueryHandler(cb_dbt_customer, pattern=r"^dbt_cust:\d+$"))
     app.add_handler(CallbackQueryHandler(cb_dbt_remind,   pattern=r"^dbt_remind:\d+$"))
     app.add_handler(CallbackQueryHandler(cb_dbt_payall,   pattern=r"^dbt_payall:"))
+    app.add_handler(CallbackQueryHandler(cb_dbt_retry,    pattern=r"^dbt_retry:\d+$"))
     # Conversation for payment flow
     app.add_handler(build_debt_handler())

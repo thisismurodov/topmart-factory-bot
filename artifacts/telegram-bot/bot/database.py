@@ -1,4 +1,5 @@
 import base64
+import json
 import math
 import os
 import secrets
@@ -1590,6 +1591,7 @@ def create_batch_session(
     worker: str, prefix: str, items: list[dict], warehouse_id: int | None = None,
     allow_negative_stock: bool = False,
     credit_quote: dict | None = None, credit_operation_key: str | None = None,
+    operation_key: str | None = None,
 ) -> dict:
     """Bitta sessiya = bitta batch_code ostida bir nechta mahsulot (batch items).
 
@@ -1614,7 +1616,24 @@ def create_batch_session(
     label_items: list[dict] = []
     session_created_at = None
 
+    from .production_ledger import (
+        LedgerError, is_catalog_ready, batch_consumption_plan, apply_batch_consumption,
+    )
+    ledger_ready = is_catalog_ready()
+    if ledger_ready and not operation_key:
+        raise LedgerError("IDEMPOTENCY_KEY", "Partiya uchun operation_key majburiy")
+
     with get_conn() as (conn, cur):
+        # Yagona ledger (#283): bitta operation_key — bitta partiya. Qayta yuborilsa
+        # (Telegram qayta urinish, ikki marta bosish) avval saqlangan natija qaytadi.
+        if ledger_ready:
+            cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"batchop:{operation_key}",))
+            cur.execute("""SELECT record_id FROM audit_logs
+                            WHERE action='BATCH_SESSION' AND new_data->>'operation_key' = %s""",
+                        (operation_key,))
+            prev = cur.fetchone()
+            if prev:
+                return _batch_session_replay(cur, prev["record_id"], items)
         # Bir vaqtning o'zida ikki sessiya bir xil kod olmasligi uchun tranzaksiya-lock
         # (kod generatsiyasini ketma-ket qiladi; tranzaksiya tugashi bilan ozod bo'ladi).
         cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (code_prefix,))
@@ -1708,13 +1727,24 @@ def create_batch_session(
             if closed_lines:
                 raise ClosedPayrollDayError(closed_lines, work_date)
 
-        # ── Xom ashyo zahirasi tekshiruvi (ayirishdan OLDIN) ─────────────
+        # ── Yagona ledger (#283, cutoverdan keyin): komponentlar ishlab chiqaruvchi
+        # bo'lim joyidan retsept (product_recipes) × kiritilgan kg/dona bo'yicha
+        # ayriladi. Yetmasa DepartmentStockError — hech narsa yozilmaydi, minus yo'q.
+        consumption_plan: list[dict] = []
+        if ledger_ready:
+            consumption_plan = batch_consumption_plan(
+                cur, items,
+                [producer_line_id if producer_line_id is not None else line_id
+                 for (_m, line_id) in resolved_payroll],
+            )
+
+        # ── Xom ashyo zahirasi tekshiruvi (ayirishdan OLDIN) — cutovergacha ──
         # Sessiya bo'yicha jami BOM talabini xom ashyo kesimida yig'amiz va
         # current_stock bilan solishtiramiz. Yetmasa RawStockError — hech narsa
         # yozilmaydi (tranzaksiya bekor). Operator tasdiqlasa
         # allow_negative_stock=True bilan qayta chaqiriladi.
         required_by_id: dict[int, float] = {}
-        for it in items:
+        for it in (items if not ledger_ready else []):
             cur.execute(
                 "SELECT raw_material_id, quantity_required FROM product_materials WHERE product_name=%s",
                 (it["product"],),
@@ -1832,6 +1862,15 @@ def create_batch_session(
             if wh_id:
                 if credit_sale_id is not None:
                     credit_movements(cur, credit_sale_id, item_index, it, wh_id, worker)
+                elif ledger_ready:
+                    cur.execute(
+                    """INSERT INTO stock_movements
+                         (product, quantity, movement_type, from_warehouse_id, to_warehouse_id,
+                          note, created_by, product_type, weight_kg, reason, idempotency_key)
+                       VALUES (%s,%s,'IN',NULL,%s,%s,%s,'finished',%s,'production_output',%s)""",
+                    (product, quantity, wh_id, f"Partiya: {batch_code}", worker,
+                     weight_kg if weight_kg > 0 else None, f"batch:{batch_code}:{item_index}:in"),
+                )
                 else:
                     cur.execute(
                     """INSERT INTO stock_movements
@@ -1850,7 +1889,10 @@ def create_batch_session(
                     (wh_id, product, quantity, weight_kg, quantity, weight_kg),
                 )
 
-            # Xom ashyo zahirasini BOM (product_materials) bo'yicha kamaytirish
+            # Xom ashyo zahirasini BOM (product_materials) bo'yicha kamaytirish —
+            # faqat cutovergacha (keyin: bo'lim joyidan, sikldan keyin).
+            if ledger_ready:
+                continue
             cur.execute(
                 """SELECT pm.raw_material_id, pm.quantity_required,
                           rm.name, rm.unit, rm.minimum_stock
@@ -1891,6 +1933,14 @@ def create_batch_session(
                         "unit":          req["unit"] or "",
                     }
 
+        if ledger_ready and consumption_plan:
+            apply_batch_consumption(cur, consumption_plan, batch_code, worker)
+        if ledger_ready:
+            cur.execute("""INSERT INTO audit_logs (table_name, action, record_id, changed_by, new_data)
+                           VALUES ('batches','BATCH_SESSION',%s,%s,%s::jsonb)""",
+                        (batch_code, worker, json.dumps({"operation_key": operation_key,
+                                                         "credit_sale_id": credit_sale_id})))
+
     return {
         "batch_code":    batch_code,
         "total_earnings": total_earnings,
@@ -1899,6 +1949,37 @@ def create_batch_session(
         "created_at":    session_created_at,
         "label_items":   label_items,
         "credit_sale_id": credit_sale_id,
+        "replayed":      False,
+    }
+
+
+def _batch_session_replay(cur, batch_code: str, items: list[dict]) -> dict:
+    """Avval saqlangan partiya sessiyasining natijasi (yangi yozuvsiz)."""
+    cur.execute("""SELECT id, earnings, created_at FROM batches WHERE batch_code=%s ORDER BY id""",
+                (batch_code,))
+    rows = cur.fetchall()
+    cur.execute("""SELECT new_data->>'credit_sale_id' AS c FROM audit_logs
+                    WHERE action='BATCH_SESSION' AND record_id=%s""", (batch_code,))
+    credit = (cur.fetchone() or {}).get("c")
+    label_items = []
+    for idx, b in enumerate(rows):
+        cur.execute("""SELECT id, barcode_value, batch_id, batch_code, label_type,
+                              label_number, total_labels, pieces_in_label, pieces_per_box,
+                              quantity_total, weight_kg, length_m, product_name,
+                              product_sku, worker_name, produced_at, warehouse_id,
+                              warehouse_name, status, print_count, last_printed_at
+                         FROM production_labels WHERE batch_id=%s ORDER BY label_number""", (b["id"],))
+        it = items[idx] if idx < len(items) else {}
+        label_items.append({**it, "batch_id": int(b["id"]), "labels": cur.fetchall()})
+    return {
+        "batch_code": batch_code,
+        "total_earnings": sum(float(i.get("earnings") or 0) for i in items),
+        "low_materials": [],
+        "line_entries": [],
+        "created_at": rows[0]["created_at"] if rows else None,
+        "label_items": label_items,
+        "credit_sale_id": int(credit) if credit else None,
+        "replayed": True,
     }
 
 
@@ -2494,8 +2575,10 @@ def add_debt_payment(
 # ══════════════════════════════════════════════════════════════════════════════
 
 def get_warehouses() -> list[dict]:
+    """Kirim/chiqim/o'tkazish uchun joylar. Bo'lim joylari (location_type='department')
+    faqat ishlab chiqarish chiqimi va partiya orqali o'zgaradi — ro'yxatga kirmaydi."""
     with get_conn() as (conn, cur):
-        cur.execute("SELECT id, name FROM warehouses WHERE active=TRUE ORDER BY id")
+        cur.execute("SELECT id, name FROM warehouses WHERE active=TRUE AND location_type <> 'department' ORDER BY id")
         return cur.fetchall()
 
 
@@ -2691,6 +2774,16 @@ def get_stock_locations(product: str) -> list[dict]:
 def get_unit_for_item(name: str, category: str) -> str:
     """'kg' yoki 'dona' — kirim/chiqim rejimini aniqlash uchun.
     category='raw' → raw_materials.unit_type, aks holda products.unit_type."""
+    from .production_ledger import is_catalog_ready, resolve_product_id
+    if is_catalog_ready():
+        # Cutoverdan keyin birlik faqat katalogdan (raw_materials eskirgan).
+        with get_conn() as (conn, cur):
+            pid = resolve_product_id(cur, name)
+            if pid is None:
+                raise ValueError(f"{name} katalogda yo‘q")
+            cur.execute("SELECT lower(COALESCE(unit_type,'dona')) AS u FROM products WHERE id=%s", (pid,))
+            u = cur.fetchone()["u"]
+        return "kg" if u.startswith("kg") else "dona"
     with get_conn() as (conn, cur):
         if category == "raw":
             cur.execute(
@@ -2709,6 +2802,16 @@ def get_unit_for_item(name: str, category: str) -> str:
 def get_inventory_line(warehouse_id: int, product: str) -> dict | None:
     """Bitta konteyner liniyasi: joriy miqdor, og'irlik va mahsulot birligi (kg/dona)."""
     with get_conn() as (conn, cur):
+        from .production_ledger import is_catalog_ready, resolve_product_id
+        if is_catalog_ready():
+            # Yagona manba: joy × product_id (alias nomli qatorlar ham shu ID ga).
+            pid = resolve_product_id(cur, product)
+            cur.execute(
+                """SELECT quantity, weight_kg, unit_type FROM stock_by_location
+                   WHERE warehouse_id=%s AND product_id=%s""",
+                (warehouse_id, pid),
+            )
+            return cur.fetchone()
         cur.execute(
             """SELECT i.quantity,
                       COALESCE(i.weight_kg, 0)            AS weight_kg,
@@ -2732,8 +2835,14 @@ def record_movement(
     created_by: str = "",
     product_type: str = "finished",
     weight_kg: float = 0.0,
+    bags: int = 0,
+    idempotency_key: str | None = None,
 ) -> bool:
     """movement_type: IN | OUT | TRANSFER; product_type: finished | raw | pre-finished
+
+    Cutoverdan keyin (#283, migration 99_complete) yagona ledger yozuvchisiga o'tadi:
+    product_id bo'yicha, idempotency_key bilan, kg rejimida `bags` qop soni quantity'ga
+    yoziladi; raw_materials.current_stock ga TEGILMAYDI (eski mexanizm bloklangan).
 
     Ikki rejim:
       • DONA rejimi (weight_kg=0): quantity dona sifatida yoziladi; og'irlik
@@ -2750,6 +2859,27 @@ def record_movement(
     """
     kg_mode = float(weight_kg or 0) > 0
     amount = float(weight_kg) if kg_mode else float(quantity)
+    from .production_ledger import is_catalog_ready, record_movement_ledger
+    if is_catalog_ready():
+        # O'lchov rejimi kiritilgan raqamdan emas, KATALOG birligidan: kg mahsulot —
+        # kg + qop; dona mahsulot — dona soni (kg faqat qo'shimcha og'irlik).
+        try:
+            catalog_kg = get_unit_for_item(product, "raw") == "kg"
+        except ValueError:
+            return False
+        if catalog_kg:
+            l_qty, l_kg = int(bags or 0), (float(weight_kg or 0) if (kg_mode or movement_type == "IN") else None)
+        else:
+            l_qty, l_kg = quantity, (float(weight_kg) if kg_mode else (0 if movement_type == "IN" else None))
+        ok, _replayed, _err = record_movement_ledger(
+            product=product, movement_type=movement_type, from_wh=from_warehouse_id,
+            to_wh=to_warehouse_id,
+            quantity=l_qty,
+            weight_kg=l_kg,
+            idempotency_key=idempotency_key or f"bot-legacy:{secrets.token_hex(12)}",
+            created_by=created_by, note=note,
+        )
+        return ok
     try:
         with get_conn() as (conn, cur):
             # Generic movements must never bypass Top Mart sales/handoff ledgers.
@@ -3001,7 +3131,12 @@ def get_raw_materials() -> list[dict]:
 
 
 def get_raw_material_names() -> list[str]:
+    from .production_ledger import is_catalog_ready
     with get_conn() as (conn, cur):
+        if is_catalog_ready():
+            # Yagona katalog: xomashyo ham products qatori (product_kind=RAW_MATERIAL).
+            cur.execute("SELECT name FROM products WHERE active=TRUE AND product_kind='RAW_MATERIAL' ORDER BY name")
+            return [r["name"] for r in cur.fetchall()]
         cur.execute("SELECT name FROM raw_materials WHERE active=TRUE ORDER BY name")
         return [r["name"] for r in cur.fetchall()]
 
@@ -3028,6 +3163,9 @@ def get_raw_material_by_id(material_id: int) -> dict | None:
 
 
 def add_raw_material(name: str, unit: str = "kg") -> bool:
+    from .production_ledger import is_catalog_ready
+    if is_catalog_ready():
+        return False  # cutoverdan keyin xomashyo faqat products katalogida (dashboard profili)
     try:
         with get_conn() as (conn, cur):
             cur.execute(
@@ -3040,6 +3178,9 @@ def add_raw_material(name: str, unit: str = "kg") -> bool:
 
 
 def delete_raw_material(name: str) -> bool:
+    from .production_ledger import is_catalog_ready
+    if is_catalog_ready():
+        return False
     try:
         with get_conn() as (conn, cur):
             cur.execute("UPDATE raw_materials SET active=FALSE WHERE name=%s", (name,))

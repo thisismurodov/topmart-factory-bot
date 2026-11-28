@@ -109,10 +109,15 @@ beforeAll(async () => {
     (await q(`INSERT INTO raw_materials (name, unit, unit_type) VALUES ($1,$2,$2) RETURNING id`, [name, unit]))[0].id;
   const rIp = await raw("Ip Oq", "kg");                 // aniq moslik
   const rQop = await raw("Qop ip 800 gramm", "kg");     // nom bir xil, birlik farq → review
-  await raw("Polipropilen Ko'k", "kg");                 // o'xshashi yo'q → yangi RAW_MATERIAL
+  const rPoli = await raw("Polipropilen Ko'k", "kg");   // o'xshashi yo'q → yangi RAW_MATERIAL
   const rGran = await raw("Granula", "kg");             // o'z-o'zini sarflovchi retsept uchun
+  // Prodda product_name→products(name) FK bor; bu yerda u olib tashlanadi, toki 06_recipes chiqish
+  // mahsulotini nom emas, backfill qilingan product_id (alias orqali ham) dan olishi isbotlansin.
+  await q(`ALTER TABLE product_materials DROP CONSTRAINT IF EXISTS product_materials_product_name_fkey`);
   await q(`INSERT INTO product_materials (product_name, raw_material_id, quantity_required) VALUES
-           ('Arqon 6mm',$1,0.25), ('Granula',$2,1), ('Arqon 6mm',$3,0.1)`, [rIp, rGran, rQop]);
+           ('Arqon 6mm',$1,0.25), ('Granula',$2,1), ('Arqon 6mm',$3,0.1),
+           -- Chiqish nomi faqat egasi tasdiqlagan alias orqali topiladi (regressiya: nom bo'yicha qayta qidirilmasin).
+           ('Arqon 6 mm',$4,0.05)`, [rIp, rGran, rQop, rPoli]);
   const wh = (await q(`INSERT INTO warehouses (name) VALUES ('C-TEST') RETURNING id`))[0].id;
   await q(`INSERT INTO inventory (warehouse_id, product, quantity) VALUES ($1,'Arqon 6mm',40)`, [wh]);
   await q(`INSERT INTO stock_movements (product, quantity, movement_type, to_warehouse_id, product_type)
@@ -229,9 +234,12 @@ assert a == t.REQUIRED_PRODUCT_ID, (a, t.REQUIRED_PRODUCT_ID)`;
     expect((await q(`SELECT raw_material_product_id FROM wip_movements`))[0].raw_material_product_id).toBe(ids.qopRaw);
     const recipes = await q(`SELECT product_id, component_product_id, qty_per_unit::text q, unit, source
                                FROM product_recipes ORDER BY component_product_id`);
+    ids.poli = (await q(`SELECT id FROM products WHERE name='Polipropilen Ko''k'`))[0].id;
     expect(recipes).toEqual([
       { product_id: ids.arqon, component_product_id: ids.ipOq, q: "0.250000", unit: "kg", source: "migration" },
       { product_id: ids.arqon, component_product_id: ids.qopRaw, q: "0.100000", unit: "kg", source: "migration" },
+      // alias «Arqon 6 mm» → Arqon 6mm (backfill qilingan product_materials.product_id)
+      { product_id: ids.arqon, component_product_id: ids.poli, q: "0.050000", unit: "kg", source: "migration" },
     ]);
     const done = await q(`SELECT detail FROM migration_runs WHERE step='06_recipes'`);
     expect(done[0].detail.skipped_self_consuming).toHaveLength(1);
@@ -287,10 +295,12 @@ assert a == t.REQUIRED_PRODUCT_ID, (a, t.REQUIRED_PRODUCT_ID)`;
     expect(rec.json.recipe).toMatchObject([{ componentProductId: ids.ipOq, qtyPerUnit: 0.3, unit: "kg" }]);
     const ra = await q(`SELECT action, old_data->>'component_product_id' comp FROM audit_logs
                          WHERE table_name='product_recipes' AND changed_by=$1 ORDER BY id`, [`user:${adminId}`]);
-    expect(ra).toEqual([
+    expect(ra).toHaveLength(3);
+    expect(ra).toEqual(expect.arrayContaining([
       { action: "RECIPE_DELETE", comp: String(ids.qopRaw) },
+      { action: "RECIPE_DELETE", comp: String(ids.poli) },
       { action: "RECIPE_UPDATE", comp: String(ids.ipOq) },
-    ]);
+    ]));
 
     // Komponentlar ro'yxati faqat ruxsat etilganlarni beradi.
     const comps = (await call("GET", "/api/catalog/components")).json.map((c: any) => c.id);
@@ -298,7 +308,11 @@ assert a == t.REQUIRED_PRODUCT_ID, (a, t.REQUIRED_PRODUCT_ID)`;
   });
 
   it("savdo: faqat can_be_sold; eski in_sales yozuvchisi bilan sinxron", async () => {
+    // Katalog PATCH savdo bot proyeksiyasini (distribution.mahsulotlar) sinxronlaydi.
+    expect((await call("PATCH", `/api/catalog/products/${ids.arqon}/profile`, { canBeSold: true })).status).toBe(200);
+    expect(await q(`SELECT faol FROM distribution.mahsulotlar WHERE sku='T-Arqon6mm'`)).toEqual([{ faol: 1 }]);
     await call("PATCH", `/api/catalog/products/${ids.arqon}/profile`, { canBeSold: false });
+    expect(await q(`SELECT faol FROM distribution.mahsulotlar WHERE sku='T-Arqon6mm'`)).toEqual([{ faol: 0 }]);
     expect((await call("GET", "/api/sales-products")).json).toEqual([]);
     const [p] = await q(`SELECT in_sales FROM products WHERE id=$1`, [ids.arqon]);
     expect(p.in_sales).toBe(false);

@@ -23,6 +23,7 @@ from ..database import (
     get_raw_materials_full, get_raw_material_by_id,
     get_stock_locations, get_unit_for_item,
 )
+from ..production_ledger import is_catalog_ready, stock_for_warehouse as ledger_stock_for_warehouse
 from ..api_client import (
     adjust_inventory, adjust_raw_material, list_external_purchase_products,
     receive_external_purchase,
@@ -39,6 +40,20 @@ from ..api_client import (
     INV_EXT_PRODUCT, INV_EXT_SUPPLIER, INV_EXT_QTY, INV_EXT_WEIGHT,
     INV_EXT_COST, INV_EXT_REFERENCE, INV_EXT_CONFIRM,
 ) = range(30)
+# Yagona ledger (#283, cutoverdan keyin): kg so'ralganda qop soni ham so'raladi.
+INV_IN_BAGS, INV_TR_BAGS = 110, 111
+
+
+def _new_op_key(ctx, prefix: str) -> str:
+    """Tasdiq klaviaturasi uchun idempotency kaliti: tugma ikki marta bosilsa ham bitta yozuv."""
+    key = f"bot-{prefix}:{secrets.token_hex(10)}"
+    ctx.user_data["inv_op_key"] = key
+    return key
+
+
+def _parse_bags(text: str) -> int | None:
+    t = (text or "").strip()
+    return int(t) if t.isdigit() else None
 
 
 # ── Keyboards ──────────────────────────────────────────────────────────────────
@@ -557,6 +572,23 @@ async def kirim_qty(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
         await update.message.reply_text("⚠️ Musbat son kiriting:")
         return INV_IN_QTY
     ctx.user_data["inv_qty"] = qty
+    ctx.user_data["inv_bags"] = 0
+    if ctx.user_data.get("inv_unit") == "kg" and is_catalog_ready():
+        await update.message.reply_text("🧺 Necha qop/o‘ram? (yo‘q bo‘lsa 0)")
+        return INV_IN_BAGS
+    return await _kirim_ask_warehouse(update, ctx)
+
+
+async def kirim_bags(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    bags = _parse_bags(update.message.text)
+    if bags is None:
+        await update.message.reply_text("⚠️ Qop sonini butun son bilan kiriting (0 yoki musbat):")
+        return INV_IN_BAGS
+    ctx.user_data["inv_bags"] = bags
+    return await _kirim_ask_warehouse(update, ctx)
+
+
+async def _kirim_ask_warehouse(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     warehouses = get_warehouses()
     product = ctx.user_data["inv_product"]
     locs = get_stock_locations(product)
@@ -597,6 +629,9 @@ async def kirim_warehouse_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> 
         f"⚖️ Og'irlik: *{_fmt_amt(qty)} kg*" if unit == "kg"
         else f"📊 Miqdor: *{_fmt_amt(qty)} dona*"
     )
+    if unit == "kg" and is_catalog_ready():
+        amt_line += f"\n🧺 Qop: *{int(ctx.user_data.get('inv_bags') or 0)}*"
+    _new_op_key(ctx, "kirim")
     await q.edit_message_text(
         f"✅ *Tasdiqlang:*\n\n"
         f"Kategoriya: *{cat_label}*\n"
@@ -636,6 +671,8 @@ async def kirim_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> in
             created_by=created_by,
             product_type=cat,
             weight_kg=qty,
+            bags=int(ctx.user_data.get("inv_bags") or 0),
+            idempotency_key=ctx.user_data.get("inv_op_key"),
         )
     else:
         ok = record_movement(
@@ -647,6 +684,7 @@ async def kirim_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> in
             note=f"Bot kirim: {qty} dona",
             created_by=created_by,
             product_type=cat,
+            idempotency_key=ctx.user_data.get("inv_op_key"),
         )
     cat_label = "📦 Tayyor mahsulot" if cat == "finished" else "🧵 Xom ashyo"
     if ok:
@@ -685,6 +723,23 @@ async def chiqim_warehouse_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) ->
     parts = q.data.split(":", 2)
     ctx.user_data["inv_from_id"]   = int(parts[1])
     ctx.user_data["inv_from_name"] = parts[2]
+    if is_catalog_ready():
+        # Yagona manba: joy × product_id (stock_by_location); tanlov ID bo'yicha.
+        items = ledger_stock_for_warehouse(int(parts[1]))
+        if not items:
+            await q.edit_message_text("⚠️ Bu skladda mahsulot yo'q.")
+            return INV_MAIN
+        token = _new_plist_token()
+        ctx.user_data["inv_plist"] = (token, [str(int(i["product_id"])) for i in items])
+        await q.edit_message_text(
+            f"🏬 Sklad: *{_md(parts[2])}*\n\n{_stock_list_text(items)}\n\nMahsulotni tanlang:",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(
+                [[InlineKeyboardButton(i["product"], callback_data=f"cp:{token}:{n}")]
+                 for n, i in enumerate(items)]
+                + [[InlineKeyboardButton("❌ Bekor", callback_data="cp:cancel")]]),
+        )
+        return INV_OUT_PRODUCT
     items = get_stock_for_warehouse(int(parts[1]))
     if not items:
         await q.edit_message_text("⚠️ Bu skladda mahsulot yo'q.")
@@ -710,6 +765,13 @@ async def chiqim_product_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> i
     if not product:
         await q.edit_message_text("⚠️ Tugma eskirgan. Chiqimni qaytadan boshlang.")
         return INV_MAIN
+    if is_catalog_ready():
+        from .production_issue import show_purposes
+        if not product.isdigit():  # cutovergacha yuborilgan nom-asosli tugma
+            await q.edit_message_text("⚠️ Tugma eskirgan. Chiqimni qaytadan boshlang.")
+            return INV_MAIN
+        return await show_purposes(q, ctx, ctx.user_data["inv_from_id"],
+                                   ctx.user_data["inv_from_name"], int(product))
     ctx.user_data["inv_product"] = product
     line = get_inventory_line(ctx.user_data["inv_from_id"], ctx.user_data["inv_product"])
     qty_av = float(line["quantity"] or 0) if line else 0.0
@@ -865,6 +927,17 @@ async def transfer_product_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) ->
     if not product:
         await q.edit_message_text("⚠️ Tugma eskirgan. O'tkazishni qaytadan boshlang.")
         return INV_MAIN
+    return await _transfer_ask_qty(q, ctx, product)
+
+
+async def start_transfer_from_chiqim(q, ctx, wh_id: int, wh_name: str, product: str) -> int:
+    """«➖ Chiqim → 🔄 Ko‘chirish»: mavjud o'tkazish oqimiga manba va mahsulot bilan kiradi."""
+    ctx.user_data["inv_from_id"] = wh_id
+    ctx.user_data["inv_from_name"] = wh_name
+    return await _transfer_ask_qty(q, ctx, product)
+
+
+async def _transfer_ask_qty(q, ctx, product: str) -> int:
     ctx.user_data["inv_product"] = product
     line = get_inventory_line(ctx.user_data["inv_from_id"], ctx.user_data["inv_product"])
     qty_av = float(line["quantity"] or 0) if line else 0.0
@@ -872,6 +945,7 @@ async def transfer_product_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) ->
     unit = "kg" if (line and (line["unit_type"] == "kg" or (qty_av <= 0 and w_av > 0))) else "dona"
     ctx.user_data["inv_unit"]  = unit
     ctx.user_data["inv_avail"] = w_av if unit == "kg" else qty_av
+    ctx.user_data["inv_avail_bags"] = qty_av
     prompt = (
         f"⚖️ Og'irlik kiriting (bor: {_fmt_amt(w_av)} kg):" if unit == "kg"
         else f"📊 Miqdor kiriting (bor: {_fmt_amt(qty_av)} dona):"
@@ -899,6 +973,24 @@ async def transfer_qty(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
         )
         return INV_TR_QTY
     ctx.user_data["inv_qty"] = qty
+    ctx.user_data["inv_bags"] = 0
+    if unit == "kg" and is_catalog_ready():
+        await update.message.reply_text(
+            f"🧺 Necha qop/o‘ram? (bor: {_fmt_amt(ctx.user_data.get('inv_avail_bags') or 0)}; yo‘q bo‘lsa 0)")
+        return INV_TR_BAGS
+    return await _transfer_ask_target(update, ctx)
+
+
+async def transfer_bags(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
+    bags = _parse_bags(update.message.text)
+    if bags is None or bags > float(ctx.user_data.get("inv_avail_bags") or 0) + 1e-9:
+        await update.message.reply_text("⚠️ Qop soni butun son va mavjuddan oshmasin. Qaytadan kiriting:")
+        return INV_TR_BAGS
+    ctx.user_data["inv_bags"] = bags
+    return await _transfer_ask_target(update, ctx)
+
+
+async def _transfer_ask_target(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     warehouses = [w for w in get_warehouses() if w["id"] != ctx.user_data.get("inv_from_id")]
     await update.message.reply_text(
         "🏬 Qayerga o'tkaziladi?",
@@ -921,8 +1013,11 @@ async def transfer_to_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     frm = ctx.user_data["inv_from_name"]
     to  = ctx.user_data["inv_to_name"]
     unit = ctx.user_data.get("inv_unit", "dona")
+    bags_line = (f"\n🧺 Qop: {int(ctx.user_data.get('inv_bags') or 0)}"
+                 if unit == "kg" and is_catalog_ready() else "")
+    _new_op_key(ctx, "transfer")
     await q.edit_message_text(
-        f"✅ *Tasdiqlang:*\n\n📦 {_md(p)}\n📊 {_fmt_amt(qty)} {unit}\n🏬 {_md(frm)} → {_md(to)}",
+        f"✅ *Tasdiqlang:*\n\n📦 {_md(p)}\n📊 {_fmt_amt(qty)} {unit}{bags_line}\n🏬 {_md(frm)} → {_md(to)}",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup([[
             InlineKeyboardButton("✅ Tasdiqlash", callback_data="tconfirm:yes"),
@@ -959,6 +1054,8 @@ async def transfer_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) ->
             created_by=created_by,
             product_type=pt,
             weight_kg=qty,
+            bags=int(ctx.user_data.get("inv_bags") or 0),
+            idempotency_key=ctx.user_data.get("inv_op_key"),
         )
     else:
         ok = record_movement(
@@ -970,6 +1067,7 @@ async def transfer_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) ->
             note=f"Bot o'tkazma: {qty} dona",
             created_by=created_by,
             product_type=pt,
+            idempotency_key=ctx.user_data.get("inv_op_key"),
         )
     if ok:
         await q.edit_message_text(
@@ -1383,6 +1481,7 @@ def build_inventory_handler() -> ConversationHandler:
     from telegram.ext import filters as f
 
     OMBOR_TEXT = f.Regex(r"^🏬 Ombor$")
+    from .production_issue import production_states
 
     return ConversationHandler(
         entry_points=[MessageHandler(OMBOR_TEXT, ombor_entry)],
@@ -1401,6 +1500,7 @@ def build_inventory_handler() -> ConversationHandler:
             INV_IN_CATEGORY:  [CallbackQueryHandler(kirim_category_cb,  pattern=r"^kcat:")],
             INV_IN_PRODUCT:   [CallbackQueryHandler(kirim_product_cb,   pattern=r"^kp:")],
             INV_IN_QTY:       [MessageHandler(f.TEXT & ~f.COMMAND,      kirim_qty)],
+            INV_IN_BAGS:      [MessageHandler(f.TEXT & ~f.COMMAND,      kirim_bags)],
             INV_IN_WAREHOUSE: [CallbackQueryHandler(kirim_warehouse_cb, pattern=r"^kw:")],
             INV_IN_CONFIRM:   [CallbackQueryHandler(kirim_confirm_cb,   pattern=r"^kconfirm:")],
 
@@ -1412,6 +1512,7 @@ def build_inventory_handler() -> ConversationHandler:
             INV_TR_FROM:    [CallbackQueryHandler(transfer_from_cb,    pattern=r"^tf:")],
             INV_TR_PRODUCT: [CallbackQueryHandler(transfer_product_cb, pattern=r"^tp:")],
             INV_TR_QTY:     [MessageHandler(f.TEXT & ~f.COMMAND,       transfer_qty)],
+            INV_TR_BAGS:    [MessageHandler(f.TEXT & ~f.COMMAND,       transfer_bags)],
             INV_TR_TO:      [CallbackQueryHandler(transfer_to_cb,      pattern=r"^tt:")],
             INV_TR_CONFIRM: [CallbackQueryHandler(transfer_confirm_cb, pattern=r"^tconfirm:")],
 
@@ -1432,6 +1533,7 @@ def build_inventory_handler() -> ConversationHandler:
                                 MessageHandler(f.TEXT & ~f.COMMAND, external_cost)],
             INV_EXT_REFERENCE: [MessageHandler(f.TEXT & ~f.COMMAND, external_reference)],
             INV_EXT_CONFIRM:   [CallbackQueryHandler(external_confirm_cb, pattern=r"^extconfirm:")],
+            **production_states(),
         },
         fallbacks=[
             MessageHandler(f.Regex(r"^🔙 Asosiy menyu$"), ombor_back),

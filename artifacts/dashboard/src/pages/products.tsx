@@ -232,7 +232,7 @@ function useCreateProduct() {
 function useUpdateProduct() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ name, ...data }: ProductForm & { name: string }) => {
+    mutationFn: async ({ name, ...data }: Omit<ProductForm, "inSales"> & { inSales?: boolean; name: string }) => {
       const doPatch = (body: Record<string, unknown>) =>
         authFetch(`/api/products/${encodeURIComponent(name)}`, {
           method: "PATCH",
@@ -809,9 +809,13 @@ function ProductDialog({
   const createProd = useCreateProduct();
   const updateProd = useUpdateProduct();
   const isPending = createProd.isPending || updateProd.isPending;
+  const qc = useQueryClient();
 
   const form = useForm<ProductForm>({
     resolver: zodResolver(productSchema),
+    // Ro'yxat qayta yuklanganda (masalan, katalog profili saqlangach) foydalanuvchining
+    // saqlanmagan asosiy ma'lumot tahrirlari yo'qolmasin.
+    resetOptions: { keepDirtyValues: true },
     values: {
       name: product?.name ?? "",
       sku: product?.sku ?? "",
@@ -895,8 +899,11 @@ function ProductDialog({
 
   function onSubmit(values: ProductForm) {
     if (isEdit) {
+      // «Savdoda ishlatiladi» faqat shu formada o'zgartirilgan bo'lsa yuboriladi —
+      // aks holda Katalog profilida saqlangan «Sotish mumkin» eski qiymat bilan ustidan yozilmaydi.
+      const { inSales, ...rest } = values;
       updateProd.mutate(
-        { ...values, name: product!.name },
+        { ...rest, ...(form.formState.dirtyFields.inSales ? { inSales } : {}), name: product!.name },
         { onSuccess: () => handleClose() },
       );
     } else {
@@ -1384,7 +1391,16 @@ function ProductDialog({
         )}
 
         {isEdit && catalogReady && tab === "catalog" && (
-          <CatalogProfileTab productId={product!.id} />
+          <CatalogProfileTab
+            productId={product!.id}
+            onProfileSaved={(p) => {
+              // Ota formadagi savdo belgisi profil bilan moslanadi (dirty emas).
+              form.resetField("inSales", { defaultValue: p.canBeSold });
+              qc.invalidateQueries({ queryKey: PRODUCTS_KEY });
+              qc.invalidateQueries({ queryKey: ["savdo-bot-products"] });
+              qc.invalidateQueries({ queryKey: ["erp-products-lite"] });
+            }}
+          />
         )}
       </DialogContent>
     </Dialog>

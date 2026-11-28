@@ -5,6 +5,75 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+export type ProductionOrderStatus = typeof ProductionOrderStatus[keyof typeof ProductionOrderStatus];
+
+
+export const ProductionOrderStatus = {
+  DRAFT: 'DRAFT',
+  CANCELLED: 'CANCELLED',
+  ISSUED: 'ISSUED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type ProductionOrderOverrideReasonCode = typeof ProductionOrderOverrideReasonCode[keyof typeof ProductionOrderOverrideReasonCode] | null;
+
+
+export const ProductionOrderOverrideReasonCode = {
+  NEW_ORDER: 'NEW_ORDER',
+  NOT_ENOUGH: 'NOT_ENOUGH',
+  RESERVE: 'RESERVE',
+  OTHER: 'OTHER',
+} as const;
+
+export interface ProductionOrder {
+  id: number;
+  status: ProductionOrderStatus;
+  outputProductId: number;
+  outputProductName: string;
+  componentProductId: number;
+  componentProductName: string;
+  sourceWarehouseId: number;
+  sourceWarehouseName: string;
+  lineId: number | null;
+  lineName: string | null;
+  departmentWarehouseId: number | null;
+  departmentWarehouseName: string | null;
+  existingStockTotal: number;
+  overrideReasonCode: ProductionOrderOverrideReasonCode;
+  overrideNote: string | null;
+  workers: string[];
+  issuedWeightKg: number;
+  issuedBags: number;
+  issuedQuantity: number;
+  createdBy: string;
+  createdAt: string;
+  issuedAt: string | null;
+  cancelledAt: string | null;
+}
+
+export interface ProductionOrderStockRow {
+  warehouseId: number;
+  warehouse: string;
+  quantity: number;
+  weightKg: number;
+}
+
+export interface ProductionOrderMovement {
+  id: number;
+  movementType: string;
+  fromWarehouseId: number | null;
+  toWarehouseId: number | null;
+  quantity: number;
+  weightKg: number;
+  reason: string | null;
+  createdAt: string;
+}
+
+export type ProductionOrderDetail = ProductionOrder & {
+  stockCheck: ProductionOrderStockRow[];
+  movements: ProductionOrderMovement[];
+};
+
 export interface CatalogStatus {
   ready: boolean;
 }
@@ -1445,6 +1514,24 @@ product?: string | null;
 limit?: number;
 offset?: number;
 };
+
+export type ListProductionOrdersParams = {
+status?: ListProductionOrdersStatus;
+/**
+ * @minimum 1
+ * @maximum 500
+ */
+limit?: number;
+};
+
+export type ListProductionOrdersStatus = typeof ListProductionOrdersStatus[keyof typeof ListProductionOrdersStatus];
+
+
+export const ListProductionOrdersStatus = {
+  CANCELLED: 'CANCELLED',
+  ISSUED: 'ISSUED',
+  CLOSED: 'CLOSED',
+} as const;
 
 export type GetSalaryReportParams = {
 year?: number;

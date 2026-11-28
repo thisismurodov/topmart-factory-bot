@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
 import { getUsdToUzsRate } from "../lib/exchangeRate";
+import { legacyLedgerGuard } from "../lib/catalog-schema";
 
 const router: IRouter = Router();
 
@@ -47,7 +48,7 @@ router.get("/raw-materials/low-stock", async (_req, res): Promise<void> => {
 });
 
 // ── POST /raw-materials ───────────────────────────────────────────────────────
-router.post("/raw-materials", async (req, res): Promise<void> => {
+router.post("/raw-materials", legacyLedgerGuard, async (req, res): Promise<void> => {
   const { name, unitType = "kg", defaultCost = 0, currency = "UZS", currentStock = 0, minimumStock = 0, active = true } = req.body ?? {};
 
   if (!name || typeof name !== "string" || name.trim().length === 0) {
@@ -134,7 +135,7 @@ router.post("/raw-materials", async (req, res): Promise<void> => {
 });
 
 // ── PATCH /raw-materials/:id ─────────────────────────────────────────────────
-router.patch("/raw-materials/:id", async (req, res): Promise<void> => {
+router.patch("/raw-materials/:id", legacyLedgerGuard, async (req, res): Promise<void> => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
 
@@ -232,7 +233,7 @@ router.patch("/raw-materials/:id", async (req, res): Promise<void> => {
 });
 
 // ── DELETE /raw-materials/:id ─────────────────────────────────────────────────
-router.delete("/raw-materials/:id", async (req, res): Promise<void> => {
+router.delete("/raw-materials/:id", legacyLedgerGuard, async (req, res): Promise<void> => {
   const id = parseInt(req.params.id, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   const result = await pool.query("DELETE FROM raw_materials WHERE id=$1", [id]);

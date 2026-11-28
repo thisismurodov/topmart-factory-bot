@@ -55,6 +55,7 @@ import type {
   InventoryItem,
   KgPayrollWorker,
   KgPayrollWorkerInput,
+  ListProductionOrdersParams,
   ListVehicleReconciliationsParams,
   ListVehicleReturnableLabelsParams,
   LoginInput,
@@ -72,6 +73,8 @@ import type {
   ProductionLineInput,
   ProductionLineWorker,
   ProductionLineWorkerInput,
+  ProductionOrder,
+  ProductionOrderDetail,
   RegisterTopmartLabelReceiptInput,
   ReplaceVehicleStockTargetInput,
   SalaryPayInput,
@@ -1901,6 +1904,167 @@ export function useGetCatalogStatus<TData = Awaited<ReturnType<typeof getCatalog
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetCatalogStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getListProductionOrdersUrl = (params?: ListProductionOrdersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/production-orders?${stringifiedParams}` : `/api/production-orders`
+}
+
+/**
+ * @summary Production orders (issues to a production department), newest first
+ */
+export const listProductionOrders = async (params?: ListProductionOrdersParams, options?: RequestInit): Promise<ProductionOrder[]> => {
+
+  return customFetch<ProductionOrder[]>(getListProductionOrdersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListProductionOrdersQueryKey = (params?: ListProductionOrdersParams,) => {
+    return [
+    `/api/production-orders`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListProductionOrdersQueryOptions = <TData = Awaited<ReturnType<typeof listProductionOrders>>, TError = ErrorType<void>>(params?: ListProductionOrdersParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listProductionOrders>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListProductionOrdersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProductionOrders>>> = ({ signal }) => listProductionOrders(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProductionOrders>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListProductionOrdersQueryResult = NonNullable<Awaited<ReturnType<typeof listProductionOrders>>>
+export type ListProductionOrdersQueryError = ErrorType<void>
+
+
+/**
+ * @summary Production orders (issues to a production department), newest first
+ */
+
+export function useListProductionOrders<TData = Awaited<ReturnType<typeof listProductionOrders>>, TError = ErrorType<void>>(
+ params?: ListProductionOrdersParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listProductionOrders>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListProductionOrdersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetProductionOrderUrl = (id: number,) => {
+
+
+
+
+  return `/api/production-orders/${id}`
+}
+
+/**
+ * @summary One production order with its issue movements
+ */
+export const getProductionOrder = async (id: number, options?: RequestInit): Promise<ProductionOrderDetail> => {
+
+  return customFetch<ProductionOrderDetail>(getGetProductionOrderUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProductionOrderQueryKey = (id: number,) => {
+    return [
+    `/api/production-orders/${id}`
+    ] as const;
+    }
+
+
+export const getGetProductionOrderQueryOptions = <TData = Awaited<ReturnType<typeof getProductionOrder>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProductionOrder>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProductionOrderQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProductionOrder>>> = ({ signal }) => getProductionOrder(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProductionOrder>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetProductionOrderQueryResult = NonNullable<Awaited<ReturnType<typeof getProductionOrder>>>
+export type GetProductionOrderQueryError = ErrorType<void>
+
+
+/**
+ * @summary One production order with its issue movements
+ */
+
+export function useGetProductionOrder<TData = Awaited<ReturnType<typeof getProductionOrder>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProductionOrder>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetProductionOrderQueryOptions(id,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

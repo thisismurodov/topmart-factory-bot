@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { pool } from "@workspace/db";
 import { UpdateCatalogProductProfileBody, ReplaceCatalogProductRecipeBody } from "@workspace/api-zod";
 import { isCatalogReady } from "../lib/catalog-schema";
+import { syncSalesCatalog } from "./products";
 
 // Yagona katalog: mahsulot profili, 3 ruxsat va ID-retsept (#282).
 // Har bir o'zgarish audit_logs ga DB triggeri orqali O'SHA tranzaksiyada yoziladi;
@@ -100,6 +101,7 @@ router.patch("/catalog/products/:id/profile", async (req, res): Promise<void> =>
   if (!sets.length) { res.status(400).json({ error: "O‘zgartiriladigan maydon yo‘q" }); return; }
 
   const client = await pool.connect();
+  let committed = false;
   try {
     await client.query("BEGIN");
     await client.query("SELECT set_config('topmart.actor', $1, true)", [`user:${req.userId}`]);
@@ -107,8 +109,21 @@ router.patch("/catalog/products/:id/profile", async (req, res): Promise<void> =>
     if (!upd.rowCount) { await client.query("ROLLBACK"); res.status(404).json({ error: "Mahsulot topilmadi" }); return; }
     const p = await loadProfile(client, id);
     await client.query("COMMIT");
+    committed = true;
+    // Savdo ruxsati o'zgarsa — savdo bot (distribution) proyeksiyasi boshqa mahsulot
+    // yozuvchilari kabi darhol sinxronlanadi (in_sales ko'zgu trigger orqali yangilangan).
+    if (body.data.canBeSold !== undefined && p) {
+      try {
+        await syncSalesCatalog(p.name);
+      } catch (err) {
+        req.log.error({ err }, "catalog profile: sales catalog sync failed");
+        res.status(502).json({ error: "Profil saqlandi, lekin savdo bot katalogi yangilanmadi. Qayta saqlang." });
+        return;
+      }
+    }
     res.json(p);
   } catch (error: any) {
+    if (committed) throw error;
     await client.query("ROLLBACK");
     if (error?.code === "23514") { res.status(400).json({ error: "Profil qiymatlari cheklovga mos emas" }); return; }
     req.log.error({ err: error }, "catalog profile update failed");

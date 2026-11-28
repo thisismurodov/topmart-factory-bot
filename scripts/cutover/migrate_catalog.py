@@ -16,6 +16,9 @@ Qadamlar (`migration_runs` jurnali; bajarilgan qadam qayta bajarilmaydi):
   04_owner_links          egasi hal qilgan review → raw_material_product_map / catalog_name_alias
   05_backfill_product_id  ledger jadvallariga product_id; bo'sh qolsa — xato, qadam bekor (exit 4)
   06_recipes              product_materials (nom) → product_recipes (ID); o'z-o'zini sarflovchi qatorlar o'tkaziladi
+  07_production_ledger    bo'lim joylari (har liniyaga bitta), production_orders/_issues, idempotency_key,
+                          product_id avto-to'ldirish, stock_by_location ko'rinishi va eski yozish yo'llarini
+                          bloklovchi triggerlar (sql/production-ledger-schema.sql)
   99_complete             tasdiqlash hisoboti; ilova yangi sxemani faqat shu qadamdan keyin ishlatadi
 
 Ikkinchi ishga tushirish (99_complete bor) bazaga HECH NARSA yozmaydi.
@@ -44,6 +47,7 @@ from cutover_tools import norm  # noqa: E402
 
 SCHEMA_SQL = HERE / "sql" / "catalog-schema.sql"
 MIRROR_SQL = HERE / "sql" / "catalog-sellable-mirror.sql"
+LEDGER_SQL = HERE / "sql" / "production-ledger-schema.sql"
 DIST = os.environ.get("CATALOG_MIGRATION_DIST_SCHEMA", "distribution")
 
 # (sxema, jadval, nom ustuni, product_id ustuni). "main" = search_path (prod: public).
@@ -77,7 +81,7 @@ RAW_ROW_FILTER = {
 # Bu jadvallar bo'lmasa migratsiya boshlanmaydi (eng kam ledger).
 REQUIRED_TABLES = ("products", "raw_materials", "product_materials", "inventory", "stock_movements", "audit_logs")
 STEPS = ("01_schema", "03_classify", "04_owner_links",
-         "05_backfill_product_id", "06_recipes", "99_complete")
+         "05_backfill_product_id", "06_recipes", "07_production_ledger", "99_complete")
 
 
 class Halt(Exception):
@@ -359,12 +363,13 @@ def step_backfill(conn) -> tuple[int, dict]:
 
 
 def step_recipes(conn) -> tuple[int, dict]:
-    rows = q(conn, """SELECT pm.id, pm.product_name, pm.quantity_required, p.id product_id,
+    # Chiqish mahsuloti 05_backfill to'ldirgan product_materials.product_id dan olinadi
+    # (aniq nom YOKI egasi tasdiqlagan alias) — nom bo'yicha qayta qidirilmaydi.
+    rows = q(conn, """SELECT pm.id, pm.product_name, pm.quantity_required, pm.product_id,
                              m.product_id component_id, c.unit_type component_unit, r.name raw_name,
                              COALESCE(NULLIF(r.unit_type,''), r.unit) raw_unit
                         FROM product_materials pm
                         JOIN raw_materials r ON r.id = pm.raw_material_id
-                        LEFT JOIN products p ON p.name = pm.product_name
                         LEFT JOIN raw_material_product_map m ON m.raw_material_id = pm.raw_material_id
                         LEFT JOIN products c ON c.id = m.product_id
                        ORDER BY pm.id""")
@@ -388,8 +393,25 @@ def step_recipes(conn) -> tuple[int, dict]:
     return inserted, {"recipes": inserted, "skipped_self_consuming": skipped_self, "source_rows": len(rows)}
 
 
+def step_production_ledger(conn) -> tuple[int, dict]:
+    with conn.cursor() as cur:
+        cur.execute(LEDGER_SQL.read_text())
+    deps = q(conn, """SELECT w.id, w.name, w.production_line_id FROM warehouses w
+                       WHERE w.kind='department' ORDER BY w.production_line_id""")
+    lines = q(conn, "SELECT count(*) n FROM production_lines")[0]["n"]
+    if len(deps) != lines:
+        raise Halt(4, f"Bo'lim joylari soni ({len(deps)}) liniyalar soniga ({lines}) teng emas")
+    # Bir joyda bitta product_id ga bir nechta nom-qator (alias) — yagona ledger ularni
+    # avtomatik birlashtirmaydi; hisobotda ko'rsatiladi, yozuvchi bunday joyda rad etadi.
+    dup = q(conn, """SELECT warehouse_id, product_id, array_agg(product ORDER BY product) names
+                       FROM inventory WHERE product_id IS NOT NULL
+                      GROUP BY 1,2 HAVING count(*) > 1 ORDER BY 1,2""")
+    return len(deps), {"department_warehouses": deps, "inventory_alias_duplicates": dup}
+
+
 STEP_FUNCS = {"01_schema": step_schema, "03_classify": step_classify,
-              "04_owner_links": step_owner_links, "05_backfill_product_id": step_backfill, "06_recipes": step_recipes}
+              "04_owner_links": step_owner_links, "05_backfill_product_id": step_backfill, "06_recipes": step_recipes,
+              "07_production_ledger": step_production_ledger}
 
 
 # ── darvoza va hisobot ─────────────────────────────────────────────────────

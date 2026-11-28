@@ -11,6 +11,7 @@ from ..keyboards import (
     main_menu_keyboard, packer_menu_keyboard, weight_confirm_keyboard,
     batch_cart_keyboard, containers_inline_keyboard, stock_confirm_keyboard,
 )
+from ..production_ledger import LedgerError
 from ..database import (
     create_batch_session, get_worker_chat_id, get_workers,
     get_conn,
@@ -47,7 +48,7 @@ async def start_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         kb = workers_inline_keyboard()
     # Yangi sessiya — savatni tozalaymiz
     context.user_data["items"] = []
-    for key in ("credit_quote", "pending_credit_quote", "credit_operation_key",
+    for key in ("credit_quote", "pending_credit_quote", "credit_operation_key", "batch_operation_key",
                 "allow_negative_stock", "warehouse_id", "warehouse_name"):
         context.user_data.pop(key, None)
     await update.message.reply_text(
@@ -418,6 +419,8 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
             allow_negative_stock=context.user_data.get("allow_negative_stock", False),
             credit_quote=context.user_data.get("credit_quote"),
             credit_operation_key=context.user_data.get("credit_operation_key"),
+            # Bitta suhbat = bitta partiya: qayta urinishda ham shu kalit (#283).
+            operation_key=context.user_data.setdefault("batch_operation_key", str(uuid.uuid4())),
         )
     except ClosedPayrollDayError as e:
         line_names = ", ".join(e.line_names)
@@ -447,6 +450,16 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
             reply_markup=stock_confirm_keyboard(),
         )
         return CONFIRM_STOCK
+    except LedgerError as e:
+        # Yagona ledger (#283): bo'limda komponent yetmasa yoki bo'lim topilmasa —
+        # partiya yozilmadi, minusga tushirish yo'q (omborchi avval chiqim qiladi).
+        await message.reply_text(
+            f"❌ Partiya saqlanmadi.\n\n{e}\n\n"
+            "Avval omborchi «➖ Chiqim → Ishlab chiqarish» orqali bo‘limga xomashyo bersin.",
+            reply_markup=kb,
+        )
+        context.user_data.clear()
+        return ConversationHandler.END
     except ValueError as exc:
         context.user_data.pop("credit_quote", None)
         await message.reply_text(
@@ -454,6 +467,13 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
             reply_markup=containers_inline_keyboard(get_containers()))
         return CHOOSE_CONTAINER
     batch_code    = result["batch_code"]
+    if result.get("replayed"):
+        await message.reply_text(
+            f"ℹ️ Bu partiya allaqachon saqlangan: {batch_code}. Qayta yozilmadi.",
+            reply_markup=kb,
+        )
+        context.user_data.clear()
+        return ConversationHandler.END
     if result.get("credit_sale_id"):
         quote = context.user_data["credit_quote"]
         await message.reply_text(

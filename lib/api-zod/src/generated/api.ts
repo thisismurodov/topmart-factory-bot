@@ -393,6 +393,97 @@ export const GetCatalogStatusResponse = zod.object({
 
 
 /**
+ * @summary Production orders (issues to a production department), newest first
+ */
+export const listProductionOrdersQueryLimitMax = 500;
+
+
+
+export const ListProductionOrdersQueryParams = zod.object({
+  "status": zod.enum(['CANCELLED', 'ISSUED', 'CLOSED']).optional(),
+  "limit": zod.coerce.number().min(1).max(listProductionOrdersQueryLimitMax).optional()
+})
+
+export const ListProductionOrdersResponseItem = zod.object({
+  "id": zod.number(),
+  "status": zod.enum(['DRAFT', 'CANCELLED', 'ISSUED', 'CLOSED']),
+  "outputProductId": zod.number(),
+  "outputProductName": zod.string(),
+  "componentProductId": zod.number(),
+  "componentProductName": zod.string(),
+  "sourceWarehouseId": zod.number(),
+  "sourceWarehouseName": zod.string(),
+  "lineId": zod.number().nullable(),
+  "lineName": zod.string().nullable(),
+  "departmentWarehouseId": zod.number().nullable(),
+  "departmentWarehouseName": zod.string().nullable(),
+  "existingStockTotal": zod.number(),
+  "overrideReasonCode": zod.union([zod.literal('NEW_ORDER'),zod.literal('NOT_ENOUGH'),zod.literal('RESERVE'),zod.literal('OTHER'),zod.literal(null)]).nullable(),
+  "overrideNote": zod.string().nullable(),
+  "workers": zod.array(zod.string()),
+  "issuedWeightKg": zod.number(),
+  "issuedBags": zod.number(),
+  "issuedQuantity": zod.number(),
+  "createdBy": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "issuedAt": zod.coerce.date().nullable(),
+  "cancelledAt": zod.coerce.date().nullable()
+})
+export const ListProductionOrdersResponse = zod.array(ListProductionOrdersResponseItem)
+
+
+/**
+ * @summary One production order with its issue movements
+ */
+export const GetProductionOrderParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetProductionOrderResponse = zod.object({
+  "id": zod.number(),
+  "status": zod.enum(['DRAFT', 'CANCELLED', 'ISSUED', 'CLOSED']),
+  "outputProductId": zod.number(),
+  "outputProductName": zod.string(),
+  "componentProductId": zod.number(),
+  "componentProductName": zod.string(),
+  "sourceWarehouseId": zod.number(),
+  "sourceWarehouseName": zod.string(),
+  "lineId": zod.number().nullable(),
+  "lineName": zod.string().nullable(),
+  "departmentWarehouseId": zod.number().nullable(),
+  "departmentWarehouseName": zod.string().nullable(),
+  "existingStockTotal": zod.number(),
+  "overrideReasonCode": zod.union([zod.literal('NEW_ORDER'),zod.literal('NOT_ENOUGH'),zod.literal('RESERVE'),zod.literal('OTHER'),zod.literal(null)]).nullable(),
+  "overrideNote": zod.string().nullable(),
+  "workers": zod.array(zod.string()),
+  "issuedWeightKg": zod.number(),
+  "issuedBags": zod.number(),
+  "issuedQuantity": zod.number(),
+  "createdBy": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "issuedAt": zod.coerce.date().nullable(),
+  "cancelledAt": zod.coerce.date().nullable()
+}).and(zod.object({
+  "stockCheck": zod.array(zod.object({
+  "warehouseId": zod.number(),
+  "warehouse": zod.string(),
+  "quantity": zod.number(),
+  "weightKg": zod.number()
+})),
+  "movements": zod.array(zod.object({
+  "id": zod.number(),
+  "movementType": zod.string(),
+  "fromWarehouseId": zod.number().nullable(),
+  "toWarehouseId": zod.number().nullable(),
+  "quantity": zod.number(),
+  "weightKg": zod.number(),
+  "reason": zod.string().nullable(),
+  "createdAt": zod.coerce.date()
+}))
+}))
+
+
+/**
  * @summary Products allowed as recipe components
  */
 export const GetCatalogComponentsResponseItem = zod.object({

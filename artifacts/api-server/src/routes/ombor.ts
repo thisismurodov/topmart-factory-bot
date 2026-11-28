@@ -7,6 +7,7 @@ import { buildDepartmentDetail } from "../lib/departmentDetail";
 import { requireAuthOrWarehouseBotKey } from "../middleware/requireAuthOrWarehouseBotKey";
 import { requireExternalPurchaseActor } from "./topmart";
 import { correctC03Weight } from "../lib/c03WeightCorrection";
+import { legacyLedgerGuard } from "../lib/catalog-schema";
 import {
   guardGenericInventoryWarehouses,
   genericInventoryWarehouseErrorStatus,
@@ -525,7 +526,7 @@ router.get("/ombor/raw-materials", async (_req, res): Promise<void> => {
 });
 
 // ── POST /api/ombor/raw-in ─────────────────────────────────────────────────────
-router.post("/ombor/raw-in", async (req, res): Promise<void> => {
+router.post("/ombor/raw-in", legacyLedgerGuard, async (req, res): Promise<void> => {
   const { materialId, qty, cost, currency, note = "" } = req.body ?? {};
   if (!materialId || typeof materialId !== "number") {
     res.status(400).json({ error: "materialId required" }); return;
@@ -574,7 +575,7 @@ router.post("/ombor/raw-in", async (req, res): Promise<void> => {
 // ── POST /api/ombor/raw-adjust ─────────────────────────────────────────────────
 // Xom ashyo zahirasini absolyut qiymatga to'g'rilash (qayta sanash / to'kilish).
 // /ombor/adjust kabi yangi qiymat ABSOLYUT (ustiga emas) va delta IN/OUT log qilinadi.
-router.post("/ombor/raw-adjust", async (req, res): Promise<void> => {
+router.post("/ombor/raw-adjust", legacyLedgerGuard, async (req, res): Promise<void> => {
   const { materialId, stock, note = "" } = req.body ?? {};
   if (!materialId || typeof materialId !== "number") {
     res.status(400).json({ error: "materialId required" }); return;
@@ -862,7 +863,7 @@ router.get("/ombor/operators", async (req, res): Promise<void> => {
 
 // ── POST /api/ombor/flow/raw-in ────────────────────────────────────────────────
 // Xom ashyoni TANLANGAN konteynerga (kg) kiritadi. inventory product_type='raw'.
-router.post("/ombor/flow/raw-in", async (req, res): Promise<void> => {
+router.post("/ombor/flow/raw-in", legacyLedgerGuard, async (req, res): Promise<void> => {
   const { warehouseId, materialName, kg, note = "" } = req.body ?? {};
   if (!warehouseId || !materialName) {
     res.status(400).json({ error: "warehouseId, materialName required" }); return;
@@ -932,7 +933,7 @@ router.post("/ombor/flow/raw-in", async (req, res): Promise<void> => {
 // ── POST /api/ombor/flow/receive ───────────────────────────────────────────────
 // Xom ashyoni konteynerdan BO'LIMGA beradi: konteyner zahirasidan ayiriladi,
 // bo'lim WIP'iga RECEIVE (+kg) yoziladi.
-router.post("/ombor/flow/receive", async (req, res): Promise<void> => {
+router.post("/ombor/flow/receive", legacyLedgerGuard, async (req, res): Promise<void> => {
   const { warehouseId, lineId, materialName, kg, note = "" } = req.body ?? {};
   if (!warehouseId || !lineId || !materialName) {
     res.status(400).json({ error: "warehouseId, lineId, materialName required" }); return;
@@ -1257,7 +1258,7 @@ router.get("/ombor/flow", async (_req, res): Promise<void> => {
 // tanlangan tayyor konteynerga (inventory product_type='finished') qo'shiladi.
 // /flow/receive bilan bir xil xavfsizlik: tranzaksiya, purpose='finished' tekshiruvi,
 // kanonik mahsulot nomi mosligi va actingUser attributsiyasi.
-router.post("/ombor/flow/produce", async (req, res): Promise<void> => {
+router.post("/ombor/flow/produce", legacyLedgerGuard, async (req, res): Promise<void> => {
   const { lineId, warehouseId, product, quantity, kg, note = "" } = req.body ?? {};
   if (!lineId || !warehouseId || !product) {
     res.status(400).json({ error: "lineId, warehouseId, product required" }); return;
@@ -1396,7 +1397,7 @@ router.post("/ombor/flow/produce", async (req, res): Promise<void> => {
 //
 // ESLATMA: raw-adjust farq qilib, BU endpoint current_stock'ni O'ZGARTIRMAYDI.
 // Faqat tarixiy nomuvofiqlikni qayd etish uchun ishlatiladi.
-router.post("/ombor/raw-reconcile-resolve", async (req, res): Promise<void> => {
+router.post("/ombor/raw-reconcile-resolve", legacyLedgerGuard, async (req, res): Promise<void> => {
   const TOLERANCE = 0.001;
   const { materialId, note = "" } = req.body ?? {};
   if (!materialId || typeof materialId !== "number") {

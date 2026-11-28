@@ -521,6 +521,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CatalogStatus"
+  /production-orders:
+    get:
+      operationId: listProductionOrders
+      tags: [products]
+      summary: Production orders (issues to a production department), newest first
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [CANCELLED, ISSUED, CLOSED]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductionOrder"
+        "409":
+          description: Catalog migration has not run yet
+  /production-orders/{id}:
+    get:
+      operationId: getProductionOrder
+      tags: [products]
+      summary: One production order with its issue movements
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductionOrderDetail"
+        "404":
+          description: Not found
+        "409":
+          description: Catalog migration has not run yet
   /catalog/components:
     get:
       operationId: getCatalogComponents
@@ -2231,6 +2283,76 @@ paths:
 
 components:
   schemas:
+    ProductionOrderStatus:
+      type: string
+      enum: [DRAFT, CANCELLED, ISSUED, CLOSED]
+    ProductionOrder:
+      type: object
+      required: [id, status, outputProductId, outputProductName, componentProductId, componentProductName,
+                 sourceWarehouseId, sourceWarehouseName, lineId, lineName, departmentWarehouseId,
+                 departmentWarehouseName, existingStockTotal, overrideReasonCode, overrideNote, workers,
+                 issuedWeightKg, issuedBags, issuedQuantity, createdBy, createdAt, issuedAt, cancelledAt]
+      properties:
+        id: {type: integer}
+        status: {$ref: "#/components/schemas/ProductionOrderStatus"}
+        outputProductId: {type: integer}
+        outputProductName: {type: string}
+        componentProductId: {type: integer}
+        componentProductName: {type: string}
+        sourceWarehouseId: {type: integer}
+        sourceWarehouseName: {type: string}
+        lineId: {type: integer, nullable: true}
+        lineName: {type: string, nullable: true}
+        departmentWarehouseId: {type: integer, nullable: true}
+        departmentWarehouseName: {type: string, nullable: true}
+        existingStockTotal: {type: number}
+        overrideReasonCode:
+          type: string
+          nullable: true
+          enum: [NEW_ORDER, NOT_ENOUGH, RESERVE, OTHER, null]
+        overrideNote: {type: string, nullable: true}
+        workers:
+          type: array
+          items: {type: string}
+        issuedWeightKg: {type: number}
+        issuedBags: {type: integer}
+        issuedQuantity: {type: number}
+        createdBy: {type: string}
+        createdAt: {type: string, format: date-time}
+        issuedAt: {type: string, format: date-time, nullable: true}
+        cancelledAt: {type: string, format: date-time, nullable: true}
+    ProductionOrderStockRow:
+      type: object
+      required: [warehouseId, warehouse, quantity, weightKg]
+      properties:
+        warehouseId: {type: integer}
+        warehouse: {type: string}
+        quantity: {type: number}
+        weightKg: {type: number}
+    ProductionOrderMovement:
+      type: object
+      required: [id, movementType, fromWarehouseId, toWarehouseId, quantity, weightKg, reason, createdAt]
+      properties:
+        id: {type: integer}
+        movementType: {type: string}
+        fromWarehouseId: {type: integer, nullable: true}
+        toWarehouseId: {type: integer, nullable: true}
+        quantity: {type: number}
+        weightKg: {type: number}
+        reason: {type: string, nullable: true}
+        createdAt: {type: string, format: date-time}
+    ProductionOrderDetail:
+      allOf:
+        - $ref: "#/components/schemas/ProductionOrder"
+        - type: object
+          required: [stockCheck, movements]
+          properties:
+            stockCheck:
+              type: array
+              items: {$ref: "#/components/schemas/ProductionOrderStockRow"}
+            movements:
+              type: array
+              items: {$ref: "#/components/schemas/ProductionOrderMovement"}
     CatalogStatus:
       type: object
       required: [ready]

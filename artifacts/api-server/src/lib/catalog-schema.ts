@@ -31,3 +31,25 @@ export function resetCatalogReadyCache(): void {
 export async function sellableColumn(): Promise<"in_sales" | "can_be_sold"> {
   return (await isCatalogReady()) ? "can_be_sold" : "in_sales";
 }
+
+/**
+ * Yagona ledger (#283): cutoverdan keyin eski mexanizmlarga (raw_materials zahirasi,
+ * product_materials, wip_movements) yozuvchi API yo'llari 409 qaytaradi. Bazadagi
+ * trigger baribir rad etadi — bu aniq xabar beruvchi birinchi himoya qatlami.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const legacyLedgerGuard: import("express").RequestHandler<any> = async (_req, res, next): Promise<void> => {
+  try {
+    if (await isCatalogReady()) {
+      res.status(409).json({
+        error: "LEGACY_LEDGER_WRITE_BLOCKED",
+        message:
+          "Bu eski yozish yo‘li yopilgan: xomashyo va retsept endi yagona katalog (mahsulot profili, ID-retsept) va yagona ledger (joy × mahsulot) orqali yuritiladi.",
+      });
+      return;
+    }
+    next();
+  } catch (e) {
+    next(e);
+  }
+};

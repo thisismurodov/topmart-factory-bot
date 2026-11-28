@@ -25,6 +25,7 @@ import {
   Truck,
   Waypoints,
   Landmark,
+  Factory,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -45,6 +46,7 @@ const NAV_ITEMS: { href: string; label: string; icon: typeof Landmark; adminOnly
   { href: "/inventory",  label: "Ombor",       icon: Warehouse },
   { href: "/ish-jarayoni", label: "Ish jarayoni", icon: Activity },
   { href: "/flow-map",   label: "Oqim xaritasi", icon: Waypoints },
+  { href: "/production-orders", label: "Ishlab chiqarish topshiriqlari", icon: Factory },
   { href: "/distribution", label: "Top Mart", icon: Truck },
   { href: "/finance",    label: "Umumiy moliya", icon: Landmark, adminOnly: true },
   { href: "/audit",      label: "Audit log",   icon: ClipboardList },

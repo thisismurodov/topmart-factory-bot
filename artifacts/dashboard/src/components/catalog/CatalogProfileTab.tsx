@@ -66,7 +66,10 @@ function errorText(e: unknown): string {
   return data?.error ?? (e instanceof Error ? e.message : "Saqlanmadi");
 }
 
-export function CatalogProfileTab({ productId }: { productId: number }) {
+export function CatalogProfileTab({ productId, onProfileSaved }: {
+  productId: number;
+  onProfileSaved?: (p: CatalogProductProfile) => void;
+}) {
   const qc = useQueryClient();
   const profileQ = useGetCatalogProductProfile(productId);
   const compsQ = useGetCatalogComponents();
@@ -117,7 +120,7 @@ export function CatalogProfileTab({ productId }: { productId: number }) {
     }
     setMsg(null);
     saveProfile.mutate({ id: productId, data: body }, {
-      onSuccess: (p) => { setDraft(draftFrom(p)); onDone(p, "Profil saqlandi"); },
+      onSuccess: (p) => { setDraft(draftFrom(p)); onDone(p, "Profil saqlandi"); onProfileSaved?.(p); },
       onError: (e) => setMsg({ ok: false, text: errorText(e) }),
     });
   }

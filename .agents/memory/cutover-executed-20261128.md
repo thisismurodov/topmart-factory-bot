@@ -11,4 +11,4 @@ Production cutover executed 2026-11-28 with owner GO ("Hozir boshla"): 09:35–1
 - Pre-cutover backup: backups/cutover/final-20261128.dump (taken after maintenance-on). Restoring it now loses all entries made after 10:32 UTC.
 - Against the remote Railway DB, full_reset takes ~12 min per run (per-row round trips) and migrate.sh ~5 min (it always pg_dumps first). Budget windows accordingly.
 - cutover_tools.py is local-only by design; scripts/cutover/prod_readonly_tools.py runs only fingerprint/acceptance remotely in a read-only session.
-- Railway API, warehouse bot and sales bot are all pinned to the cutover release commit on branch release/cutover-20261128 (not main).
+- Railway services were pinned to release/cutover-20261128 at cutover. Later the same day (owner GO), the API (keen-energy) and factory bot moved to the pinned branch release/sales-20261128. The distribution bot ("web") stayed on the cutover branch. Always inspect each service's live source before releasing.

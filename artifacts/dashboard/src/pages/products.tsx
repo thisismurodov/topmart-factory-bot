@@ -1569,8 +1569,20 @@ export default function Products() {
   const [editProduct, setEditProduct] = useState<Product | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [auditProduct, setAuditProduct] = useState<Product | null>(null);
+  const [view, setView] = useState<"active" | "needsProfile" | "all">("active");
+  const [query, setQuery] = useState("");
 
-  const { data: products = [], isLoading } = useProducts();
+  const { data: allProducts = [], isLoading } = useProducts();
+  // Profil kerak: faol, lekin sotuv narxi kiritilmagan va savdo/ishlab chiqarishga belgilanmagan
+  // (real sanoqda yangi ochilgan mahsulotlar shu holatda keladi).
+  const needsProfile = (p: Product) =>
+    p.active && Number(p.defaultSalePrice) === 0 && !p.inSales && !p.inProduction;
+  const activeCount = allProducts.filter(p => p.active).length;
+  const needsProfileCount = allProducts.filter(needsProfile).length;
+  const q = normSearch(query.trim());
+  const products = allProducts.filter(p =>
+    (view === "all" || (view === "active" ? p.active : needsProfile(p)))
+    && (!q || normSearch(p.name).includes(q) || normSearch(p.sku || "").includes(q)));
   const { data: rawMaterials = [] }        = useRawMaterials();
   const deleteProd = useDeleteProduct();
 
@@ -1587,12 +1599,34 @@ export default function Products() {
             <Package className="w-6 h-6 text-primary" /> Mahsulotlar
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {isLoading ? "Yuklanmoqda..." : `${products.length} ta mahsulot`}
+            {isLoading
+              ? "Yuklanmoqda..."
+              : `${products.length} ta ko‘rsatilmoqda · ${activeCount} faol · ${allProducts.length - activeCount} arxivda`}
           </p>
         </div>
         <Button onClick={() => setCreateOpen(true)}>
           <Plus className="w-4 h-4 mr-2" /> Yangi mahsulot
         </Button>
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-2 mb-4">
+        <div className="inline-flex rounded-lg border bg-card p-1 gap-1">
+          {([
+            ["active", `Faol (${activeCount})`],
+            ["needsProfile", `Profil kerak (${needsProfileCount})`],
+            ["all", `Hammasi (${allProducts.length})`],
+          ] as const).map(([v, label]) => (
+            <Button key={v} size="sm" variant={view === v ? "default" : "ghost"} onClick={() => setView(v)}>
+              {label}
+            </Button>
+          ))}
+        </div>
+        <Input
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder="Nom yoki SKU bo‘yicha qidirish..."
+          className="sm:max-w-xs"
+        />
       </div>
 
       <div className="rounded-xl border bg-card shadow-sm overflow-x-auto">
@@ -1627,7 +1661,7 @@ export default function Products() {
                   <TableRow>
                     <TableCell colSpan={10} className="text-center py-12 text-muted-foreground">
                       <Package className="w-10 h-10 mx-auto mb-2 opacity-20" />
-                      Mahsulotlar yo'q
+                      {allProducts.length === 0 ? "Mahsulotlar yo'q" : "Bu filtr bo‘yicha mahsulot topilmadi"}
                     </TableCell>
                   </TableRow>
                 )

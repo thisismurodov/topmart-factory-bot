@@ -93,3 +93,8 @@ literal), so passing a non-integer rate (e.g. `12012.12`) throws
 `invalid input syntax for type integer`. **Always cast: `THEN $1::numeric ELSE 1 END`.** This bit
 both the raw-material CASE and the sale-price CASE; it was latent because the affected endpoints
 weren't curl-tested until late.
+
+## Post-cutover material cost = ID-recipe × component tan narx (2026-11-28, owner approved)
+- After catalog cutover, material cost comes from `product_recipes` × component `products.cost_price` (component currency → UZS), NOT legacy BOM/raw_materials (legacy only for pre-cutover test schemas). One shared SQL helper builds it — never re-inline the subquery.
+- Recipe qty is absolute per product unit (same meaning as old BOM, not ×weight) — migrated rows depend on this.
+- `in_production` ≠ `can_be_used_in_production`: in_production = "Diyor o'zi ishlab chiqaradi" (bot production list, Top Mart price ×1.12); can_be_used_in_production = consumed as recipe input. Never merge them. in_sales ↔ can_be_sold ARE mirrored by trigger.

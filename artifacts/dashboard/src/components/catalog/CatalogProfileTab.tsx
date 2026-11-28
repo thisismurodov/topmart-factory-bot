@@ -66,8 +66,23 @@ function errorText(e: unknown): string {
   return data?.error ?? (e instanceof Error ? e.message : "Saqlanmadi");
 }
 
-export function CatalogProfileTab({ productId, onProfileSaved }: {
+type ComponentCost = { costPrice: number; currencyType: string };
+
+// Mahsulot turi tanlanganda ruxsatlar shu holatga o'rnatiladi (keyin qo'lda o'zgartirish mumkin).
+const KIND_PRESET: Record<CatalogProductKind, Pick<Draft, "canBeUsedInProduction" | "canBeUsedAsSemiFinished">> = {
+  RAW_MATERIAL: { canBeUsedInProduction: true, canBeUsedAsSemiFinished: false },
+  SEMI_FINISHED: { canBeUsedInProduction: true, canBeUsedAsSemiFinished: true },
+  FINISHED_GOOD: { canBeUsedInProduction: false, canBeUsedAsSemiFinished: false },
+};
+
+const fmtMoney = (v: number) => new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 0 }).format(Math.round(v));
+
+export function CatalogProfileTab({ productId, productUnitType, productWeight, usdRate, costById, onProfileSaved }: {
   productId: number;
+  productUnitType?: string;
+  productWeight?: number;
+  usdRate?: number;
+  costById?: Map<number, ComponentCost>;
   onProfileSaved?: (p: CatalogProductProfile) => void;
 }) {
   const qc = useQueryClient();
@@ -106,7 +121,7 @@ export function CatalogProfileTab({ productId, onProfileSaved }: {
   function handleSaveProfile() {
     const body: CatalogProfileUpdate = {
       productKind: draft!.productKind === "" ? null : draft!.productKind,
-      canBeSold: draft!.canBeSold,
+      // Savdo belgisi "Asosiy ma'lumot"dagi «Sotiladi» orqali boshqariladi (in_sales ↔ can_be_sold).
       canBeUsedInProduction: draft!.canBeUsedInProduction,
       canBeUsedAsSemiFinished: draft!.canBeUsedAsSemiFinished,
       standardText: draft!.standardText.trim() || null,
@@ -130,7 +145,7 @@ export function CatalogProfileTab({ productId, onProfileSaved }: {
     if (lines.some((l) => !(l.qtyPerUnit > 0))) { setMsg({ ok: false, text: "Miqdor 0 dan katta bo‘lishi kerak" }); return; }
     setMsg(null);
     saveRecipe.mutate({ id: productId, data: { lines } }, {
-      onSuccess: (p) => { setRecipe(recipeFrom(p)); onDone(p, "Retsept saqlandi"); },
+      onSuccess: (p) => { setRecipe(recipeFrom(p)); onDone(p, "Retsept saqlandi"); onProfileSaved?.(p); },
       onError: (e) => setMsg({ ok: false, text: errorText(e) }),
     });
   }
@@ -145,13 +160,28 @@ export function CatalogProfileTab({ productId, onProfileSaved }: {
   const nameOf = (id: number) =>
     compById.get(id)?.name ?? profileQ.data?.recipe.find((r) => r.componentProductId === id)?.componentName ?? `#${id}`;
 
+  const lineCost = (r: RecipeDraft): number | null => {
+    const cc = costById?.get(r.componentProductId);
+    if (!cc || !(cc.costPrice > 0)) return null;
+    const q = Number(r.qtyPerUnit.replace(",", "."));
+    if (!Number.isFinite(q)) return 0;
+    return q * cc.costPrice * (cc.currencyType === "USD" ? (usdRate ?? 0) : 1);
+  };
+  const recipeTotal = recipe.reduce((s, r) => s + (lineCost(r) ?? 0), 0);
+  const missing = recipe.filter((r) => lineCost(r) === null).map((r) => nameOf(r.componentProductId));
+
+
   return (
     <div className="space-y-5 pt-2">
       <section className="space-y-3">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground border-b pb-1">Tur va ruxsatlar</p>
         <div>
           <label className="text-sm font-medium">Mahsulot turi</label>
-          <Select value={draft.productKind || "none"} onValueChange={(v) => set("productKind", v === "none" ? "" : (v as CatalogProductKind))}>
+          <Select value={draft.productKind || "none"} onValueChange={(v) => {
+            if (v === "none") { set("productKind", ""); return; }
+            const k = v as CatalogProductKind;
+            setDraft({ ...draft, productKind: k, ...KIND_PRESET[k] });
+          }}>
             <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">Belgilanmagan</SelectItem>
@@ -161,10 +191,12 @@ export function CatalogProfileTab({ productId, onProfileSaved }: {
             </SelectContent>
           </Select>
         </div>
+        <p className="text-xs text-muted-foreground">
+          Tur tanlansa quyidagi belgilar o‘zi qo‘yiladi. Sotilishi «Asosiy ma'lumot»dagi «Sotiladi» bilan belgilanadi.
+        </p>
         {([
-          ["canBeSold", "Sotish mumkin"],
-          ["canBeUsedInProduction", "Ishlab chiqarishda sarflash mumkin"],
-          ["canBeUsedAsSemiFinished", "Yarim tayyor sifatida ishlatish mumkin"],
+          ["canBeUsedInProduction", "Boshqa mahsulot retseptida sarflanadi (xomashyo)"],
+          ["canBeUsedAsSemiFinished", "Yarim tayyor mahsulot sifatida sarflanadi"],
         ] as const).map(([k, label]) => (
           <label key={k} className="flex items-center justify-between gap-3 text-sm">
             <span>{label}</span>
@@ -207,7 +239,9 @@ export function CatalogProfileTab({ productId, onProfileSaved }: {
       </section>
 
       <section className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground border-b pb-1">Retsept (1 birlik uchun)</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground border-b pb-1">
+          Retsept — 1 {productUnitType === "kg" ? (productWeight && productWeight !== 1 ? `birlik (${productWeight} kg)` : "kg") : "dona"} uchun
+        </p>
         {recipe.length === 0 && <p className="text-sm text-muted-foreground">Retsept yo‘q.</p>}
         {recipe.map((r, i) => (
           <div key={r.componentProductId} className="flex items-center gap-2">
@@ -217,6 +251,9 @@ export function CatalogProfileTab({ productId, onProfileSaved }: {
               onChange={(e) => setRecipe(recipe.map((x, j) => (j === i ? { ...x, qtyPerUnit: e.target.value } : x)))}
             />
             <span className="w-10 text-xs text-muted-foreground">{r.unit}</span>
+            <span className={`w-24 text-right text-xs font-mono ${lineCost(r) === null ? "text-amber-600" : "text-muted-foreground"}`}>
+              {lineCost(r) === null ? "narx yo‘q" : fmtMoney(lineCost(r)!)}
+            </span>
             <Button type="button" size="icon" variant="ghost" aria-label="O‘chirish"
               onClick={() => setRecipe(recipe.filter((_, j) => j !== i))}>
               <Trash2 className="w-4 h-4" />
@@ -234,7 +271,21 @@ export function CatalogProfileTab({ productId, onProfileSaved }: {
             </SelectContent>
           </Select>
         </div>
-        <p className="text-xs text-muted-foreground">Birlik komponentning ombor birligidan olinadi; boshqa birlik qabul qilinmaydi.</p>
+        {recipe.length > 0 && (
+          <div className="flex justify-between rounded-md bg-muted/40 px-2 py-1.5 text-sm">
+            <span>Xomashyo tannarxi</span>
+            <span className="font-mono font-medium">{fmtMoney(recipeTotal)} so‘m</span>
+          </div>
+        )}
+        {missing.length > 0 && (
+          <p className="text-xs text-amber-600">
+            Tan narxi kiritilmagan: {missing.join(", ")}. Shu komponent mahsulotini ochib «Tan narx» ni to‘ldiring — aks holda u 0 deb hisoblanadi.
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Narx = miqdor × komponentning «Tan narx»i (USD bo‘lsa joriy kurs bilan so‘mga). Birlik komponentning ombor birligidan olinadi.
+          Tannarx saqlangan retseptdan hisoblanadi — o‘zgartirsangiz «Retseptni saqlash» ni bosing.
+        </p>
         <Button type="button" onClick={handleSaveRecipe} disabled={saveRecipe.isPending}>
           {saveRecipe.isPending ? "Saqlanmoqda..." : "Retseptni saqlash"}
         </Button>

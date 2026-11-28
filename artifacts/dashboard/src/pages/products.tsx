@@ -414,7 +414,7 @@ function CostSummary({
         </div>
       ) : (<>
       <div className="flex justify-between text-muted-foreground">
-        <span>Xom ashyo xarajati</span>
+        <span>Xomashyo (retsept)</span>
         <span className="font-mono">{fmt(rawMaterialCost)}</span>
       </div>
       <div className="flex justify-between text-muted-foreground">
@@ -806,6 +806,7 @@ function ProductDialog({
   const isEdit = !!product;
   // Yagona katalog (#282) faqat migratsiyadan keyin yoqiladi.
   const catalogReady = useGetCatalogStatus().data?.ready === true;
+  const { data: allProducts } = useProducts();
   const createProd = useCreateProduct();
   const updateProd = useUpdateProduct();
   const isPending = createProd.isPending || updateProd.isPending;
@@ -888,7 +889,6 @@ function ProductDialog({
   const watchedElec      = form.watch("electricityCost");
   const watchedOther          = form.watch("otherCost");
   const watchedCostPrice      = form.watch("costPrice");
-  const watchedInSales        = form.watch("inSales");
   const watchedCurrency       = form.watch("currencyType");
   const watchedPayrollMethod  = form.watch("payrollMethod");
   const watchedLineId         = form.watch("lineId");
@@ -928,7 +928,7 @@ function ProductDialog({
 
         {isEdit && (
           <div className="flex gap-1 border-b">
-            {(catalogReady ? (["info", "bom", "tiers", "catalog"] as const) : (["info", "bom", "tiers"] as const)).map(t => (
+            {(catalogReady ? (["info", "catalog", "tiers"] as const) : (["info", "bom", "tiers"] as const)).map(t => (
               <button
                 key={t}
                 type="button"
@@ -939,7 +939,7 @@ function ProductDialog({
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {t === "info" ? "Asosiy ma'lumot" : t === "bom" ? "Xarajatlar (BOM)" : t === "tiers" ? "Narx bosqichlari" : "Profil va retsept"}
+                {t === "info" ? "Asosiy ma'lumot" : t === "bom" ? "Xarajatlar (BOM)" : t === "tiers" ? "Narx bosqichlari" : "Turi va retsept"}
               </button>
             ))}
           </div>
@@ -1040,7 +1040,7 @@ function ProductDialog({
               {/* Bitta mahsulot bazasi: modullar (Savdo / Ishlab chiqarish) */}
               <div className="rounded-md border bg-muted/30 p-3 space-y-2">
                 <p className="text-xs font-semibold text-muted-foreground">
-                  Qayerda ishlatiladi? (bitta master yozuv — modullar)
+                  Savdo va ishlab chiqarish
                 </p>
                 <FormField
                   control={form.control}
@@ -1051,7 +1051,7 @@ function ProductDialog({
                         <Switch checked={field.value} onCheckedChange={field.onChange} />
                       </FormControl>
                       <div>
-                        <FormLabel className="font-normal">Savdoda ishlatiladi</FormLabel>
+                        <FormLabel className="font-normal">Sotiladi</FormLabel>
                         <p className="text-xs text-muted-foreground">
                           Savdo bot va agent ilovasi katalogida avtomatik ko'rinadi
                         </p>
@@ -1059,12 +1059,11 @@ function ProductDialog({
                     </FormItem>
                   )}
                 />
-                {watchedInSales && (
-                  <FormField
+                <FormField
                     control={form.control}
                     name="costPrice"
                     render={({ field }) => (
-                      <FormItem className="pl-10 pb-1">
+                      <FormItem className="pb-1">
                         <FormLabel className="font-normal">
                           Tan narx
                           <span className="text-muted-foreground font-normal ml-1 text-xs">
@@ -1075,12 +1074,12 @@ function ProductDialog({
                           <Input type="number" step="0.01" min={0} {...field} />
                         </FormControl>
                         <p className="text-xs text-muted-foreground">
-                          To'ldirilsa — foyda shu tan narxdan hisoblanadi (BOM shart emas). 0 = xarajatlar (BOM) dan hisoblanadi.
+                          Sotib olinadigan xomashyo uchun — sotib olish narxi: boshqa mahsulot retseptida shu narx ishlatiladi.
+                          Diyor ishlab chiqaradigan mahsulotda 0 qoldirsangiz — tannarx retsept + ish haqi + svet/boshqa xarajatdan hisoblanadi.
                         </p>
                       </FormItem>
                     )}
                   />
-                )}
                 <FormField
                   control={form.control}
                   name="inProduction"
@@ -1090,9 +1089,10 @@ function ProductDialog({
                         <Switch checked={field.value} onCheckedChange={field.onChange} />
                       </FormControl>
                       <div>
-                        <FormLabel className="font-normal">Ishlab chiqarishda ishlatiladi</FormLabel>
+                        <FormLabel className="font-normal">Diyor o'zi ishlab chiqaradi</FormLabel>
                         <p className="text-xs text-muted-foreground">
-                          Ishlab chiqarish, BOM va ombor modullari uchun
+                          Ishchilar botda shu mahsulotni ishlab chiqarish sifatida yozadi; Top Mart narxi = sotuv narxi × 1.12.
+                          Tashqaridan sotib olinadigan mahsulot va xomashyoda o'chiring.
                         </p>
                       </div>
                     </FormItem>
@@ -1393,6 +1393,10 @@ function ProductDialog({
         {isEdit && catalogReady && tab === "catalog" && (
           <CatalogProfileTab
             productId={product!.id}
+            productUnitType={product!.unitType}
+            productWeight={product!.weight}
+            usdRate={exRate?.rate ?? 0}
+            costById={new Map((allProducts ?? []).map(p => [p.id, { costPrice: p.costPrice, currencyType: p.currencyType }]))}
             onProfileSaved={(p) => {
               // Ota formadagi savdo belgisi profil bilan moslanadi (dirty emas).
               form.resetField("inSales", { defaultValue: p.canBeSold });

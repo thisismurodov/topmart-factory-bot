@@ -3,6 +3,7 @@ import { pool } from "@workspace/db";
 import { isCatalogReady } from "../lib/catalog-schema";
 import { STOCK_BY_LOCATION_SOURCE } from "../lib/stockSource";
 import { getUsdToUzsRate } from "../lib/exchangeRate";
+import { materialCostSql } from "../lib/recipeCost";
 import {
   GetDashboardTodayResponse,
   GetDashboardMonthlyQueryParams,
@@ -153,6 +154,7 @@ router.get("/dashboard/v2", async (_req, res): Promise<void> => {
   const now = new Date();
   const period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const { rate } = await getUsdToUzsRate();
+  const matSql = await materialCostSql("$1");
 
   const [
     todaySalesRes,
@@ -277,12 +279,7 @@ router.get("/dashboard/v2", async (_req, res): Promise<void> => {
             + CASE WHEN p.unit_type='kg'
                 THEN (p.electricity_cost + p.other_cost) * COALESCE(NULLIF(p.weight, 0), 1)
                 ELSE (p.electricity_cost + p.other_cost) END) +
-            COALESCE((
-              SELECT SUM(rm.default_cost * pm.quantity_required * CASE WHEN UPPER(rm.currency)='USD' THEN $1::numeric ELSE 1 END)
-              FROM product_materials pm
-              JOIN raw_materials rm ON rm.id = pm.raw_material_id
-              WHERE pm.product_name = p.name
-            ), 0)
+            ${matSql}
           END AS total_cost,
           COALESCE(SUM(si.line_total) FILTER (WHERE LOWER(si.currency)='uzs'), 0) AS revenue_uzs,
           COALESCE(SUM(si.line_total) FILTER (WHERE LOWER(si.currency)='usd'), 0) AS revenue_usd
@@ -381,6 +378,7 @@ router.get("/dashboard/v2", async (_req, res): Promise<void> => {
 
 router.get("/dashboard/product-highlights", async (_req, res): Promise<void> => {
   const { rate } = await getUsdToUzsRate();
+  const matSql = await materialCostSql("$1");
   // USD narx/xom ashyo jonli kursda ($1) UZS'ga aylantiriladi — foyda/margin UZS'da izchil.
   const { rows } = await pool.query(`
     SELECT
@@ -398,12 +396,7 @@ router.get("/dashboard/product-highlights", async (_req, res): Promise<void> => 
         + CASE WHEN p.unit_type='kg'
             THEN (p.electricity_cost + p.other_cost) * COALESCE(NULLIF(p.weight, 0), 1)
             ELSE (p.electricity_cost + p.other_cost) END) +
-        COALESCE((
-          SELECT SUM(rm.default_cost * pm.quantity_required * CASE WHEN UPPER(rm.currency)='USD' THEN $1::numeric ELSE 1 END)
-          FROM product_materials pm
-          JOIN raw_materials rm ON rm.id = pm.raw_material_id
-          WHERE pm.product_name = p.name
-        ), 0)
+        ${matSql}
       END AS total_cost,
       COALESCE(SUM(si.line_total) FILTER (WHERE LOWER(si.currency)='uzs'), 0) AS revenue_uzs,
       COALESCE(SUM(si.line_total) FILTER (WHERE LOWER(si.currency)='usd'), 0) AS revenue_usd,

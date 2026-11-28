@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
 import { getUsdToUzsRate } from "../lib/exchangeRate";
+import { materialCostSql } from "../lib/recipeCost";
 
 const router: IRouter = Router();
 
@@ -188,6 +189,7 @@ router.get("/reports/product-profitability", async (req, res): Promise<void> => 
   };
   const orderClause = orderMap[sortBy] ?? "profit DESC";
   const { rate } = await getUsdToUzsRate();
+  const matSql = await materialCostSql("$1");
 
   const { rows } = await pool.query(`
     WITH base AS (
@@ -203,12 +205,7 @@ router.get("/reports/product-profitability", async (req, res): Promise<void> => 
         p.electricity_cost,
         p.other_cost,
         p.cost_price,
-        COALESCE((
-          SELECT SUM(rm.default_cost * pm.quantity_required * CASE WHEN UPPER(rm.currency)='USD' THEN $1::numeric ELSE 1 END)
-          FROM product_materials pm
-          JOIN raw_materials rm ON rm.id = pm.raw_material_id
-          WHERE pm.product_name = p.name
-        ), 0) AS raw_material_cost,
+        ${matSql} AS raw_material_cost,
         COALESCE(SUM(si.line_total) FILTER (WHERE LOWER(si.currency)='uzs'), 0) AS revenue_uzs,
         COALESCE(SUM(si.line_total) FILTER (WHERE LOWER(si.currency)='usd'), 0) AS revenue_usd,
         COALESCE(SUM(si.quantity), 0) AS units_sold
@@ -296,6 +293,7 @@ router.get("/reports/profit-trend", async (req, res): Promise<void> => {
   const months = Math.min(Math.max(parseInt((req.query.months as string) ?? "6"), 1), 24);
   const interval = `${months - 1} months`;
   const { rate } = await getUsdToUzsRate();
+  const matSql = await materialCostSql("$1");
 
   const { rows } = await pool.query(`
     WITH unit AS (
@@ -311,12 +309,7 @@ router.get("/reports/profit-trend", async (req, res): Promise<void> => {
            ELSE (CASE WHEN p.rate_type='kg' THEN p.rate * COALESCE(NULLIF(p.weight,0),1) ELSE p.rate END)
           + CASE WHEN p.unit_type='kg' THEN (p.electricity_cost + p.other_cost) * COALESCE(NULLIF(p.weight,0),1)
                                        ELSE (p.electricity_cost + p.other_cost) END
-          + COALESCE((
-              SELECT SUM(rm.default_cost * pm.quantity_required * CASE WHEN UPPER(rm.currency)='USD' THEN $1::numeric ELSE 1 END)
-              FROM product_materials pm
-              JOIN raw_materials rm ON rm.id = pm.raw_material_id
-              WHERE pm.product_name = p.name
-            ), 0)
+          + ${matSql}
         END) AS unit_cost
       FROM products p
       WHERE p.active = TRUE

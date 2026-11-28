@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
 import { getUsdToUzsRate } from "../lib/exchangeRate";
+import { materialCostSql, recipeMissingCostSql } from "../lib/recipeCost";
 import { uniqueProductSku } from "../lib/sku";
 import { notifyPackersLeftWithoutProducts } from "../lib/packerAlerts";
 
@@ -169,6 +170,8 @@ async function weightLedgerConflict(
 // ── GET /products — list all ──────────────────────────────────────────────────
 router.get("/products", async (_req, res): Promise<void> => {
   const { rate } = await getUsdToUzsRate();
+  const matSql = await materialCostSql("$1");
+  const missSql = await recipeMissingCostSql();
   const { rows } = await pool.query(`
     SELECT
       p.id, p.name, p.sku, p.unit_type, p.currency_type,
@@ -179,12 +182,8 @@ router.get("/products", async (_req, res): Promise<void> => {
       p.line_id,
       pl.name AS line_name,
       COALESCE(p.pieces_per_box, 1) AS pieces_per_box,
-      COALESCE(
-        (SELECT SUM(rm.default_cost * pm.quantity_required * CASE WHEN UPPER(rm.currency)='USD' THEN $1::numeric ELSE 1 END)
-         FROM product_materials pm
-         JOIN raw_materials rm ON rm.id = pm.raw_material_id
-         WHERE pm.product_name = p.name), 0
-      ) AS raw_material_cost,
+      ${matSql} AS raw_material_cost,
+      ${missSql} AS recipe_missing_cost,
       CASE WHEN p.payroll_method = 'ROLE_BASED_KG' AND p.line_id IS NOT NULL
         THEN COALESCE((SELECT SUM(rate) FROM line_role_config WHERE line_id = p.line_id), 0)
         ELSE 0
@@ -243,6 +242,7 @@ router.get("/products", async (_req, res): Promise<void> => {
       otherCost:          otherBase,
       costPrice:          costPriceBase,
       rawMaterialCost:    rawCost,
+      recipeMissingCost:  Number(row.recipe_missing_cost) || 0,
       totalCost,
       profit,
       marginPct,
@@ -482,16 +482,14 @@ router.delete("/products/:name", async (req, res): Promise<void> => {
 router.get("/products/:name/profitability", async (req, res): Promise<void> => {
   const productName = decodeURIComponent(req.params.name);
   const { rate } = await getUsdToUzsRate();
+  const matSql = await materialCostSql("$2");
+  const missSql = await recipeMissingCostSql();
 
   const [prodRes, salesRes] = await Promise.all([
     pool.query(
       `SELECT p.*,
-        COALESCE((
-          SELECT SUM(rm.default_cost * pm.quantity_required * CASE WHEN UPPER(rm.currency)='USD' THEN $2::numeric ELSE 1 END)
-          FROM product_materials pm
-          JOIN raw_materials rm ON rm.id = pm.raw_material_id
-          WHERE pm.product_name = p.name
-        ), 0) AS raw_material_cost,
+        ${matSql} AS raw_material_cost,
+        ${missSql} AS recipe_missing_cost,
         CASE WHEN p.payroll_method = 'ROLE_BASED_KG' AND p.line_id IS NOT NULL
           THEN COALESCE((SELECT SUM(rate) FROM line_role_config WHERE line_id = p.line_id), 0)
           ELSE 0
@@ -539,6 +537,7 @@ router.get("/products/:name/profitability", async (req, res): Promise<void> => {
     salePrice,
     costPrice:       costPriceBase,
     rawMaterialCost: rawCost,
+    recipeMissingCost: Number(p.recipe_missing_cost) || 0,
     salaryCost:      laborCost,
     electricityCost,
     otherCost,

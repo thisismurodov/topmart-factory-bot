@@ -1,6 +1,6 @@
 """Kunlik real sanoq va bo'lim boshlang'ich qoldig'i (#291) — bitta joy, bitta tranzaksiya.
 
-  python3 daily_count.py --dsn DSN --file sanoq.json [--commit] [--allow-similar] [--revision N]
+  python3 daily_count.py --dsn DSN --file sanoq.json [--commit] [--revision N]
   (prod: --production + CUTOVER_GO_REFERENCE; egasining GO tasdig'idan keyingina)
 
 Fayl (JSON):
@@ -18,20 +18,19 @@ Qoidalar:
     weight_kg = kg; dona mahsulot: quantity = dona, weight_kg = kg (bo'lsa);
   • aynan bir xil nom → mavjud mahsulotning ID va SKU si (arxivda bo'lsa faollashtiriladi,
     SKU bo'sh bo'lsa yagona SKU beriladi); birligi boshqa bo'lsa — rad etiladi;
-  • yangi nom → yangi ID + yagona SKU (SN-xxxxx). O'xshash, lekin bir xil bo'lmagan nom HECH QACHON
-    avtomatik bog'lanmaydi: ro'yxat chiqariladi, --commit faqat --allow-similar bilan (egasi
-    «bular boshqa mahsulot» deb tasdiqlagach);
+  • yangi nom → yangi ID + yagona SKU (SN-xxxxx). Egasining qarori: eski nomlar bilan HECH QANDAY
+    solishtirish yo'q — sanoqdagi nom qanday yozilgan bo'lsa, shunday kiritiladi (o'xshash nom
+    qidirilmaydi, eski nomga bog'lanmaydi);
   • C-03 va mashina ombori qabul qilinmaydi;
   • idempotent: havola physical-count:<joy>:<sana>[:rN]. Xuddi shu ma'lumot qayta yuborilsa —
     hech narsa yozilmaydi; boshqa ma'lumot bilan — rad (--revision N bilan qayta sanoq).
-Exit: 0 bajarildi/no-op; 2 xavfsizlik yoki holat; 3 o'xshash nomlar (tasdiq kerak); 4 ma'lumot xatosi;
+Exit: 0 bajarildi/no-op; 2 xavfsizlik yoki holat; 4 ma'lumot xatosi;
       5 havola boshqa ma'lumot bilan band.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
-import difflib
 import hashlib
 import json
 import sys
@@ -40,7 +39,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from cutover_tools import norm  # noqa: E402
 from migrate_catalog import Halt, connect, journal, main_schema, q, x, col_exists  # noqa: E402
 from reset_common import (COUNT_REASON, PROTECTED_LOCATION_TYPES, PROTECTED_WAREHOUSE_NAMES,  # noqa: E402
                           audit, create_product, dumps, ensure_sku)
@@ -111,17 +109,6 @@ def resolve_location(conn, payload: dict) -> dict:
     return w[0]
 
 
-def similar(name: str, catalog: list[dict]) -> list[str]:
-    n = norm(name)
-    by: dict[str, list[dict]] = {}
-    for p in catalog:
-        by.setdefault(norm(p["name"]), []).append(p)
-    hits = by.get(n, []) + [p for c in difflib.get_close_matches(n, [k for k in by if k != n], n=3, cutoff=0.85)
-                            for p in by[c]]
-    return [f'#{p["id"]} {p["name"]} ({p["unit_type"]}{", arxiv" if not p["active"] else ""})'
-            for p in hits if p["name"] != name]
-
-
 def run(conn, a, payload: dict) -> tuple[int, dict]:
     if "99_complete" not in journal(conn):
         raise Halt(2, "Kunlik sanoq yagona katalog migratsiyasidan keyin ishlaydi (99_complete yo'q)")
@@ -148,28 +135,14 @@ def run(conn, a, payload: dict) -> tuple[int, dict]:
 
     catalog = q(conn, "SELECT id, name, sku, lower(unit_type) unit_type, active FROM products ORDER BY id")
     by_name = {p["name"]: p for p in catalog}
-    aliases = {r["name"]: r for r in q(conn, """SELECT a.name, p.id, p.name pname FROM catalog_name_alias a
-                                                  JOIN products p ON p.id = a.product_id""")}
-    problems, sim = [], {}
+    problems = []
     for r in rows:
         p = by_name.get(r["name"])
-        if p:
-            if p["unit_type"] != r["unit"]:
-                problems.append(f"{r['name']}: katalogdagi #{p['id']} birligi {p['unit_type']}, sanoqda {r['unit']} "
-                                "(kg → qop+kg, dona → pieces). Birlik konvertatsiya qilinmaydi.")
-        elif r["name"] in aliases:
-            al = aliases[r["name"]]
-            problems.append(f"{r['name']}: bu eski nom (alias) → #{al['id']} {al['pname']}; sanoqda kanonik nomni yozing")
-        else:
-            s = similar(r["name"], catalog)
-            if s:
-                sim[r["name"]] = s
+        if p and p["unit_type"] != r["unit"]:
+            problems.append(f"{r['name']}: katalogdagi #{p['id']} birligi {p['unit_type']}, sanoqda {r['unit']} "
+                            "(kg → qop+kg, dona → pieces). Birlik konvertatsiya qilinmaydi.")
     if problems:
         raise Halt(4, "Sanoq rad etildi:\n  " + "\n  ".join(problems))
-    if sim and a.commit and not a.allow_similar:
-        raise Halt(3, "O'xshash nomlar bor — avtomatik bog'lanmaydi. Egasi tekshirsin: bir xil mahsulot bo'lsa "
-                      "katalogdagi aniq nomni yozing; boshqa mahsulot bo'lsa --allow-similar bilan qayta yuboring.\n  "
-                      + "\n  ".join(f"{k} ≈ {'; '.join(v)}" for k, v in sim.items()))
 
     ts = q(conn, "SELECT now() ts")[0]["ts"]
     has_idem = col_exists(conn, main_schema(conn), "stock_movements", "idempotency_key")
@@ -214,10 +187,9 @@ def run(conn, a, payload: dict) -> tuple[int, dict]:
             reused.append({"name": p["name"], "id": p["id"], "sku": p["sku"]})
         else:
             p = create_product(conn, r["name"], r["unit"], active=True, kind=None, by=BY, ts=ts,
-                               why={**why, "similar_confirmed_distinct": sim.get(r["name"], [])})
+                               why=why)
             by_name[r["name"]] = p
-            created.append({"name": p["name"], "id": p["id"], "sku": p["sku"], "unit": r["unit"],
-                            "similar": sim.get(r["name"], [])})
+            created.append({"name": p["name"], "id": p["id"], "sku": p["sku"], "unit": r["unit"]})
         iid = q(conn, """INSERT INTO inventory (warehouse_id, product, product_id, quantity, weight_kg, product_type)
                           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
                 (wh["id"], r["name"], p["id"], r["quantity"], r["kg"], r["type"]))[0]["id"]
@@ -238,8 +210,7 @@ def run(conn, a, payload: dict) -> tuple[int, dict]:
                "department": wh["kind"] == "department", "count_date": date, "source": payload.get("source"),
                "old_rows_removed": len(old), "rows": len(rows), "bags": sum(r["bags"] for r in rows),
                "pieces": sum(r["pieces"] for r in rows), "kg": want[2],
-               "reused": reused, "reactivated": reactivated, "created": created, "sku_assigned": sku_assigned,
-               "similar_names": sim}
+               "reused": reused, "reactivated": reactivated, "created": created, "sku_assigned": sku_assigned}
     audit(conn, "physical_count", "APPLY", ref, BY, None, summary, ts)
     return 0, {**summary, "status": "APPLIED"}
 
@@ -250,7 +221,6 @@ def main() -> None:
     ap.add_argument("--production", action="store_true")
     ap.add_argument("--file", required=True)
     ap.add_argument("--commit", action="store_true", help="aks holda quruq ishga tushirish (ROLLBACK)")
-    ap.add_argument("--allow-similar", action="store_true", help="egasi o'xshash nomlar boshqa mahsulot deb tasdiqladi")
     ap.add_argument("--revision", type=int, default=0, help="o'sha kuni qayta sanoq")
     a = ap.parse_args()
     try:

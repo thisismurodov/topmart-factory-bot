@@ -266,15 +266,13 @@ describe("kunlik real sanoq (#291)", () => {
                        AND movement_type='OUT'`))[0].n).toBe(3);
   });
 
-  it("o'xshash nom avtomatik bog'lanmaydi; birlik farqi va himoyalangan joy rad", async () => {
+  it("eski nom bilan solishtirish yo'q: berilgan nom o'zicha kiritiladi; birlik farqi va himoyalangan joy rad", async () => {
     const sim = { ...base, count_date: "2026-11-30", rows: [{ name: "Arqon 12 mm", bags: 1, kg: "7" }] };
     const r = count("sim", sim, "--commit");
-    expect(r.code, r.out).toBe(3);
-    expect(r.out).toContain("Arqon 12mm");
-    expect((await q(`SELECT count(*)::int n FROM products WHERE name='Arqon 12 mm'`))[0].n).toBe(0);
-    const ok = count("sim", sim, "--commit", "--allow-similar");
-    expect(ok.code, ok.out).toBe(0);
-    expect((await q(`SELECT count(*)::int n FROM products WHERE name='Arqon 12 mm'`))[0].n).toBe(1);
+    expect(r.code, r.out).toBe(0);
+    const [np] = await q(`SELECT id, sku FROM products WHERE name='Arqon 12 mm'`);
+    expect(np.id).not.toBe(ids["Arqon 12mm"]);
+    expect(np.sku).toMatch(/^SN-/);
 
     const unit = count("unit", { ...base, count_date: "2026-12-01", rows: [{ name: "Nuxta", bags: 1, kg: "2" }] }, "--commit");
     expect(unit.code, unit.out).toBe(4);

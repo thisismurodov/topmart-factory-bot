@@ -326,8 +326,12 @@ def acceptance(conn, pre: dict, post_fp: dict, evidence: dict | None = None) -> 
 
     # 1. Bitta mahsulot — bitta product_id. Majburiy ustunlar ro'yxati aniq
     # (REQUIRED_PRODUCT_ID): mavjud jadvalda ustun yo'q bo'lsa — jim o'tkazilmaydi.
+    # Egasining qarori (#291): eski nomlar bilan solishtirish yo'q — arxivdagi (active=false) tarix
+    # identifikatorlari yozilishi farqli bo'lsa ham alohida qoladi. Dublikat faqat FAOL katalogda tekshiriladi.
     dups = _q(conn, """SELECT lower(regexp_replace(name, '\\s+', ' ', 'g')) k, count(*) n
-                         FROM public.products GROUP BY 1 HAVING count(*) > 1""")
+                         FROM public.products WHERE active GROUP BY 1 HAVING count(*) > 1""")
+    arch_dups = _q(conn, """SELECT lower(regexp_replace(name, '\\s+', ' ', 'g')) k FROM public.products
+                             GROUP BY 1 HAVING count(*) > 1 AND count(*) FILTER (WHERE active) <= 1""")
     migrated = _migration_complete(conn)
     missing_cols, nulls, checked, absent = [], {}, [], []
     for s, t, name_col, pid in REQUIRED_PRODUCT_ID:
@@ -341,7 +345,7 @@ def acceptance(conn, pre: dict, post_fp: dict, evidence: dict | None = None) -> 
         n = _q(conn, f'SELECT count(*) n FROM "{s}"."{t}" WHERE "{name_col}" IS NOT NULL AND "{pid}" IS NULL')[0]["n"]
         if n:
             nulls[f"{s}.{t}.{pid}"] = n
-    detail = (f"dublikatlar={len(dups)}; yo'q ustunlar={missing_cols or 'yo‘q'}; product_id bo'sh={nulls or 'yo‘q'}; "
+    detail = (f"faol dublikatlar={len(dups)} (arxivdagi tarix nomlari, solishtirilmaydi: {len(arch_dups)}); yo'q ustunlar={missing_cols or 'yo‘q'}; product_id bo'sh={nulls or 'yo‘q'}; "
               f"tekshirildi={len(checked)}/{len(REQUIRED_PRODUCT_ID)}; jadval mavjud emas={absent or 'yo‘q'}; "
               f"migratsiya 99_complete={'ha' if migrated else 'yo‘q'}")
     if not checked and not migrated:

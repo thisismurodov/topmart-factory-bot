@@ -1,0 +1,16 @@
+{
+  "location": "C-22",
+  "count_date": "2026-11-28",
+  "source": "attached_assets/photo_2026-11-28_18.16.19_1795871784710.jpeg",
+  "rows": [
+    {"name": "Fil Arqon 16 mm", "bags": 44, "kg": "469.30"},
+    {"name": "Fil Arqon 20 mm", "bags": 34, "kg": "528.65"},
+    {"name": "Fil Arqon 14 mm", "bags": 19, "kg": "166.00"},
+    {"name": "PP arqon 1 q Rangli", "bags": 99, "kg": "377.05"},
+    {"name": "Ikki Qavat Arqon Sariq | 3 kg", "bags": 33, "kg": "109.65"},
+    {"name": "Ikki Qavat Arqon Sariq | 5 kg", "bags": 17, "kg": "85.30"},
+    {"name": "Kurtka 5-6 kg", "bags": 300, "kg": "1662.60"},
+    {"name": "Kurtka Arqon 3-4 kg", "bags": 267, "kg": "1088.45"},
+    {"name": "Igna Tros", "bags": 118, "kg": "209.40"}
+  ]
+}

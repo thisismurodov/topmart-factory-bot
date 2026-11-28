@@ -343,8 +343,10 @@ class VehicleFillWizardF11(unittest.TestCase):
         self.assertIn("4/4", report)
         self.assertIn("Arqon 10m — 2 dona", report)      # sotildi
         self.assertIn("Arqon 10m — 8 dona", report)      # qoldi
-        self.assertIn("Avto to'ldirish so'rovi ochildi", report)
-        self.assertIn("Arqon 10m — 40 dona", report)
+        # Maqsad bo'yicha avto to'ldirish to'xtatilgan (replenishment_policy): hisobot
+        # omborchiga kun savdosini yakunlashga yo'naltiradi, so'rov haqida yozmaydi.
+        self.assertNotIn("Avto to'ldirish so'rovi ochildi", report)
+        self.assertIn("Kun savdosini yakunlash", report)
 
     @patch.object(main.bot, "send_message")
     def test_route_end_marker_lost_means_silent_and_no_replenishment(self, send):
@@ -375,7 +377,7 @@ class VehicleFillWizardF11(unittest.TestCase):
                           return_value=(True, [])):
             main._vehicle_route_end_check(700)
         report = next(t for t in sent_texts(send) if "MASHINA HISOBOTI" in t)
-        self.assertIn("Zaxira me'yorida", report)
+        self.assertIn("Yuklash miqdori maqsad bilan cheklanmaydi", report)
 
     @patch.object(main.bot, "send_message")
     def test_route_end_never_raises(self, send):

@@ -79,3 +79,4 @@
 - [Production ledger row locking](production-ledger-locking.md) — lock warehouse rows FOR NO KEY UPDATE; FOR UPDATE deadlocks with FK KEY SHARE from order/movement inserts.
 - [Post-cutover single stock source](stock-single-source.md) — after 99_complete readers use stock_by_location; dashboard stock writes 409 (Telegram-only); kind→purpose with flag fallback.
 - [Full reset at migration gate](full-reset-at-gate.md) — reset only at the review gate; stock writes must pass explicit product_id (same-name, different-unit identities).
+- [Cutover executed 2026-11-28](cutover-executed-20261128.md) — prod reset+migration done (99_complete); never re-run; backup + timings + pinned release branch.

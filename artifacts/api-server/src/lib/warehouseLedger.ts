@@ -58,6 +58,8 @@ export type LedgerMoveInput = {
   reason?: string | null;
   /** Ishlab chiqarish topshirig'i (bo'limga TRANSFER) — faqat productionIssue. */
   productionOrderId?: number | null;
+  /** Top Mart savdosi (manba → C-03 TRANSFER) — faqat saleWriter, savdo bilan bitta tranzaksiyada. */
+  topmartSaleId?: number | null;
 };
 
 export type LedgerMoveResult = {
@@ -116,7 +118,12 @@ export async function ledgerMove(c: PoolClient, m: LedgerMoveInput): Promise<Led
   if (whs.size !== whIds.length || [...whs.values()].some((w) => !w.active)) {
     throw ledgerErr("LOCATION", "Joy topilmadi yoki faol emas");
   }
-  if ([...whs.values()].some(restricted)) {
+  // Yagona istisno: Top Mart savdosida tovar oddiy joydan C-03 ga TRANSFER bo'ladi.
+  const topmartCredit = m.topmartSaleId != null && t === "TRANSFER" && dst != null
+    && String(whs.get(dst)?.name ?? "").trim().toUpperCase() === "C-03"
+    && whs.get(dst)?.location_type !== "vehicle"
+    && src != null && !restricted(whs.get(src));
+  if (!topmartCredit && [...whs.values()].some(restricted)) {
     throw ledgerErr("RESTRICTED_LOCATION", "C-03 va mashina joylari bu amal orqali o‘zgarmaydi");
   }
   if (dst != null && whs.get(dst).location_type === "department" && m.productionOrderId == null) {

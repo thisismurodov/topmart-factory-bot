@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
-import { Trash2, UserPlus, UserRound, ChevronRight, AlertTriangle } from 'lucide-react';
+import { Trash2, UserPlus, UserRound, ChevronRight, AlertTriangle, Store } from 'lucide-react';
 import {
   useGetOmborAppSalesCatalog, getGetOmborAppSalesCatalogQueryKey,
   useGetOmborAppSaleCustomers, getGetOmborAppSaleCustomersQueryKey,
@@ -138,10 +138,14 @@ function CustomerPick({ onPick }: { onPick: (c: OmborAppSaleCustomer) => void })
                 {rows.slice(0, 80).map((c) => (
                   <button key={c.id} type="button" onClick={() => onPick(c)} data-testid={`row-customer-${c.id}`}
                     className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-muted/70">
-                    <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    {c.topmart
+                      ? <Store className="h-4 w-4 shrink-0 text-primary" />
+                      : <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" />}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] font-semibold">{c.name}</span>
-                      {(c.phone || c.company) && <span className="block truncate text-[12px] text-muted-foreground">{[c.phone, c.company].filter(Boolean).join(' · ')}</span>}
+                      {c.topmart
+                        ? <span className="block truncate text-[12px] text-primary">C-03 omboriga · faqat nasiya</span>
+                        : (c.phone || c.company) && <span className="block truncate text-[12px] text-muted-foreground">{[c.phone, c.company].filter(Boolean).join(' · ')}</span>}
                     </span>
                     <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
                   </button>
@@ -165,7 +169,8 @@ function Basket({ customer, onChangeCustomer, onNew }: { customer: OmborAppSaleC
   const mut = useCreateOmborAppSale();
   const [lines, setLines] = useState<Line[]>([]);
   const [term, setTerm] = useState('');
-  const [pay, setPay] = useState<Pay>('naqd');
+  const tm = customer.topmart;
+  const [pay, setPay] = useState<Pay>(tm ? 'nasiya' : 'naqd');
   const [paid, setPaid] = useState('');
   const [note, setNote] = useState('');
   const [review, setReview] = useState(false);
@@ -322,6 +327,11 @@ function Basket({ customer, onChangeCustomer, onNew }: { customer: OmborAppSaleC
       {review && (
         <>
           <SectionLabel>To‘lov</SectionLabel>
+          {tm ? (
+            <div className="rounded-xl border border-primary/40 bg-primary/5 px-3.5 py-3 text-[13.5px]" data-testid="note-topmart-sale">
+              <b>Nasiya.</b> Mahsulot zavod omboridan <b>C-03 (Top Mart)</b> omboriga o‘tkaziladi, summa Top Mart qarziga yoziladi.
+            </div>
+          ) : (
           <div className="grid grid-cols-3 gap-2">
             {(['naqd', 'nasiya', 'aralash'] as Pay[]).map((p) => (
               <button key={p} type="button" disabled={locked} onClick={() => change(() => setPay(p))} data-testid={`button-pay-${p}`}
@@ -330,6 +340,7 @@ function Basket({ customer, onChangeCustomer, onNew }: { customer: OmborAppSaleC
               </button>
             ))}
           </div>
+          )}
           {pay === 'aralash' && (
             <div className="mt-2">
               <NumField label="To‘langan summa" unit={currency === 'USD' ? '$' : "so'm"} value={paid} testId="input-paid"

@@ -11,4 +11,6 @@ export interface OmborAppSaleCustomer {
   name: string;
   phone: string;
   company: string;
+  /** Top Mart (C-03) — savdo faqat nasiya, tovar C-03 ga o'tkaziladi */
+  topmart: boolean;
 }

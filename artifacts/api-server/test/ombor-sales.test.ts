@@ -222,7 +222,9 @@ describe("Ombor Mini App savdo — yagona savdo yozuvchisi (#299)", () => {
     expect(by.has(ids.nosale)).toBe(false);
     const c = await mini(ADMIN, "GET", "/ombor-app/sales/customers?q=OS");
     expect(c.json.map((x: any) => x.id)).toContain(custId);
-    expect((await mini(ADMIN, "GET", "/ombor-app/sales/customers")).json.map((x: any) => x.id)).not.toContain(topmartCust);
+    const all = (await mini(ADMIN, "GET", "/ombor-app/sales/customers")).json;
+    expect(all[0]).toMatchObject({ id: topmartCust, topmart: true });
+    expect(all.find((x: any) => x.id === custId).topmart).toBe(false);
   });
 
   it("aralash valyuta, kasr dona, narxsiz, sotilmaydigan, Top Mart — rad va hech narsa yozilmaydi", async () => {
@@ -232,7 +234,8 @@ describe("Ombor Mini App savdo — yagona savdo yozuvchisi (#299)", () => {
       [{ items: [{ productId: ids.arqon, quantity: "1.5" }] }, 422, "UNIT_MISMATCH"],
       [{ items: [{ productId: ids.noprice, quantity: "1" }] }, 422, "NO_PRICE"],
       [{ items: [{ productId: ids.nosale, quantity: "1" }] }, 422, "NOT_SELLABLE"],
-      [{ customerId: topmartCust }, 422, "TOPMART_CUSTOMER"],
+      [{ customerId: topmartCust }, 422, "TOPMART_NASIYA"],
+      [{ customerId: topmartCust, paymentType: "aralash", paidAmount: "1" }, 422, "TOPMART_NASIYA"],
       [{ items: [{ productId: ids.ip, quantity: "1.0005" }] }, 400, "INVALID"],
       [{ items: [{ productId: ids.arqon, quantity: "1" }, { productId: ids.arqon, quantity: "1" }] }, 400, "INVALID"],
       [{ paymentType: "aralash", paidAmount: "999999999" }, 422, "PAID_TOO_MUCH"],
@@ -419,6 +422,44 @@ describe("faqat bosqich narxi bor mahsulot (asosiy narx 0)", () => {
     const ok = await mini(ADMIN, "POST", "/ombor-app/sales", sale({ items: [{ productId: ids.noprice, quantity: "3" }] }));
     expect(ok.status, JSON.stringify(ok.json)).toBe(201);
     expect(ok.json.sale).toMatchObject({ totalAmount: 2100, items: [{ unitPrice: 700, quantity: 3 }] });
+  });
+});
+
+describe("Top Mart savdosi: nasiya + manbadan C-03 ga o'tkazish", () => {
+  it("tovar yo'qolmaydi — C-03 ga TRANSFER, qarz yoziladi, qayta yuborish bitta savdo", async () => {
+    const lentaBefore = await stockOf(ids.lenta);
+    const c03Before = lentaBefore.find((r) => r.name === "C-03")?.q ?? 0;
+    const c01Before = lentaBefore.find((r) => r.name === "OS-C01")!.q;
+    const body = sale({ customerId: topmartCust, paymentType: "nasiya", items: [{ productId: ids.lenta, quantity: "3" }] });
+    const r = await mini(ADMIN, "POST", "/ombor-app/sales", body);
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    expect(r.json.sale).toMatchObject({ customerId: topmartCust, paymentType: "nasiya", totalAmount: 3.6, paidAmount: 0, debtAmount: 3.6, status: "pending" });
+    const after = await stockOf(ids.lenta);
+    expect(after.find((x) => x.name === "OS-C01")!.q).toBe(c01Before - 3);
+    expect(after.find((x) => x.name === "C-03")!.q).toBe(c03Before + 3);
+    const [s] = await q(`SELECT topmart_warehouse_id FROM sales WHERE id=$1`, [r.json.sale.id]);
+    expect(s.topmart_warehouse_id).toBe(wh.c03);
+    const mv = await q(`SELECT movement_type, from_warehouse_id, to_warehouse_id, quantity::float8 q, reason
+                         FROM stock_movements WHERE idempotency_key LIKE $1`, [`sale:${r.json.sale.id}:%`]);
+    expect(mv).toEqual([{ movement_type: "TRANSFER", from_warehouse_id: wh.c01, to_warehouse_id: wh.c03, q: 3, reason: "topmart_sale" }]);
+    const debts = await mini(ADMIN, "GET", "/ombor-app/debts");
+    expect(debts.json.customers.map((x: any) => x.customerId)).toContain(topmartCust);
+
+    const before = await snapshot();
+    const again = await mini(ADMIN, "POST", "/ombor-app/sales", body);
+    expect(again.status).toBe(200);
+    expect(again.json.replayed).toBe(true);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("C-03 ga oddiy o'tkazish hali ham yopiq (istisno faqat Top Mart savdosi)", async () => {
+    const { ledgerMove, runLedgerTransaction } = await import("../src/lib/warehouseLedger");
+    const before = await snapshot();
+    await expect(runLedgerTransaction((c) => ledgerMove(c, {
+      productId: ids.lenta, movementType: "TRANSFER", fromWh: wh.c01, toWh: wh.c03, quantity: "1", weightKg: null,
+      idempotencyKey: `os-c03-${op()}`, createdBy: "test",
+    }))).rejects.toMatchObject({ code: "RESTRICTED_LOCATION" });
+    expect(await snapshot()).toEqual(before);
   });
 });
 

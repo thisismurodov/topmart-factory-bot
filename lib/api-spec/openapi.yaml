@@ -2669,12 +2669,15 @@ components:
         available: {type: number, description: "Sellable stock (pieces or kg) outside C-03, vehicles and department locations"}
     OmborAppSaleCustomer:
       type: object
-      required: [id, name, phone, company]
+      required: [id, name, phone, company, topmart]
       properties:
         id: {type: integer}
         name: {type: string}
         phone: {type: string}
         company: {type: string}
+        topmart:
+          type: boolean
+          description: Top Mart (C-03) — savdo faqat nasiya, tovar C-03 ga o'tkaziladi
     OmborAppSaleCustomerInput:
       type: object
       required: [name]

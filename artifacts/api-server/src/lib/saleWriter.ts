@@ -15,7 +15,8 @@ import { LedgerError, canonicalDecimal, ledgerMove, runLedgerTransaction } from 
 //   • naqd / nasiya / aralash: to'langan va qarz serverda hisoblanadi;
 //   • operation_key + request_fingerprint: bir xil qayta yuborish asl savdoni
 //     qaytaradi, o'zgargan tarkib → 409 OPERATION_CONFLICT;
-//   • Top Mart mijozi bu yo'ldan sotilmaydi (C-03 krediti alohida oqim).
+//   • Top Mart mijozi: faqat nasiya; tovar chiqib ketmaydi — o'sha joylardan
+//     C-03 ga TRANSFER (sales.topmart_warehouse_id bilan, bitta tranzaksiyada).
 // Nasiya to'lovi bot add_debt_payment qoidalari bilan bir xil, operation_key bilan.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -97,12 +98,30 @@ export async function sellableStock(db: Pick<PoolClient, "query"> = pool, produc
   return new Map(rows.map((r) => [Number(r.product_id), { quantity: Number(r.q), weightKg: Number(r.kg) }]));
 }
 
-/** Top Mart mijozi (C-03 krediti alohida oqim) — bu yo'ldan sotilmaydi. */
+/** Sozlangan Top Mart mijozi ID (yo'q bo'lsa null). */
 export async function topmartCustomerId(db: Pick<PoolClient, "query"> = pool): Promise<number | null> {
   const reg = await db.query(`SELECT to_regclass('distribution.topmart_config') IS NOT NULL AS ok`);
   if (!reg.rows[0]?.ok) return null;
   const r = await db.query(`SELECT customer_id FROM distribution.topmart_config WHERE id = 1`);
   return r.rows[0]?.customer_id == null ? null : Number(r.rows[0].customer_id);
+}
+
+/**
+ * Top Mart mijozi bo'lsa — sozlangan C-03 ombori ID (sozlama qatori FOR SHARE —
+ * savdo davomida o'zgarmaydi; C-03 qatorini ledgerMove qulflaydi), aks holda null. Sozlama buzilgan bo'lsa — rad.
+ */
+async function topmartWarehouseFor(c: PoolClient, customerId: number): Promise<number | null> {
+  const reg = await c.query(`SELECT to_regclass('distribution.topmart_config') IS NOT NULL AS ok`);
+  if (!reg.rows[0]?.ok) return null;
+  const cfg = await c.query(
+    `SELECT customer_id, central_warehouse_id FROM distribution.topmart_config WHERE id=1 FOR SHARE`);
+  if (!cfg.rows.length || Number(cfg.rows[0].customer_id) !== customerId) return null;
+  const w = await c.query(
+    `SELECT id FROM warehouses
+      WHERE id=$1 AND active IS NOT FALSE AND COALESCE(location_type,'general') <> 'vehicle'
+        AND UPPER(BTRIM(name))='C-03'`, [cfg.rows[0].central_warehouse_id]);
+  if (!w.rows.length) throw err("TOPMART_CONFIG", "Top Mart / C-03 sozlamasi mos emas — savdo yozilmadi", 409);
+  return Number(w.rows[0].id);
 }
 
 /** Narx: mos hajm bosqichi (min ≤ miqdor ≤ max), bo'lmasa asosiy narx. resolveProductPrice bilan bir xil. */
@@ -196,10 +215,11 @@ export async function createSale(input: SaleInput): Promise<{ sale: SaleOut; rep
 
     const cust = await c.query(`SELECT id, name FROM customers WHERE id=$1 AND deleted_at IS NULL`, [input.customerId]);
     if (!cust.rows.length) throw err("CUSTOMER", "Mijoz topilmadi", 404);
-    if ((await topmartCustomerId(c)) === input.customerId) {
-      throw err("TOPMART_CUSTOMER", "Top Mart savdosi alohida oqimda (C-03 krediti) — bu yerdan sotilmaydi");
-    }
     const customerName = String(cust.rows[0].name);
+    const topmartWh = await topmartWarehouseFor(c, input.customerId);
+    if (topmartWh != null && input.paymentType !== "nasiya") {
+      throw err("TOPMART_NASIYA", "Top Mart’ga faqat nasiyaga beriladi — to‘lov turini «Nasiya» qiling");
+    }
 
     const ids = input.items.map((i) => i.productId);
     const prods = await c.query(
@@ -246,10 +266,12 @@ export async function createSale(input: SaleInput): Promise<{ sale: SaleOut; rep
 
     const saleIns = await c.query(
       `INSERT INTO sales (customer_id, customer_name, status, note, total_amount, currency,
-                          payment_type, paid_amount, debt_amount, operation_key, request_fingerprint)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+                          payment_type, paid_amount, debt_amount, operation_key, request_fingerprint,
+                          topmart_warehouse_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
       [input.customerId, customerName, status, input.note, fromCents(totalCents), currency,
-       input.paymentType, fromCents(paidCents), fromCents(debtCents), input.operationKey, fingerprint]);
+       input.paymentType, fromCents(paidCents), fromCents(debtCents), input.operationKey, fingerprint,
+       topmartWh]);
     const saleId = Number(saleIns.rows[0].id);
 
     for (const [i, l] of lines.entries()) {
@@ -278,14 +300,16 @@ export async function createSale(input: SaleInput): Promise<{ sale: SaleOut; rep
         const take = Math.min(left, r.have);
         left -= take;
         await ledgerMove(c, {
-          productId: l.productId, movementType: "OUT", fromWh: r.wh, toWh: null,
+          productId: l.productId,
+          movementType: topmartWh != null ? "TRANSFER" : "OUT", fromWh: r.wh, toWh: topmartWh,
+          topmartSaleId: topmartWh != null ? saleId : null,
           // kg mahsulot: joydagi butun vazn sotilsa qop soni ham nolga tushadi (bo'sh qop qolmaydi).
           quantity: l.unit === "kg" ? (take === r.have && /^\d+(\.0+)?$/.test(r.bags) ? String(Number(r.bags)) : "0") : milliStr(take),
           weightKg: l.unit === "kg" ? milliStr(take) : null,
           idempotencyKey: `sale:${saleId}:${i}:${k}`,
           createdBy: input.createdBy,
-          note: `Savdo #${saleId}: ${customerName}`,
-          reason: "sale",
+          note: topmartWh != null ? `Top Mart sale #${saleId}` : `Savdo #${saleId}: ${customerName}`,
+          reason: topmartWh != null ? "topmart_sale" : "sale",
         });
       }
     }

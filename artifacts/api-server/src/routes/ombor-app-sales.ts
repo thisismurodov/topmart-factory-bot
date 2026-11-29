@@ -80,10 +80,14 @@ router.get("/ombor-app/sales/customers", ...mini, async (req, res) => {
   const tm = await topmartCustomerId();
   const r = await pool.query(
     `SELECT id, name, COALESCE(phone,'') phone, COALESCE(company,'') company FROM customers
-      WHERE deleted_at IS NULL AND ($2::int IS NULL OR id <> $2)
+      WHERE deleted_at IS NULL
         AND ($1 = '' OR name ILIKE '%' || $1 || '%' OR phone ILIKE '%' || $1 || '%' OR company ILIKE '%' || $1 || '%')
-      ORDER BY name LIMIT 200`, [q, tm]);
-  res.json(r.rows.map((c) => ({ id: Number(c.id), name: String(c.name), phone: String(c.phone), company: String(c.company) })));
+      ORDER BY (id = $2) DESC NULLS LAST, name LIMIT 200`, [q, tm]);
+  // Top Mart (C-03) — ro'yxat boshida, belgisi bilan: savdo nasiya + C-03 ga o'tkazish.
+  res.json(r.rows.map((c) => ({
+    id: Number(c.id), name: String(c.name), phone: String(c.phone), company: String(c.company),
+    topmart: tm != null && Number(c.id) === tm,
+  })));
 });
 
 router.post("/ombor-app/sales/customers", ...mini, async (req, res) => {
@@ -104,8 +108,10 @@ router.post("/ombor-app/sales/customers", ...mini, async (req, res) => {
     const row = ex.rows[0] ?? (await c.query(
       `INSERT INTO customers (name, phone) VALUES ($1,$2) RETURNING id, name, phone, company`, [name, phone])).rows[0];
     await c.query("COMMIT");
+    const tm = await topmartCustomerId();
     res.status(ex.rows.length ? 200 : 201).json({
       id: Number(row.id), name: String(row.name), phone: String(row.phone ?? ""), company: String(row.company ?? ""),
+      topmart: tm != null && Number(row.id) === tm,
     });
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});

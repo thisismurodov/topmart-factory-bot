@@ -3011,7 +3011,8 @@ export const GetOmborAppSaleCustomersResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "phone": zod.string(),
-  "company": zod.string()
+  "company": zod.string(),
+  "topmart": zod.boolean().describe('Top Mart (C-03) — savdo faqat nasiya, tovar C-03 ga o\'tkaziladi')
 })
 export const GetOmborAppSaleCustomersResponse = zod.array(GetOmborAppSaleCustomersResponseItem)
 
@@ -3035,7 +3036,8 @@ export const CreateOmborAppSaleCustomerResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "phone": zod.string(),
-  "company": zod.string()
+  "company": zod.string(),
+  "topmart": zod.boolean().describe('Top Mart (C-03) — savdo faqat nasiya, tovar C-03 ga o\'tkaziladi')
 })
 
 

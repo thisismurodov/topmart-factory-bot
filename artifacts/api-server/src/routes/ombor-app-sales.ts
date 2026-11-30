@@ -8,20 +8,21 @@ import {
 } from "../lib/saleWriter";
 import { ensureOmborUser, requireWarehouseBotKey } from "./ombor-app-writes";
 
-// ── Savdo: Ombor Mini App (Telegram initData, faqat admin) + bot (WAREHOUSE_BOT_KEY) ──
-// Ikkala kanal ham yagona yozuvchi — lib/saleWriter — orqali yozadi. Bot «🛒 Savdo»
-// va «💳 Nasiyalar» kabi: savdo va nasiya faqat admin uchun.
+// ── Savdo: Ombor Mini App (Telegram initData, admin va omborchi) + bot (WAREHOUSE_BOT_KEY, admin) ──
+// Ikkala kanal ham yagona yozuvchi — lib/saleWriter — orqali yozadi.
+// Mini App: savdo va nasiya admin va omborchiga ochiq (egasi talabi, 2026-11-30).
 
 const router: IRouter = Router();
 
-function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-  if ((req as OmborAppRequest).omborUser?.role !== "admin") {
-    res.status(403).json({ error: "Savdo faqat admin uchun" });
+const SALE_ROLES = new Set(["admin", "omborchi"]);
+function requireSaleRole(req: Request, res: Response, next: NextFunction): void {
+  if (!SALE_ROLES.has(String((req as OmborAppRequest).omborUser?.role))) {
+    res.status(403).json({ error: "Savdo faqat admin va omborchi uchun" });
     return;
   }
   next();
 }
-const mini = [ensureOmborUser, requireAdmin];
+const mini = [ensureOmborUser, requireSaleRole];
 
 function sendErr(res: Response, e: unknown): boolean {
   if (e instanceof LedgerError) {

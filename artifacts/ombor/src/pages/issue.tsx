@@ -160,11 +160,11 @@ function IssueFlow({ whId, productId }: { whId: number; productId: number }) {
   // 1) Maqsad
   if (step === 'purpose') {
     const P = opts.data!.purposes;
-    const isAdmin = me.data?.role === 'admin';
+    const isAdmin = me.data?.role === 'admin' || me.data?.role === 'omborchi';
     const items = [
       P.includes('PRODUCTION') && { key: 'p', title: 'Ishlab chiqarish', sub: 'Bo‘limga berish', Icon: Factory,
         go: () => setStep('output') },
-      P.includes('SALE') && { key: 's', title: 'Sotuv', sub: isAdmin ? 'Savdo bo‘limida rasmiylashtiriladi' : 'Faqat admin uchun', Icon: Banknote,
+      P.includes('SALE') && { key: 's', title: 'Sotuv', sub: isAdmin ? 'Savdo bo‘limida rasmiylashtiriladi' : 'Savdo uchun ruxsat yo‘q', Icon: Banknote,
         go: () => isAdmin && navigate('/savdo/yangi') },
       P.includes('TRANSFER') && { key: 't', title: 'Transfer', sub: 'Boshqa joyga o‘tkazish', Icon: ArrowLeftRight,
         go: () => navigate('/amal/otkazish?from=' + whId) },

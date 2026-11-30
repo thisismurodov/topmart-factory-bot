@@ -23,8 +23,8 @@ export function Shell({ me, children }: { me: OmborAppMe; children: ReactNode })
   const tabs = [
     // Qoldiq va tarix kabi katta hisobotlar dashboardda ko'riladi; ilova faqat ish uchun.
     { href: '/', label: 'Amallar', Icon: ClipboardPen, active: !loc.startsWith('/savdo'), testId: 'nav-actions' },
-    // Savdo va nasiya — bot kabi faqat admin uchun (server ham 403 qaytaradi).
-    ...(me.role === 'admin' ? [{ href: '/savdo', label: 'Savdo', Icon: Banknote, active: loc.startsWith('/savdo'), testId: 'nav-sales' }] : []),
+    // Savdo va nasiya — admin va omborchi uchun (server ham shu rollarni tekshiradi).
+    ...(me.role === 'admin' || me.role === 'omborchi' ? [{ href: '/savdo', label: 'Savdo', Icon: Banknote, active: loc.startsWith('/savdo'), testId: 'nav-sales' }] : []),
   ];
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-[480px] flex-col">

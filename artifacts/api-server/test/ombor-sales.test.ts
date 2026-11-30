@@ -202,12 +202,14 @@ afterAll(async () => {
 });
 
 describe("Ombor Mini App savdo — yagona savdo yozuvchisi (#299)", () => {
-  it("rollar: savdo faqat admin; omborchi 403", async () => {
+  it("rollar: Mini App savdosi admin va omborchiga ochiq; bot savdosi faqat admin", async () => {
     for (const [m, p] of [["GET", "/ombor-app/sales/catalog"], ["GET", "/ombor-app/sales"], ["GET", "/ombor-app/debts"],
-      ["POST", "/ombor-app/sales"], ["GET", "/ombor-app/sales/customers"]] as const) {
-      const r = await mini(OMBORCHI, m, p, m === "POST" ? sale() : undefined);
-      expect(r.status, `${m} ${p}`).toBe(403);
+      ["GET", "/ombor-app/sales/customers"]] as const) {
+      const r = await mini(OMBORCHI, m, p);
+      expect(r.status, `${m} ${p}`).toBe(200);
     }
+    const sold = await mini(OMBORCHI, "POST", "/ombor-app/sales", sale({ items: [{ productId: ids.lenta, quantity: "1" }] }));
+    expect(sold.status, JSON.stringify(sold.json)).toBe(201);
     const bot = await botA("create_sale", { payload: { ...sale(), operationKey: op() }, chat_id: Number(OMBORCHI) });
     expect(bot.status).toBe(403);
   });

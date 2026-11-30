@@ -13,3 +13,7 @@ Bot and Mini App sales and debt payments are written by one server-side writer. 
 The Mini App's sale writer accepts the configured Top Mart customer as a nasiya-only sale. Each line moves stock with a ledger TRANSFER from the source location into C-03; it does not use OUT. The sale also records topmart_warehouse_id.
 **Why:** an OUT would make the stock vanish, because C-03 would never receive it.
 **How to apply:** this is the ledger's only C-03 exception (`topmartSaleId`). Ordinary moves into or out of C-03 stay RESTRICTED_LOCATION.
+
+## Roles (2026-11-30, owner request)
+In the Mini App, both admin and omborchi may record sales and debt payments. Through the bot API path (`/ombor-bot/sales`), only admin may.
+**Why:** the owner wanted the omborchi to do everything the superadmin does in the Mini App.

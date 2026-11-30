@@ -85,7 +85,7 @@ async def _send_month_report(msg, year: int, month: int, edit: bool = False) -> 
     month_name = MONTHS_UZ.get(month, str(month))
 
     if not report:
-        text    = f"📊 *{month_name} {year}*\n\nBu oy hech qanday partiya kiritilmagan."
+        text    = f"📊 *{month_name} {year}*\n\nBu oy hech kimga maosh yozilmagan."
         buttons = []
     else:
         total      = sum(r["total_earnings"] for r in report)
@@ -129,6 +129,10 @@ async def _send_worker_detail(query, worker: str, year: int, month: int) -> None
     for p in row["products"]:
         detail = f"{p['kg']:.1f} kg" if p["kg"] > 0 else f"{p['qty']} dona"
         lines.append(f"📦 {p['name']}: {detail} → *{p['earnings']:,.0f} so'm*")
+    for l in row.get("lines", []):
+        lines.append(
+            f"🏭 {l['line']} — {l['role']} ({l['days']} kun) → *{l['earnings']:,.0f} so'm*"
+        )
     lines.append(f"\n💰 Jami: *{row['total_earnings']:,.0f} so'm*")
 
     if row["is_paid"]:

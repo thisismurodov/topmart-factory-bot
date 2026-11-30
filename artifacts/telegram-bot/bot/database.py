@@ -2160,42 +2160,78 @@ def delete_pending_user(chat_id: int) -> None:
 # ── Salary payments ───────────────────────────────────────────────────────────
 
 def get_monthly_salary_report(year: int, month: int) -> list[dict]:
+    """Oylik maosh hisoboti — dashboard /salary/report bilan AYNAN bir xil manba.
+
+    Jami = partiya pullari (batches.earnings) + kunlik liniya pullari
+    (salary_entries.source_type='daily_shared'). Oy Toshkent vaqti bo'yicha.
+    Rol filtri yo'q: pul yozilgan har bir kishi (ishchi, qadoqchi) chiqadi.
+    """
     period = f"{year}-{month:02d}"
     with get_conn() as (conn, cur):
-        cur.execute("SELECT name FROM workers WHERE role = 'worker' ORDER BY name")
-        workers = cur.fetchall()
-        result = []
-        for w in workers:
-            name = w["name"]
-            cur.execute(
-                """SELECT product, SUM(quantity) AS qty, SUM(weight_kg) AS kg,
-                          SUM(earnings) AS earnings
-                   FROM batches
-                   WHERE worker = %s AND TO_CHAR(created_at, 'YYYY-MM') = %s
-                   GROUP BY product""",
-                (name, period),
-            )
-            rows = cur.fetchall()
-            if not rows:
-                continue
-            total_earnings = sum(float(r["earnings"]) for r in rows)
-            products = [
-                {"name": r["product"], "qty": r["qty"], "kg": float(r["kg"]),
-                 "earnings": float(r["earnings"])}
-                for r in rows
-            ]
-            cur.execute(
-                "SELECT paid_at FROM salary_payments WHERE worker = %s AND year = %s AND month = %s",
-                (name, year, month),
-            )
-            pay_row = cur.fetchone()
-            result.append({
-                "worker": name,
-                "total_earnings": total_earnings,
-                "products": products,
-                "is_paid": pay_row is not None,
-                "paid_at": pay_row["paid_at"] if pay_row else None,
-            })
+        cur.execute(
+            """SELECT worker, product AS name, SUM(quantity) AS qty,
+                      SUM(weight_kg) AS kg, SUM(earnings) AS earnings
+               FROM batches
+               WHERE TO_CHAR(created_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM') = %s
+               GROUP BY worker, product""",
+            (period,),
+        )
+        batch_rows = cur.fetchall()
+        cur.execute(
+            """SELECT se.worker,
+                      COALESCE(lrc.label, se.role) AS role_label,
+                      pl.name AS line_name,
+                      COUNT(DISTINCT se.work_date) AS days,
+                      SUM(se.amount) AS earnings
+               FROM salary_entries se
+               LEFT JOIN production_lines pl ON pl.id = se.line_id
+               LEFT JOIN line_role_config lrc
+                      ON lrc.line_id = se.line_id AND lrc.role_key = se.role
+               WHERE se.source_type = 'daily_shared'
+                 AND TO_CHAR(se.work_date, 'YYYY-MM') = %s
+               GROUP BY se.worker, COALESCE(lrc.label, se.role), pl.name""",
+            (period,),
+        )
+        line_rows = cur.fetchall()
+        cur.execute(
+            "SELECT worker, paid_at FROM salary_payments WHERE year = %s AND month = %s",
+            (year, month),
+        )
+        paid = {r["worker"]: r["paid_at"] for r in cur.fetchall()}
+
+    by_worker: dict[str, dict] = {}
+
+    def _row(name: str) -> dict:
+        return by_worker.setdefault(name, {
+            "worker": name, "total_earnings": 0.0, "products": [], "lines": [],
+        })
+
+    for r in batch_rows:
+        w = _row(r["worker"])
+        amt = float(r["earnings"] or 0)
+        w["total_earnings"] += amt
+        w["products"].append({
+            "name": r["name"], "qty": int(r["qty"] or 0),
+            "kg": float(r["kg"] or 0), "earnings": amt,
+        })
+    for r in line_rows:
+        w = _row(r["worker"])
+        amt = float(r["earnings"] or 0)
+        w["total_earnings"] += amt
+        w["lines"].append({
+            "role": r["role_label"], "line": r["line_name"] or "—",
+            "days": int(r["days"] or 0), "earnings": amt,
+        })
+
+    result = []
+    for name in sorted(by_worker):
+        w = by_worker[name]
+        w["products"].sort(key=lambda p: p["name"])
+        w["lines"].sort(key=lambda l: (l["line"], l["role"]))
+        pa = paid.get(name)
+        w["is_paid"] = name in paid
+        w["paid_at"] = str(pa) if pa is not None else None
+        result.append(w)
     return result
 
 

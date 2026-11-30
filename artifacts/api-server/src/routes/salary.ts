@@ -22,13 +22,14 @@ router.get("/salary/report", async (req, res): Promise<void> => {
   const period = `${year}-${String(month).padStart(2, "0")}`;
 
   const [earningsResult, paymentsResult] = await Promise.all([
-    // Producer earnings (batches) + daily_shared prep/packer entries (salary_entries)
+    // Partiya pullari (batches) + kunlik liniya pullari (salary_entries daily_shared).
+    // Oy Toshkent vaqti bo'yicha. Bot «💰 Maosh» (get_monthly_salary_report) AYNAN shu manbani ishlatadi.
     pool.query(
       `SELECT worker, COALESCE(SUM(amt), 0.0) AS "totalEarnings"
        FROM (
          SELECT worker, earnings AS amt
          FROM batches
-         WHERE TO_CHAR(created_at, 'YYYY-MM') = $1
+         WHERE TO_CHAR(created_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM') = $1
          UNION ALL
          SELECT worker, amount AS amt
          FROM salary_entries

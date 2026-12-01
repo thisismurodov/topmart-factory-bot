@@ -1327,7 +1327,7 @@ function ProductDialog({
                           ))}
                         </div>
                       )}
-                      <p className="text-xs text-muted-foreground">Stavkalarni o'zgartirish uchun → Ishlab chiqarish liniyalari</p>
+                      <p className="text-xs text-muted-foreground">Stavkalarni o'zgartirish uchun → Bo‘limlar</p>
                     </div>
                   ) : (
                     <FormField

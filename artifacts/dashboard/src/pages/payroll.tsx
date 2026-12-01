@@ -925,9 +925,9 @@ export default function Payroll() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">Ishlab chiqarish liniyalari</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Bo‘limlar</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Har bir liniya o'z rollari, stavkalari va ishchilariga ega. ⚙️ tugmasi orqali liniyani sozlang.
+          Har bir bo‘lim o'z rollari, stavkalari va ishchilariga ega. ⚙️ tugmasi orqali bo‘limni sozlang.
         </p>
       </div>
 

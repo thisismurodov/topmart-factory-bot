@@ -37,7 +37,7 @@ const NAV_ITEMS: { href: string; label: string; icon: typeof Landmark; adminOnly
   { href: "/raw-materials", label: "Xom ashyolar", icon: Boxes },
   { href: "/packers",    label: "Packerlar",   icon: HardHat },
   { href: "/salary",     label: "Maosh",       icon: Banknote },
-  { href: "/payroll",    label: "Ishlab chiqarish liniyalari", icon: Scale },
+  { href: "/payroll",    label: "Bo‘limlar", icon: Scale },
   { href: "/customers",  label: "Mijozlar",    icon: Building2 },
   { href: "/sales",      label: "Savdolar",    icon: ShoppingBag },
   { href: "/debts",      label: "Nasiya",      icon: CreditCard },

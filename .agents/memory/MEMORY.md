@@ -82,3 +82,4 @@
 - [Cutover executed 2026-11-28](cutover-executed-20261128.md) — prod reset+migration done (99_complete); never re-run; backup + timings + pinned release branch.
 - [Single warehouse writer](single-warehouse-writer.md) — kirim/chiqim/o'tkazish only via API ledgerMove (Mini App + bot over HTTP); Python twin kept in parity; release bot+API together.
 - [Single sale writer](single-sale-writer.md) — bot + Mini App sales/nasiya payments only via API writer; release together; timeout → retry same key.
+- [Recipe consumption paused](recipe-consumption-paused.md) — 2026-12-01 owner paused recipe deduction by removing all recipes; restore only on owner request.

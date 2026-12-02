@@ -72,7 +72,8 @@ class LinePayrollCloseDayTest(unittest.TestCase):
             CREATE TABLE products (
                 name TEXT PRIMARY KEY,
                 rate_type TEXT NOT NULL,
-                line_id INTEGER
+                line_id INTEGER,
+                rate NUMERIC
             );
             CREATE TABLE batches (
                 id SERIAL PRIMARY KEY,
@@ -324,6 +325,68 @@ class LinePayrollCloseDayTest(unittest.TestCase):
 
         self.cur.execute("SELECT COUNT(*) AS c FROM daily_payroll_runs")
         self.assertEqual(int(self.cur.fetchone()["c"]), 1)
+
+    def test_reja_ip_product_rate_pool_is_split_equally(self):
+        """Reja ip: Σ(dona × mahsulot stavkasi) ÷ 3; kirituvchi (Risolat) olmaydi;
+        Arqon liniyasi to'lovi o'zgarmaydi."""
+        self.cur.execute(
+            "INSERT INTO production_lines (name) VALUES ('Reja ip') RETURNING id"
+        )
+        reja = int(self.cur.fetchone()["id"])
+        self.cur.execute(
+            """INSERT INTO line_role_config
+                 (line_id, role_key, label, rate, max_workers, pay_mode)
+               VALUES (%s, 'reja_ip', 'Reja ip', 0, 3, 'product_rate_pooled')""",
+            (reja,),
+        )
+        self.cur.executemany(
+            "INSERT INTO production_line_workers (line_id, worker_name, role) VALUES (%s,%s,'reja_ip')",
+            [(reja, "Dilnoza R"), (reja, "Gulhumor"), (reja, "Zuhraxon")],
+        )
+        self.cur.executemany(
+            "INSERT INTO products (name, rate_type, line_id, rate) VALUES (%s,'dona',%s,%s)",
+            [("Reja ip 50 gr", reja, 175), ("Reja ip 100 gr", reja, 187.5),
+             ("Reja ip 30 gr", reja, 150)],
+        )
+        self.cur.executemany(
+            """INSERT INTO batches
+                 (worker, product, quantity, weight_kg, payroll_method,
+                  production_line_id, created_at)
+               VALUES ('Risolat', %s, %s, 0, 'ROLE_BASED_KG', %s, NOW())""",
+            [("Reja ip 50 gr", 1200, reja), ("Reja ip 100 gr", 400, reja)],
+        )
+        self.conn.commit()
+
+        result = db.close_day(closed_by="test", line_id=reja)
+        line = result["lines"][0]
+        self.assertFalse(line["already_closed"])
+        self.assertAlmostEqual(line["total_kg"], 1600)
+        by_worker = {e["worker"]: e for e in line["entries"]}
+        self.assertEqual(sorted(by_worker), ["Dilnoza R", "Gulhumor", "Zuhraxon"])
+        for e in by_worker.values():
+            self.assertAlmostEqual(e["amount"], 95000, places=6)
+        self.cur.execute(
+            "SELECT SUM(amount) AS s, MIN(kg) AS kg FROM salary_entries WHERE line_id=%s",
+            (reja,),
+        )
+        row = self.cur.fetchone()
+        self.assertAlmostEqual(float(row["s"]), 285000, places=6)
+        self.assertAlmostEqual(float(row["kg"]), 1600)
+        self.cur.execute("SELECT COUNT(*) AS c FROM salary_entries WHERE worker='Risolat'")
+        self.assertEqual(self.cur.fetchone()["c"], 0)
+
+        # Rerun → frozen
+        self.cur.execute("UPDATE products SET rate = 9999")
+        self.conn.commit()
+        again = db.close_day(closed_by="test", line_id=reja)
+        self.assertTrue(again["lines"][0]["already_closed"])
+        for e in again["lines"][0]["entries"]:
+            self.assertAlmostEqual(e["amount"], 95000, places=6)
+
+        # Display total for a batch entered by a non-member = units × product rate
+        self.cur.execute("UPDATE products SET rate = 175 WHERE name='Reja ip 50 gr'")
+        self.conn.commit()
+        self.assertAlmostEqual(db.get_line_staffed_role_rate_sum("Reja ip 50 gr"), 175)
 
     def test_individual_producers_and_equal_pooled_helpers_are_frozen(self):
         first = db.close_day("test-admin")

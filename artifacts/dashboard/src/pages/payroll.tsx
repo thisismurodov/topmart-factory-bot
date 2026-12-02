@@ -150,6 +150,9 @@ function RoleRateRow({ role, rate, updatedAt }: { role: string; rate: number; up
   );
 }
 
+const normalizePayMode = (v: string): string =>
+  v === "individual" || v === "product_rate_pooled" ? v : "pooled";
+
 // ── One role column inside a line card ──────────────────────────────────────────
 function RoleSection({
   roleKey, label, members, availableWorkers, closed, totalKg, pool, perWorker, rate, maxWorkers, payMode, onAdd, onRemove, adding,
@@ -172,6 +175,7 @@ function RoleSection({
   const [sel, setSel] = useState<string>("");
   const atMax = members.length >= maxWorkers;
   const isIndividual = payMode === "individual";
+  const isProductRate = payMode === "product_rate_pooled";
   const isPool = !isIndividual;
 
   return (
@@ -204,7 +208,11 @@ function RoleSection({
         ) : (
           <div className="space-y-0.5">
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Fond ({formatNumber(totalKg)}×{formatNumber(rate)})</span>
+              <span className="text-muted-foreground">
+                {isProductRate
+                  ? `Fond (${formatNumber(totalKg)} dona × mahsulot stavkasi)`
+                  : `Fond (${formatNumber(totalKg)}×${formatNumber(rate)})`}
+              </span>
               <span className="font-mono font-medium">{formatCurrency(pool ?? 0)}</span>
             </div>
             <div className="flex justify-between">
@@ -346,7 +354,7 @@ function LineConfigDialog({
           label: ed.label.trim() || roleKey,
           rate: Number(ed.rate),
           maxWorkers: Number(ed.maxWorkers),
-          payMode: ed.payMode === "individual" ? "individual" : "pooled",
+          payMode: normalizePayMode(ed.payMode),
         }),
       });
       if (!res.ok) {
@@ -395,7 +403,7 @@ function LineConfigDialog({
           label: newLabel.trim() || newRoleKey.trim(),
           rate: Number(newRate),
           maxWorkers: Number(newMax) || 5,
-          payMode: newPayMode === "individual" ? "individual" : "pooled",
+          payMode: normalizePayMode(newPayMode),
         }),
       });
       if (!res.ok) {
@@ -526,6 +534,7 @@ function LineConfigDialog({
                     <SelectContent>
                       <SelectItem value="pooled">Pool (jami kg ÷ ishchilar)</SelectItem>
                       <SelectItem value="individual">Shaxsiy (o'z kg × stavka)</SelectItem>
+                      <SelectItem value="product_rate_pooled">Mahsulot stavkasi bo'yicha, teng bo'linadi</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -628,6 +637,7 @@ function LineConfigDialog({
                 <SelectContent>
                   <SelectItem value="pooled">Pool (jami kg ÷ ishchilar)</SelectItem>
                   <SelectItem value="individual">Shaxsiy (o'z kg × stavka)</SelectItem>
+                      <SelectItem value="product_rate_pooled">Mahsulot stavkasi bo'yicha, teng bo'linadi</SelectItem>
                 </SelectContent>
               </Select>
             </div>

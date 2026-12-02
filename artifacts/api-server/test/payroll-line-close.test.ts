@@ -65,7 +65,8 @@ beforeAll(async () => {
     CREATE TABLE products (
       name TEXT PRIMARY KEY,
       rate_type TEXT NOT NULL,
-      line_id INTEGER
+      line_id INTEGER,
+      rate NUMERIC
     );
     CREATE TABLE batches (
       id SERIAL PRIMARY KEY,
@@ -275,5 +276,51 @@ describe("POST /payroll/close-day — individual producers and pooled helpers", 
          (SELECT COUNT(*)::int FROM daily_payroll_runs) AS runs`,
     );
     expect(conflictCounts.rows[0]).toEqual({ entries: 7, runs: 2 });
+  });
+});
+
+describe("POST /payroll/close-day — Reja ip product-rate pool", () => {
+  it("splits Σ(units × product rate) equally and matches day-status preview", async () => {
+    const line = await pool.query(
+      `INSERT INTO production_lines (name) VALUES ('Reja ip') RETURNING id`,
+    );
+    const reja = Number(line.rows[0].id);
+    await pool.query(
+      `INSERT INTO line_role_config (line_id, role_key, label, rate, max_workers, pay_mode)
+       VALUES ($1, 'reja_ip', 'Reja ip', 0, 3, 'product_rate_pooled')`,
+      [reja],
+    );
+    await pool.query(
+      `INSERT INTO production_line_workers (line_id, worker_name, role)
+       VALUES ($1,'Dilnoza R','reja_ip'),($1,'Gulhumor','reja_ip'),($1,'Zuhraxon','reja_ip')`,
+      [reja],
+    );
+    await pool.query(
+      `INSERT INTO products (name, rate_type, line_id, rate)
+       VALUES ('Reja ip 50 gr','dona',$1,175),('Reja ip 100 gr','dona',$1,187.5)`,
+      [reja],
+    );
+    await pool.query(
+      `INSERT INTO batches (worker, product, quantity, weight_kg, payroll_method, production_line_id)
+       VALUES ('Risolat','Reja ip 50 gr',1200,0,'ROLE_BASED_KG',$1),
+              ('Risolat','Reja ip 100 gr',400,0,'ROLE_BASED_KG',$1)`,
+      [reja],
+    );
+
+    const status = await fetch(`${apiUrl}/api/payroll/day-status`).then((r) => r.json());
+    const sl = status.lines.find((l: any) => l.lineId === reja);
+    const role = sl.roles.find((r: any) => r.roleKey === "reja_ip");
+    expect(role.pool).toBeCloseTo(285000, 6);
+    expect(role.perWorker).toBeCloseTo(95000, 6);
+
+    const closed = await closeDay();
+    expect(closed.status).toBe(200);
+    const cl = closed.json.lines.find((l: any) => l.lineId === reja);
+    expect(cl.entries).toHaveLength(3);
+    for (const e of cl.entries) expect(e.amount).toBeCloseTo(95000, 6);
+    const { rows } = await pool.query(
+      `SELECT COUNT(*)::int AS c FROM salary_entries WHERE worker = 'Risolat'`,
+    );
+    expect(rows[0].c).toBe(0);
   });
 });

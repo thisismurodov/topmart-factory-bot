@@ -1120,7 +1120,8 @@ def get_line_staffed_role_rate_sum(product_name: str) -> float:
     va kun yopilishi natijasiga mos keladi."""
     with get_conn() as (conn, cur):
         cur.execute(
-            """SELECT COALESCE(SUM(lrc.rate), 0) AS s
+            """SELECT COALESCE(SUM(CASE WHEN lrc.pay_mode = 'product_rate_pooled'
+                                        THEN COALESCE(p.rate, 0) ELSE lrc.rate END), 0) AS s
                FROM products p
                JOIN line_role_config lrc ON lrc.line_id = p.line_id
                WHERE p.name = %s
@@ -1155,14 +1156,16 @@ def get_line_role_rate_strict(worker_name: str, product_name: str) -> tuple:
     bo'lmasa (None, 0.0). Config liniyalarni legacy'dan ajratish uchun."""
     with get_conn() as (conn, cur):
         cur.execute(
-            """SELECT plw.role, lrc.rate
+            """SELECT plw.role,
+                      CASE WHEN lrc.pay_mode = 'product_rate_pooled'
+                           THEN COALESCE(p.rate, 0) ELSE lrc.rate END AS rate
                FROM products p
                JOIN production_line_workers plw
                  ON plw.line_id = p.line_id AND plw.worker_name = %s
                JOIN line_role_config lrc
                  ON lrc.line_id = p.line_id AND lrc.role_key = plw.role
                WHERE p.name = %s
-               ORDER BY lrc.rate DESC
+               ORDER BY 2 DESC
                LIMIT 1""",
             (worker_name, product_name),
         )
@@ -1385,6 +1388,22 @@ def close_day(
             total_kg = float(cur.fetchone()["total_units"])
             grand_total += total_kg
 
+            # 'product_rate_pooled' rollar uchun fond: Σ(birlik × mahsulotning
+            # o'z stavkasi products.rate). Rol ishchilariga teng bo'linadi.
+            cur.execute(
+                """SELECT COALESCE(
+                            SUM(CASE WHEN p.rate_type='kg' THEN b.weight_kg ELSE b.quantity END
+                                * COALESCE(p.rate, 0)), 0
+                          ) AS product_pool
+                   FROM batches b
+                   JOIN products p ON p.name = b.product
+                   WHERE b.payroll_method = 'ROLE_BASED_KG'
+                     AND COALESCE(b.production_line_id, p.line_id) = %s
+                     AND (b.created_at AT TIME ZONE 'Asia/Tashkent')::date = %s""",
+                (line_id, work_date),
+            )
+            product_rate_pool = float(cur.fetchone()["product_pool"])
+
             # Config liniya → barcha sozlangan rollar (producer ham) shu yerda
             # to'lanadi. Config bo'lmasa (legacy) → producer partiyada to'langan;
             # bu yerda tayyorlash/upakovka POOL'lari global stavkada bo'linadi.
@@ -1436,10 +1455,16 @@ def close_day(
             for m in members:
                 role = m["role"]
                 rate = pay_roles.get(role, rates.get(role, 0.0))
-                is_individual = pay_modes.get(role) == "individual"
-                if is_individual:
+                mode = pay_modes.get(role)
+                if mode == "individual":
                     kg = own_kg_by_worker.get(m["worker_name"], 0.0)
                     amount = kg * rate
+                elif mode == "product_rate_pooled":
+                    kg = total_kg
+                    n = counts.get(role, 0)
+                    # o'rtacha stavka (fond ÷ birlik) — yozuvda kg × rate ≈ fond bo'lsin
+                    rate = (product_rate_pool / total_kg) if total_kg > 0 else 0.0
+                    amount = product_rate_pool / n if n > 0 else 0.0
                 else:
                     kg = total_kg
                     n = counts.get(role, 0)

@@ -1,7 +1,7 @@
 ---
-name: Reja ip department payroll
-description: product_rate_pooled pay mode and Reja ip line setup state
+name: Product-rate pooled department payroll
+description: pay_mode 'product_rate_pooled' rule and rollout ordering
 ---
-Reja ip line (prod id 196, warehouse 43) pays role reja_ip via pay_mode 'product_rate_pooled': Σ(units × products.rate) ÷ role members; batch enterer (Risolat/omborchi) gets nothing.
-**Why:** owner rule 2026-12-02; workers Dilnozaxon (not Arqon's Dilnoza), Gulhumor, Zuhraxon3.
-**How to apply:** old code treats unknown pay_mode as pooled × lrc.rate (0) → switch the 9 Reja ip products to ROLE_BASED_KG/line 196 only AFTER bot+API release (.local/state/reja-ip-stage2-products.sql).
+A department role with pay_mode 'product_rate_pooled' is paid Σ(units × each product's own products.rate) for the line's day, split equally among the role's members; whoever enters the batch gets nothing unless they are a member. Used by the Reja ip department.
+**Why:** owner rule (2026-12-02): Reja ip pay = sum of per-product rates ÷ number of workers.
+**How to apply:** any new pay_mode must change bot close_day, API close-day AND API day-status together. Older code treats unknown pay modes as pooled × role rate (0), so attach products to such a line only after the bot and API carrying the new mode are live.

@@ -189,12 +189,13 @@ beforeAll(async () => {
     [shopD, `${DATE_A} 07:00:00`],
   );
 
-  // Shop E — DD.MM.YYYY format, KELAJAKDAGI sana: 01.12.2026 → qaytish ro'yxatida bo'LMASLIGI kerak
+  // Shop E — DD.MM.YYYY format, KELAJAKDAGI sana (bugundan +1 yil) → qaytish ro'yxatida bo'LMASLIGI kerak
+  const futureYear = new Date().getUTCFullYear() + 1;
   await pool.query(
     `INSERT INTO distribution.olmagan_dokonlar
        (dokon_id, agent_id, sabab, qaytish_sanasi, created_at)
-     VALUES ($1, 8001, 'keyin_keling', '01.12.2026', $2)`,
-    [shopE, `${DATE_A} 07:30:00`],
+     VALUES ($1, 8001, 'keyin_keling', $3, $2)`,
+    [shopE, `${DATE_A} 07:30:00`, `01.12.${futureYear}`],
   );
 
   // Shop F — NOTO'G'RI SANA FORMAT: 'garbage-date' → endpoint crash bo'lmasligi, ro'yxatga kirmasligi kerak
@@ -563,7 +564,7 @@ describe("GET /distribution/suggestions", () => {
   });
 
   it("kelajakdagi DD.MM.YYYY qaytish sanasi do'koni ro'yxatga tushmasligi kerak", async () => {
-    // Shop E: '01.12.2026' — kelajak sana, ko'rinmaslik kerak
+    // Shop E: kelajakdagi DD.MM.YYYY sana (bugundan +1 yil) — ko'rinmaslik kerak
     const body = await getJson("/distribution/suggestions");
     const names = body.qaytish.map((q: any) => q.nomi as string);
     expect(names).not.toContain("Shop E (future DD.MM.YYYY)");

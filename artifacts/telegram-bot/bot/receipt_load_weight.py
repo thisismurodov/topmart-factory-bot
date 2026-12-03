@@ -1,4 +1,6 @@
 """Reconstruct receipt-backed FIFO weight without averaging mixed receipts."""
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import re
 from .database import get_conn
@@ -6,6 +8,64 @@ from .confirmed_count_lot import read_lot
 
 D = Decimal
 TOLERANCE = D("0.0001")
+TASHKENT = timezone(timedelta(hours=5))
+COUNT_SOURCE = "Tasdiqlangan fizik sanoq (C-03, 24.11.2026)"
+
+
+@dataclass(frozen=True)
+class LotGroup:
+    """Consecutive FIFO lots that share one per-piece weight."""
+    labels: tuple
+    pieces: Decimal
+    unit_kg: Decimal
+
+    @property
+    def label(self):
+        shown = "; ".join(self.labels[:3])
+        return shown + (f" (+{len(self.labels) - 3} ta)" if len(self.labels) > 3 else "")
+
+
+@dataclass(frozen=True)
+class LoadPlan:
+    """Read-only answer: weight for the requested pieces and where it came from."""
+    kg: Decimal
+    source: str
+    groups: tuple = ()
+
+
+class LotSplitError(ValueError):
+    """Requested pieces cross into a lot with a different per-piece weight."""
+    def __init__(self, groups, requested):
+        self.groups = tuple(groups)
+        self.requested = D(str(requested))
+        first = self.groups[0]
+        lines = [f"Birinchi partiyadan {first.pieces:g} dona qolgan, siz {self.requested:g} dona so‘radingiz. "
+                 "Vazn manbasi almashadi — turli vaznli partiyalarni alohida yuklang:"]
+        for i, g in enumerate(self.groups[:5], 1):
+            lines.append(f"{i}) {g.label}: {g.pieces:g} dona × {_kg(g.unit_kg)} kg")
+        if len(self.groups) > 5:
+            lines.append(f"… yana {len(self.groups) - 5} ta partiya")
+        lines.append(f"Hozir ko‘pi bilan {first.pieces:g} dona yuklang. Keyingi partiya shu yuklash "
+                     "mashinaga o‘tkazilgandan keyin alohida yuklanadi. Qoldiq o‘zgarmadi.")
+        super().__init__("\n".join(lines))
+
+
+def _kg(value):
+    text = f"{D(value).quantize(D('0.0001')):f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _lot_label(row):
+    receipt = row.get("receipt_id")
+    when = row.get("created_at")
+    date = ""
+    if isinstance(when, datetime):
+        if when.tzinfo is not None:
+            when = when.astimezone(TASHKENT)
+        date = f", {when:%d.%m.%Y}"
+    if isinstance(receipt, str) and receipt.startswith("sale:"):
+        return f"Diyor → Top Mart ichki kirim (sotuv qatori #{receipt[5:]}{date})"
+    return f"Kirim hujjati #{receipt}{date}"
 
 def documented_movements(rows):
     """Accept a verified factory sale's IN once, not its audit TRANSFER twin."""
@@ -53,7 +113,12 @@ def documented_movements(rows):
 
 
 def receipt_weight(movements, stock_qty, stock_kg, requested, *, opening_lot=None):
-    counted = list(opening_lot) if opening_lot is not None else None
+    return receipt_plan(movements, stock_qty, stock_kg, requested, opening_lot=opening_lot).kg
+
+
+def receipt_plan(movements, stock_qty, stock_kg, requested, *, opening_lot=None):
+    """FIFO replay that also names the lot (count or receipt) feeding the load."""
+    counted = [*opening_lot, COUNT_SOURCE] if opening_lot is not None else None
     lots = [counted] if counted is not None else []
     for row in movements:
         if row["weight_kg"] is None or row["quantity"] is None:
@@ -80,11 +145,11 @@ def receipt_weight(movements, stock_qty, stock_kg, requested, *, opening_lot=Non
             if (D(str(row["receipt_quantity"])) != qty
                     or abs(D(str(row["receipt_weight"])) - kg) > TOLERANCE):
                 raise ValueError("Kirim hujjati va kirim harakati mos emas.")
-            lots.append([qty, kg])
+            lots.append([qty, kg, _lot_label(row)])
         else:
             remaining, taken_weight = qty, D(0)
             while remaining > 0 and lots:
-                available, weight = lots[0]
+                available, weight = lots[0][0], lots[0][1]
                 take = min(remaining, available)
                 take_weight = weight * take / available
                 taken_weight += take_weight
@@ -92,7 +157,7 @@ def receipt_weight(movements, stock_qty, stock_kg, requested, *, opening_lot=Non
                 if take == available:
                     lots.pop(0)
                 else:
-                    lots[0] = [available - take, weight - take_weight]
+                    lots[0] = [available - take, weight - take_weight, lots[0][2]]
             if remaining or abs(taken_weight - kg) > TOLERANCE:
                 raise ValueError(
                     "Oldingi chiqim kirim partiyalari bilan mos emas: "
@@ -106,15 +171,21 @@ def receipt_weight(movements, stock_qty, stock_kg, requested, *, opening_lot=Non
         raise ValueError("Yuklash dona soni noto‘g‘ri.")
     # One handoff item currently has one unit-weight snapshot. Do not merge
     # different receipt weights into a fictitious average for its labels.
-    unit = lots[0][1] / lots[0][0]
-    available = D(0)
-    for count, weight in lots:
-        if abs(weight / count - unit) > D("0.00000001"):
-            break
-        available += count
-    if qty > available:
-        raise ValueError(f"Birinchi kirimdan {available:g} dona qolgan. Turli vaznli kirimlarni alohida yuklang.")
-    return (qty * unit).quantize(D("0.0001"))
+    groups = []
+    for count, weight, label in lots:
+        unit = weight / count
+        if groups and abs(unit - groups[-1][2]) <= D("0.00000001"):
+            groups[-1][0].append(label)
+            groups[-1][1] += count
+        else:
+            groups.append([[label], count, unit])
+    groups = tuple(LotGroup(tuple(dict.fromkeys(labels)), count, unit)
+                   for labels, count, unit in groups)
+    first = groups[0]
+    if qty > first.pieces:
+        raise LotSplitError(groups, qty)
+    return LoadPlan((qty * first.unit_kg).quantize(D("0.0001")),
+                    f"{first.label} — 1 dona {_kg(first.unit_kg)} kg", groups)
 
 def apply_receipt_corrections(rows):
     """Project explicit receipt-scoped audit corrections; never edit history.
@@ -149,6 +220,10 @@ def apply_receipt_corrections(rows):
 
 
 def get_receipt_load_weight(warehouse_id, product, quantity, *, confirmed_sku=None):
+    return get_receipt_load_plan(warehouse_id, product, quantity, confirmed_sku=confirmed_sku).kg
+
+
+def get_receipt_load_plan(warehouse_id, product, quantity, *, confirmed_sku=None):
     with get_conn() as (conn, cur):
         conn.set_session(readonly=True, isolation_level="REPEATABLE READ")
         cur.execute("""SELECT quantity,weight_kg FROM inventory
@@ -187,5 +262,5 @@ def get_receipt_load_weight(warehouse_id, product, quantity, *, confirmed_sku=No
         stock = inventories[0]
         rows = sorted(apply_receipt_corrections(list(documented_movements(cur.fetchall()))),
                       key=lambda row: (row["created_at"], row["id"]))
-        return receipt_weight(rows, stock["quantity"], stock["weight_kg"], quantity,
-                              opening_lot=opening_lot)
+        return receipt_plan(rows, stock["quantity"], stock["weight_kg"], quantity,
+                            opening_lot=opening_lot)

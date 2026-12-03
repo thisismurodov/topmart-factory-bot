@@ -42,6 +42,8 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
             patch.object(vh, "save_vehicle_handoff_draft", return_value=(False, "offline", None)),
             patch.object(vh, "discard_vehicle_handoff_draft", return_value=(False, "offline", None)),
             patch.object(vh, "finalize_vehicle_handoff_draft", return_value=(False, "offline", None)),
+            # Review re-labels weight sources; never hit the network for it.
+            patch.object(vh, "get_vehicle_handoff_products", return_value=[]),
         ]
         for p in self._draft_patches:
             p.start()
@@ -54,12 +56,60 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
         from decimal import Decimal
         p = {"name": "20 x 5 strupa", "sku": "20-X-5-STRUPA", "unit_weight_kg": "0.25",
              "available_weight_kg": "25", "available_quantity": 100}
-        with patch.object(vh, "get_receipt_load_weight", return_value=Decimal("1.15")) as lookup:
+        with patch.object(vh, "get_receipt_load_plan", return_value=vh.LoadPlan(Decimal("1.15"), "sanoq")) as lookup:
             self.assertEqual(vh._piece_load_kg(9, p, 5), Decimal("1.15"))
             lookup.assert_called_once_with(9, p["name"], 5, confirmed_sku=p["sku"])
+            self.assertEqual(vh._piece_load_plan(9, p, 5).source, "sanoq")
             lookup.reset_mock()
             self.assertEqual(vh._piece_load_kg(4, p, 5), Decimal("1.25"))
+            self.assertEqual(vh._piece_load_plan(4, p, 5).source,
+                             "Mahsulot profili — 1 dona 0.25 kg")
             lookup.assert_not_called()
+
+    async def test_cart_and_review_show_weight_source_without_changing_row(self):
+        state = {"token": "tok", "warehouse": {"id": 9, "name": "C-03"}, "done": set(),
+                 "cart": [{"mahsulot_id": 9, "name": "Perchatka", "quantity": 96,
+                           "weight": 2.448, "pieces_per_box": 12, "unit_type": "dona"},
+                          {"mahsulot_id": 5, "name": "Lenta", "quantity": 3, "weight": 6.5,
+                           "pieces_per_box": 1, "unit_type": "kg", "measured_packages": True}]}
+        text, _ = vh._cart_view(state)
+        self.assertIn("Vazn manbasi: tugatishda qayta tekshiriladi", text)
+        self.assertIn(vh.MEASURED_SOURCE, text)
+        q = _query("vh:tok:finish")
+        products = [{"mahsulot_id": 9, "name": "Perchatka", "unit_weight_kg": "0.0255",
+                     "available_quantity": 972, "available_weight_kg": "20.25"}]
+        with patch.object(vh, "_admin", return_value=True), \
+             patch.object(vh, "get_vehicle_handoff_products", return_value=products), \
+             patch.object(vh, "get_mahsulot_prices", return_value={}), \
+             patch.object(vh, "get_receipt_load_plan",
+                          return_value=vh.LoadPlan(Decimal("2.4480"), "Kirim hujjati #7 — 1 dona 0.0255 kg")):
+            self.assertEqual(await vh.cart_callback(SimpleNamespace(callback_query=q), _ctx(state)), vh.REVIEW)
+        self.assertIn("Kirim hujjati #7", q.edit_message_text.call_args.args[0])
+        self.assertEqual(state["cart"][0]["weight"], 2.448)
+        with patch.object(vh, "get_vehicle_handoff_products", return_value=products), \
+             patch.object(vh, "get_receipt_load_plan",
+                          return_value=vh.LoadPlan(Decimal("2.0000"), "Kirim hujjati #8")):
+            vh._refresh_sources(state)
+        self.assertIn("manba o‘zgargan", state["cart"][0]["weight_source"])
+        self.assertEqual((state["cart"][0]["quantity"], state["cart"][0]["weight"]), (96, 2.448))
+
+    async def test_lot_split_lists_each_batch_and_keeps_cart(self):
+        from bot.receipt_load_weight import LotGroup, LotSplitError
+        err = LotSplitError([LotGroup((vh_count := "Tasdiqlangan fizik sanoq (C-03, 24.11.2026)",), Decimal(30), Decimal("0.115")),
+                             LotGroup(("Kirim hujjati #12, 01.12.2026",), Decimal(50), Decimal("0.12"))], 40)
+        product = {"mahsulot_id": 9, "name": "10x10 Strupa", "unit_type": "dona", "sku": "X",
+                   "available_quantity": 80, "pieces_per_box": 10}
+        state = {"token": "tok", "warehouse": {"id": 9, "name": "C-03"},
+                 "pending_product": product, "cart": []}
+        update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message("40"))
+        with patch.object(vh, "_admin", return_value=True), \
+             patch.object(vh, "_piece_load_plan", side_effect=err):
+            self.assertEqual(await vh.enter_quantity(update, _ctx(state)), vh.QUANTITY)
+        reply = update.message.reply_text.call_args.args[0]
+        self.assertIn(f"1) {vh_count}: 30 dona × 0.115 kg", reply)
+        self.assertIn("2) Kirim hujjati #12, 01.12.2026: 50 dona × 0.12 kg", reply)
+        self.assertIn("ko‘pi bilan 30 dona", reply)
+        self.assertEqual(state["cart"], [])
     async def test_receipt_weight_for_400_sacks_and_mixed_stock_guard(self):
         product = {"mahsulot_id": 9, "name": "Vayenni Qop", "unit_type": "dona",
                    "available_quantity": 1000, "available_weight_kg": "47.625",
@@ -72,7 +122,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(state["cart"][0]["weight"], 19.05)
             self.assertEqual(state["cart"][0]["pieces_per_box"], 100)
             state["pending_product"] = dict(product, available_weight_kg="50")
-            with patch.object(vh, "get_receipt_load_weight", side_effect=ValueError("Kirim mos emas")):
+            with patch.object(vh, "get_receipt_load_plan", side_effect=ValueError("Kirim mos emas")):
                 self.assertEqual(await vh.enter_quantity(update, _ctx(state)), vh.QUANTITY)
             self.assertEqual(len(state["cart"]), 1)
 
@@ -85,7 +135,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
                  "pending_product": product, "cart": []}
         update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message("96"))
         with patch.object(vh, "_admin", return_value=True), \
-             patch.object(vh, "get_receipt_load_weight", return_value=Decimal("2.4480")) as receipt:
+             patch.object(vh, "get_receipt_load_plan", return_value=vh.LoadPlan(Decimal("2.4480"), "Kirim hujjati #7")) as receipt:
             self.assertEqual(await vh.enter_quantity(update, _ctx(state)), vh.CART)
         receipt.assert_called_once_with(9, product["name"], 96)
         self.assertEqual(state["cart"][0]["weight"], 2.448)
@@ -100,7 +150,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
              patch.object(vh, "get_vehicle_handoff_products", return_value=[
                  {"mahsulot_id": 9, "name": "Perchatka Qora Nuxta", "unit_weight_kg": "0.0255",
                   "available_quantity": 972, "available_weight_kg": "20.25"}]), \
-             patch.object(vh, "get_receipt_load_weight", return_value=Decimal("2.0000")), \
+             patch.object(vh, "get_receipt_load_plan", return_value=vh.LoadPlan(Decimal("2.0000"), "Kirim hujjati #8")), \
              patch.object(vh, "create_vehicle_handoff") as create:
             self.assertEqual(await vh.confirm_create(
                 SimpleNamespace(callback_query=q), _ctx(state)), vh.REVIEW)

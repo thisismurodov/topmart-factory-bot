@@ -36,7 +36,7 @@ from ..database import (
 )
 from ..keyboards import admin_reply_keyboard, omborchi_reply_keyboard
 from ..vehicle_label_pdf import build_batch_session_pdf
-from ..receipt_load_weight import get_receipt_load_weight
+from ..receipt_load_weight import LoadPlan, get_receipt_load_plan
 from ..confirmed_count_lot import applies as uses_confirmed_count
 
 (MENU, SOURCE, PRODUCT, QUANTITY, WEIGHT, CART, REVIEW, EXISTING, WARNING) = range(9)
@@ -105,6 +105,19 @@ def _cart_totals(cart: list[dict], prices: dict | None) -> tuple[int, float, Dec
         else:
             total_sum += _dec(narx) * (_dec(it["weight"]) if it.get("unit_type") == "kg" else int(it["quantity"]))
     return total_qty, total_kg, total_sum, missing
+
+
+MEASURED_SOURCE = "Tarozida o‘lchangan jami kg ÷ qadoq soni"
+UNCHECKED_SOURCE = "tugatishda qayta tekshiriladi"
+
+
+def _source_line(it: dict) -> str:
+    """Where this row's kg came from; display only, never changes the row."""
+    if it.get("unit_type") == "kg" or it.get("measured_packages"):
+        source = MEASURED_SOURCE
+    else:
+        source = it.get("weight_source") or UNCHECKED_SOURCE
+    return f"   ↳ Vazn manbasi: {source}"
 
 
 # ── Durable server-side draft ───────────────────────────────────────────────
@@ -258,6 +271,7 @@ def _cart_view(state: dict) -> tuple[str, InlineKeyboardMarkup]:
     for i, it in enumerate(cart, 1):
         unit = "qadoq" if it.get("unit_type") == "kg" else "dona"
         lines.append(f"{i}. {it['name']} — *{int(it['quantity'])} {unit}* / {float(it['weight']):g} kg")
+        lines.append(_source_line(it))
     total_qty, total_kg, _, _ = _cart_totals(cart, None)
     lines += ["", f"📦 Jami: *{len(cart)} tovar* · ⚖️ {total_kg:g} kg"]
     token = state["token"]
@@ -298,6 +312,7 @@ def _review_view(state: dict) -> tuple[str, InlineKeyboardMarkup]:
             price_part = f"{_money(narx)} × {amount} = *{_money(_dec(narx) * amount)}*"
         unit = "qadoq" if it.get("unit_type") == "kg" else "dona"
         lines.append(f"{i}. {it['name']} — {qty} {unit} / {float(it['weight']):g} kg · {price_part}")
+        lines.append(_source_line(it))
     total_qty, total_kg, total_sum, missing = _cart_totals(cart, prices)
     package_count = sum(
         (int(it["quantity"]) + int(it["pieces_per_box"]) - 1) // int(it["pieces_per_box"])
@@ -572,11 +587,16 @@ async def choose_product(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 
 def _piece_load_kg(warehouse_id, product, qty):
+    return _piece_load_plan(warehouse_id, product, qty).kg
+
+
+def _piece_load_plan(warehouse_id, product, qty) -> LoadPlan:
+    """Read-only: kg for `qty` pieces plus its source (count, receipt, profile)."""
     # Always replay confirmed lots, including when a mixture happens to have
     # the same average weight as the global profile.
     if uses_confirmed_count(warehouse_id, product.get("sku")):
-        return get_receipt_load_weight(warehouse_id, product["name"], qty,
-                                       confirmed_sku=product["sku"])
+        return get_receipt_load_plan(warehouse_id, product["name"], qty,
+                                     confirmed_sku=product["sku"])
     try:
         unit = Decimal(str(product.get("unit_weight_kg")))
         if not unit.is_finite() or unit <= 0:
@@ -586,8 +606,9 @@ def _piece_load_kg(warehouse_id, product, qty):
     if product.get("available_weight_kg") is not None:
         stock = Decimal(str(product["available_weight_kg"]))
         if abs(stock - unit * Decimal(str(product["available_quantity"]))) > Decimal("0.001"):
-            return get_receipt_load_weight(warehouse_id, product["name"], qty)
-    return (unit * qty).quantize(Decimal("0.0001"))
+            return get_receipt_load_plan(warehouse_id, product["name"], qty)
+    return LoadPlan((unit * qty).quantize(Decimal("0.0001")),
+                    f"Mahsulot profili — 1 dona {unit.normalize():f} kg")
 
 
 async def enter_quantity(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -618,20 +639,22 @@ async def enter_quantity(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             await update.message.reply_text("Bir yuklashda ko‘pi bilan 100 ta etiketka. Dona sonini kamaytiring.")
             return QUANTITY
         try:
-            total = _piece_load_kg(int(state["warehouse"]["id"]), p, qty)
+            plan = _piece_load_plan(int(state["warehouse"]["id"]), p, qty)
+            total = plan.kg
         except ValueError as exc:
             await update.message.reply_text(str(exc))
             return QUANTITY
         state.setdefault("cart", []).append({
             "mahsulot_id": int(p["mahsulot_id"]), "name": p["name"],
             "quantity": qty, "weight": float(total), "pieces_per_box": pieces,
-            "unit_type": "dona",
+            "unit_type": "dona", "weight_source": plan.source,
         })
         state.pop("pending_product", None)
         warn = _persist(update.effective_user.id, state)
         text_view, markup = _cart_view(state)
         await update.message.reply_text(
-            f"Qo‘shildi: {qty} dona · {total:g} kg · {count} ta etiketka.\n\n" + text_view + warn,
+            f"Qo‘shildi: {qty} dona · {total:g} kg · {count} ta etiketka.\n"
+            f"Vazn manbasi: {plan.source}\n\n" + text_view + warn,
             parse_mode="Markdown", reply_markup=markup)
         return CART
     if "pending_weight" not in state:
@@ -724,6 +747,34 @@ async def _append_measured_weight(update: Update, context: ContextTypes.DEFAULT_
     return CART
 
 
+def _refresh_sources(state: dict) -> None:
+    """Re-label each piece row's weight source for review. Display only: the
+    row's quantity/kg are never rewritten here (confirm_create still blocks a
+    row whose weight no longer matches its source)."""
+    try:
+        fresh = {int(p["mahsulot_id"]): p
+                 for p in get_vehicle_handoff_products(int(state["warehouse"]["id"]))}
+    except Exception:  # noqa: BLE001 - labels are informational
+        return
+    for it in state.get("cart") or []:
+        if it.get("unit_type") == "kg" or it.get("measured_packages"):
+            continue
+        product = fresh.get(int(it["mahsulot_id"]))
+        try:
+            plan = _piece_load_plan(int(state["warehouse"]["id"]), product,
+                                    int(it["quantity"])) if product else None
+        except ValueError as exc:
+            it["weight_source"] = f"⚠️ {str(exc).splitlines()[0]}"
+            continue
+        if plan is None:
+            it["weight_source"] = "⚠️ mahsulot manbada topilmadi"
+        elif plan.kg != Decimal(str(it["weight"])).quantize(Decimal("0.0001")):
+            it["weight_source"] = (f"⚠️ manba o‘zgargan ({plan.source} → {plan.kg:g} kg). "
+                                   "Qatorni o‘chirib qayta qo‘shing")
+        else:
+            it["weight_source"] = plan.source
+
+
 async def cart_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     q = update.callback_query
     state, data = _valid(q, context)
@@ -769,6 +820,7 @@ async def cart_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     if not cart:
         await _reject(q, "Savat bo‘sh — avval tovar qo‘shing.")
         return CART
+    _refresh_sources(state)
     state["prices"] = get_mahsulot_prices([it["mahsulot_id"] for it in cart])
     text, markup = _review_view(state)
     await q.edit_message_text(text, parse_mode="Markdown", reply_markup=markup)

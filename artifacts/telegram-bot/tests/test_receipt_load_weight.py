@@ -150,3 +150,33 @@ class InternalReceiptTests(unittest.TestCase):
         rows[1]["weight_kg"] = 6
         with self.assertRaises(ValueError):
             receipt_weight(rows, 300, 14, 50)
+
+
+class ReceiptSourceLabelTests(unittest.TestCase):
+    def test_plan_names_count_then_receipt_and_lists_split(self):
+        from datetime import datetime, timezone
+        from bot.receipt_load_weight import receipt_plan, LotSplitError
+        opening = (D(145), D("33.35"))
+        rows = [entry(140, "32.20", "out"),
+                dict(entry(50, "13"), receipt_id=12,
+                     created_at=datetime(2026, 12, 1, 20, 0, tzinfo=timezone.utc))]
+        plan = receipt_plan(rows, 55, "14.15", 5, opening_lot=opening)
+        self.assertEqual(plan.kg, D("1.15"))
+        self.assertIn("Tasdiqlangan fizik sanoq", plan.source)
+        self.assertIn("1 dona 0.23 kg", plan.source)
+        with self.assertRaises(LotSplitError) as ctx:
+            receipt_plan(rows, 55, "14.15", 6, opening_lot=opening)
+        msg = str(ctx.exception)
+        self.assertIn("5 dona × 0.23 kg", msg)
+        # Tashkent date (+5): 2026-12-01 20:00 UTC is 02.12.2026.
+        self.assertIn("Kirim hujjati #12, 02.12.2026: 50 dona × 0.26 kg", msg)
+        rows.append(entry(5, "1.15", "out"))
+        plan = receipt_plan(rows, 50, 13, 5, opening_lot=opening)
+        self.assertEqual((plan.kg, plan.source), (D("1.30"), "Kirim hujjati #12, 02.12.2026 — 1 dona 0.26 kg"))
+
+    def test_same_weight_receipts_form_one_batch(self):
+        from bot.receipt_load_weight import receipt_plan
+        rows = [dict(entry(10, "1"), receipt_id=1), dict(entry(10, "1"), receipt_id=2)]
+        plan = receipt_plan(rows, 20, 2, 15)
+        self.assertEqual(len(plan.groups), 1)
+        self.assertIn("Kirim hujjati #1; Kirim hujjati #2", plan.source)

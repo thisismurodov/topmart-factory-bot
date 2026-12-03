@@ -4,6 +4,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, CallbackQueryHandler, MessageHandler, filters
 
 from ..database import (
+    get_batch_label_brand,
     get_production_labels,
     get_today_batches,
     mark_batch_labels_printed,
@@ -104,7 +105,11 @@ async def send_label_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             created = created.astimezone(TASHKENT_TZ).replace(tzinfo=None)
     else:
         created = None
-    pdf_buf = generate_batch_session_pdf(batch_code, worker, pdf_items, created)
+    # Partiyaga tanlangan brend (yo'q bo'lsa Oddiy) — qayta chop etishda ham o'sha.
+    pdf_buf = generate_batch_session_pdf(
+        batch_code, worker, pdf_items, created,
+        brand=get_batch_label_brand(batch_code),
+    )
     await query.message.reply_document(
         document=pdf_buf,
         filename=f"{batch_code}.pdf",

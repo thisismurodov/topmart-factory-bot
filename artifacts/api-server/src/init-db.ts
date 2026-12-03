@@ -1086,6 +1086,40 @@ async function initDbOnClient(): Promise<void> {
     )
   `);
 
+  // ── Etiketka brendlari ──────────────────────────────────────────────────
+  // Kanonik DDL bot database.py init_db + Drizzle label_brands.ts bilan bir xil.
+  // «Oddiy» etiketka brendsiz — ro'yxatda yozuv yo'q.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS label_brands (
+      id         SERIAL PRIMARY KEY,
+      name       TEXT NOT NULL,
+      phones     TEXT NOT NULL DEFAULT '',
+      language   TEXT NOT NULL DEFAULT 'uz',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      active     BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+      CONSTRAINT label_brands_name_key UNIQUE (name),
+      CONSTRAINT label_brands_language_check CHECK (language IN ('uz','ky'))
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS batch_label_brands (
+      batch_code TEXT PRIMARY KEY,
+      brand_id   INTEGER REFERENCES label_brands(id) ON DELETE SET NULL,
+      brand_name TEXT NOT NULL,
+      phones     TEXT NOT NULL DEFAULT '',
+      language   TEXT NOT NULL DEFAULT 'uz',
+      created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+      CONSTRAINT batch_label_brands_language_check CHECK (language IN ('uz','ky'))
+    )
+  `);
+  await pool.query(`
+    INSERT INTO label_brands (name, phones, language, sort_order) VALUES
+      ('Diyor Mahsulotlari', E'+998 90 119 00 10\n+998 90 964 40 99', 'uz', 10),
+      ('Nurg''az', '+996 776 464 000', 'ky', 20)
+    ON CONFLICT (name) DO NOTHING
+  `);
+
   // Admin userni seed qilish (mavjud bo'lmasa)
   const existing = await db.select().from(adminUsersTable).where(eq(adminUsersTable.username, "thisismurodov"));
   if (existing.length === 0) {

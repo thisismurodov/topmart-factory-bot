@@ -941,6 +941,40 @@ def init_db() -> None:
                        ON CONFLICT (line_id, worker_name, role) DO NOTHING""",
                     (_line["id"],),
                 )
+        # ── Etiketka brendlari (Oddiy = brendsiz; ro'yxatda yo'q) ─────────────
+        # Kanonik DDL API init-db.ts + Drizzle label_brands.ts bilan bir xil.
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS label_brands (
+                id         SERIAL PRIMARY KEY,
+                name       TEXT NOT NULL,
+                phones     TEXT NOT NULL DEFAULT '',
+                language   TEXT NOT NULL DEFAULT 'uz',
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                active     BOOLEAN NOT NULL DEFAULT TRUE,
+                created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+                CONSTRAINT label_brands_name_key UNIQUE (name),
+                CONSTRAINT label_brands_language_check CHECK (language IN ('uz','ky'))
+            )
+        """)
+        # Partiyaga tanlangan brendning nusxasi: brend keyin tahrirlansa ham
+        # qayta chop etish aynan o'sha matn bilan chiqadi.
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS batch_label_brands (
+                batch_code TEXT PRIMARY KEY,
+                brand_id   INTEGER REFERENCES label_brands(id) ON DELETE SET NULL,
+                brand_name TEXT NOT NULL,
+                phones     TEXT NOT NULL DEFAULT '',
+                language   TEXT NOT NULL DEFAULT 'uz',
+                created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+                CONSTRAINT batch_label_brands_language_check CHECK (language IN ('uz','ky'))
+            )
+        """)
+        for _name, _phones, _lang, _order in DEFAULT_LABEL_BRANDS:
+            cur.execute(
+                """INSERT INTO label_brands (name, phones, language, sort_order)
+                   VALUES (%s, %s, %s, %s) ON CONFLICT (name) DO NOTHING""",
+                (_name, _phones, _lang, _order),
+            )
         _seed(cur)
 
 
@@ -1796,11 +1830,62 @@ def next_batch_code(worker_prefix: str) -> str:
     return f"{prefix}{seq:02d}"
 
 
+# Boshlang'ich brendlar (egasi bergan, 2026-12-03). Telefonlar qatorma-qator.
+DEFAULT_LABEL_BRANDS = (
+    ("Diyor Mahsulotlari", "+998 90 119 00 10\n+998 90 964 40 99", "uz", 10),
+    ("Nurg'az", "+996 776 464 000", "ky", 20),
+)
+
+
+def get_active_label_brands() -> list[dict]:
+    with get_conn() as (conn, cur):
+        cur.execute(
+            """SELECT id, name, phones, language FROM label_brands
+               WHERE active = TRUE ORDER BY sort_order, id"""
+        )
+        return [dict(r) for r in cur.fetchall()]
+
+
+def get_label_brand(brand_id: int) -> dict | None:
+    with get_conn() as (conn, cur):
+        cur.execute(
+            """SELECT id, name, phones, language FROM label_brands
+               WHERE id = %s AND active = TRUE""",
+            (brand_id,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def get_batch_label_brand(batch_code: str) -> dict | None:
+    """Partiyaga saqlangan brend nusxasi; None = Oddiy etiketka."""
+    with get_conn() as (conn, cur):
+        cur.execute(
+            """SELECT brand_id AS id, brand_name AS name, phones, language
+               FROM batch_label_brands WHERE batch_code = %s""",
+            (batch_code,),
+        )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def _save_batch_label_brand(cur, batch_code: str, brand: dict | None) -> None:
+    if not brand:
+        return
+    cur.execute(
+        """INSERT INTO batch_label_brands (batch_code, brand_id, brand_name, phones, language)
+           VALUES (%s, %s, %s, %s, %s) ON CONFLICT (batch_code) DO NOTHING""",
+        (batch_code, brand.get("id"), brand["name"], brand.get("phones") or "",
+         brand.get("language") or "uz"),
+    )
+
+
 def create_batch_session(
     worker: str, prefix: str, items: list[dict], warehouse_id: int | None = None,
     allow_negative_stock: bool = False,
     credit_quote: dict | None = None, credit_operation_key: str | None = None,
     operation_key: str | None = None,
+    label_brand: dict | None = None,
 ) -> dict:
     """Bitta sessiya = bitta batch_code ostida bir nechta mahsulot (batch items).
 
@@ -2162,6 +2247,8 @@ def create_batch_session(
 
         if ledger_ready and consumption_plan:
             apply_batch_consumption(cur, consumption_plan, batch_code, worker)
+        # Etiketka brendi partiya bilan bitta tranzaksiyada (Oddiy = yozuv yo'q).
+        _save_batch_label_brand(cur, batch_code, label_brand)
         if ledger_ready:
             cur.execute("""INSERT INTO audit_logs (table_name, action, record_id, changed_by, new_data)
                            VALUES ('batches','BATCH_SESSION',%s,%s,%s::jsonb)""",
@@ -2176,6 +2263,7 @@ def create_batch_session(
         "created_at":    session_created_at,
         "label_items":   label_items,
         "credit_sale_id": credit_sale_id,
+        "label_brand":   label_brand,
         "replayed":      False,
         # Avtomatik maosh tasdig'i uchun: partiya tushgan liniyalar, sana va
         # allaqachon tasdiqlangan (qayta hisoblanadigan) liniyalar.

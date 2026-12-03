@@ -14,7 +14,7 @@ from ..keyboards import (
 from ..production_ledger import LedgerError
 from ..database import (
     create_batch_session, get_worker_chat_id, get_workers,
-    get_conn,
+    get_conn, get_active_label_brands, get_label_brand,
     get_products, get_product_weight, get_user_role, get_worker_monthly,
     get_product_method, get_containers, get_product_pieces_per_box,
     get_product_label_info,
@@ -25,7 +25,8 @@ from ..config import calc_earnings, SUPERADMIN_CHAT_ID
 from ..label_generator import TASHKENT_TZ, generate_batch_session_pdf
 
 (CHOOSE_WORKER, CHOOSE_PRODUCT, ENTER_QUANTITY, ENTER_WEIGHT,
- AFTER_ITEM, CHOOSE_CONTAINER, CONFIRM_STOCK, CONFIRM_CREDIT, CREDIT_WEIGHT) = range(9)
+ AFTER_ITEM, CHOOSE_CONTAINER, CONFIRM_STOCK, CONFIRM_CREDIT, CREDIT_WEIGHT,
+ CHOOSE_BRAND) = range(10)
 
 # Profil og'irligidan ruxsat etilgan chetlanish (±kg)
 WEIGHT_TOLERANCE_KG = 0.2
@@ -260,8 +261,17 @@ async def add_more_product(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     return CHOOSE_PRODUCT
 
 
+def label_brand_keyboard(brands: list[dict]) -> InlineKeyboardMarkup:
+    """Oddiy birinchi, keyin faol brendlar (dashboarddagi tartib bo'yicha)."""
+    rows = [[InlineKeyboardButton("🏷 Oddiy (brendsiz)", callback_data="lbrand:0")]]
+    for b in brands:
+        rows.append([InlineKeyboardButton(f"🏷 {b['name']}", callback_data=f"lbrand:{int(b['id'])}")])
+    rows.append([InlineKeyboardButton("❌ Bekor qilish", callback_data="cancel")])
+    return InlineKeyboardMarkup(rows)
+
+
 async def finalize_batches(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """[✅ Tugatish] — konteyner tanlash bosqichini ko'rsatadi."""
+    """[✅ Tugatish] — avval etiketka turi, keyin konteyner tanlanadi."""
     query = update.callback_query
     await query.answer()
     try:
@@ -269,6 +279,41 @@ async def finalize_batches(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     except Exception:
         pass
 
+    context.user_data.pop("label_brand", None)
+    brands = get_active_label_brands()
+    if brands:
+        await query.message.reply_text(
+            "🏷 *Mahsulot etiketkasi qanday bo'lsin?*",
+            parse_mode="Markdown",
+            reply_markup=label_brand_keyboard(brands),
+        )
+        return CHOOSE_BRAND
+    return await _ask_container(update, context)
+
+
+async def choose_label_brand(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    raw = (query.data or "").split(":", 1)[-1]
+    brand = None
+    if raw.isdigit() and int(raw) > 0:
+        brand = get_label_brand(int(raw))
+        if brand is None:
+            await query.edit_message_text(
+                "⚠️ Bu brend o'chirilgan. Qaytadan tanlang:",
+                reply_markup=label_brand_keyboard(get_active_label_brands()),
+            )
+            return CHOOSE_BRAND
+    context.user_data["label_brand"] = brand
+    await query.edit_message_text(
+        f"🏷 Etiketka: *{brand['name'] if brand else 'Oddiy (brendsiz)'}*",
+        parse_mode="Markdown",
+    )
+    return await _ask_container(update, context)
+
+
+async def _ask_container(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
     containers = get_containers()
     if not containers:
         # Konteynerlar yo'q bo'lsa to'g'ridan-to'g'ri saqlash
@@ -421,6 +466,7 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
             credit_operation_key=context.user_data.get("credit_operation_key"),
             # Bitta suhbat = bitta partiya: qayta urinishda ham shu kalit (#283).
             operation_key=context.user_data.setdefault("batch_operation_key", str(uuid.uuid4())),
+            label_brand=context.user_data.get("label_brand"),
         )
     except ClosedPayrollDayError as e:
         line_names = ", ".join(e.line_names)
@@ -534,7 +580,10 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     qty_note = f" ({total_qty} dona)" if total_stickers != total_qty else ""
     gen_msg = await message.reply_text(f"🖨️ {total_stickers} ta stiker tayyorlanmoqda…")
 
-    pdf_buf = generate_batch_session_pdf(batch_code, worker, label_items, created)
+    pdf_buf = generate_batch_session_pdf(
+        batch_code, worker, label_items, created,
+        brand=context.user_data.get("label_brand"),
+    )
     await message.reply_document(
         document=pdf_buf,
         filename=f"{batch_code}.pdf",
@@ -729,6 +778,10 @@ def build_conversation_handler() -> ConversationHandler:
             AFTER_ITEM: [
                 CallbackQueryHandler(add_more_product, pattern=r"^add_more$"),
                 CallbackQueryHandler(finalize_batches, pattern=r"^finish$"),
+                CallbackQueryHandler(cancel_callback, pattern=r"^cancel$"),
+            ],
+            CHOOSE_BRAND: [
+                CallbackQueryHandler(choose_label_brand, pattern=r"^lbrand:\d+$"),
                 CallbackQueryHandler(cancel_callback, pattern=r"^cancel$"),
             ],
             CHOOSE_CONTAINER: [

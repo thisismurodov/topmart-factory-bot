@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { Plus, Trash2, Pencil, Package, Scale, Wand2, Check, ChevronsUpDown } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import { SalesBotProductsSection } from "@/components/distribution/SalesBotProductsSection";
+import { LabelBrandsSection } from "@/components/LabelBrandsSection";
 import { CatalogProfileTab } from "@/components/catalog/CatalogProfileTab";
 import { useGetCatalogStatus } from "@workspace/api-client-react";
 
@@ -1766,6 +1767,8 @@ export default function Products() {
       </div>
 
       <SalesBotProductsSection onCreateMaster={() => setCreateOpen(true)} />
+
+      <LabelBrandsSection />
 
       <WeightAuditDialog product={auditProduct} onClose={() => setAuditProduct(null)} />
 

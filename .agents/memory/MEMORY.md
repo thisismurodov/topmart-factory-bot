@@ -5,7 +5,7 @@
 - [Python bot setup on Replit](python-bot-setup.md) — Python not pre-installed; must use installProgrammingLanguage before installLanguagePackages; packages land in .pythonlibs via uv.
 - [PostgreSQL migration from SQLite](pg-migration.md) — Bot uses psycopg2; table names workers/products (not workers_config/products_config); salary_payments.worker not worker_name; db_meta created by bot not Drizzle.
 - [TopMart batch & raw-material flow](topmart-batch-flow.md) — batches created ONLY via bot (api batches.ts has no POST); BOM deduction lives in bot create_batch, not API.
-- [Deploy DB topology + cold-start auth](deploy-db-topology.md) — runtime DB is RAILWAY_DATABASE_URL; apply schema via idempotent ALTER (not drizzle push); cold-start 5xx must not force logout.
+- [Deploy DB topology + cold-start auth](deploy-db-topology.md) — runtime DB is RAILWAY_DATABASE_URL (dev API restart runs initDb on PROD); idempotent ALTER; cold-start 5xx no logout.
 - [Product profitability cost model](product-cost-model.md) — post-cutover material cost = recipe × component tan narx; in_production ≠ can_be_used_in_production; profit ALWAYS UZS.
 - [Worker name denormalization](worker-name-denormalization.md) — name copied into 7 tables; rename = copy→repoint→delete; NEVER put worker name in URL path (junk names ./empty// break it) — identify via JSON body.
 - [Role-based kg payroll engine (per-line)](role-kg-payroll.md) — shared pools DIVIDED by worker count per LINE; each (worker,role) in exactly one line; line-delete blocked when referenced; no close button: auto-confirm 00:00, late batch recomputes; config lines allow dona+kg (no kg-only check); calc_earnings preview = enterer's role rate, else line-sum.

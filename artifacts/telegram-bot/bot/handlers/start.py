@@ -353,7 +353,7 @@ async def today_batches_handler(update: Update, context: ContextTypes.DEFAULT_TY
             else:
                 lines.append(
                     f"⏳ {status['line_name']}: "
-                    "liniya yopilganda hisoblanadi"
+                    "tasdiqlanganda yoki 00:00 da avtomatik hisoblanadi"
                 )
     else:
         lines.append(f"💰 Jami haq: *{total_earnings:,.0f} so'm*")

@@ -148,7 +148,7 @@ class ExternalPurchaseHandlerTest(unittest.IsolatedAsyncioTestCase):
         packer_buttons = _button_texts(
             update.message.reply_text.await_args.kwargs["reply_markup"]
         )
-        self.assertIn("✅ Bugungi partiyalar tugadi", packer_buttons)
+        self.assertIn("🏷️ Etiketka", packer_buttons)
         self.assertNotIn("⚙️ Admin panel", packer_buttons)
 
     async def test_only_active_external_products_from_api_are_shown(self):

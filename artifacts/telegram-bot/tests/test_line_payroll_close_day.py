@@ -504,6 +504,116 @@ class LinePayrollCloseDayTest(unittest.TestCase):
         self.cur.execute("SELECT COUNT(*) AS c FROM daily_payroll_runs")
         self.assertEqual(int(self.cur.fetchone()["c"]), 2)
 
+    # ── Kun yopishsiz avtomatik tasdiq ─────────────────────────────────────
+
+    def _today(self):
+        self.cur.execute("SELECT (NOW() AT TIME ZONE 'Asia/Tashkent')::date AS d")
+        return self.cur.fetchone()["d"]
+
+    def _amounts(self):
+        self.cur.execute(
+            """SELECT worker, role, amount FROM salary_entries
+               WHERE source_type='daily_shared' ORDER BY worker, role"""
+        )
+        return {(r["worker"], r["role"]): float(r["amount"]) for r in self.cur.fetchall()}
+
+    def test_preview_waits_for_every_producer_and_writes_nothing(self):
+        today = self._today()
+        preview = db.get_line_day_preview(self.line, today)
+        self.assertTrue(preview["all_entered"])
+        self.assertEqual(preview["missing"], [])
+        self.assertFalse(preview["closed"])
+        self.assertAlmostEqual(preview["total_kg"], 108.15, places=2)
+        self.assertEqual(self._amounts(), {})
+
+        self.cur.execute("DELETE FROM batches WHERE worker='Xusnida'")
+        self.conn.commit()
+        preview = db.get_line_day_preview(self.line, today)
+        self.assertFalse(preview["all_entered"])
+        self.assertEqual(preview["missing"], ["Xusnida"])
+
+    def test_auto_confirm_pays_arqon_formula_once(self):
+        today = self._today()
+        results = db.auto_confirm_day(today)
+        self.assertEqual(len(results), 1)
+        a = self._amounts()
+        self.assertAlmostEqual(a[("Aziza", "IShlabchiqaruvchi")], 55.60 * 1125, places=2)
+        self.assertAlmostEqual(a[("Gullola", "IShlabchiqaruvchi")], 46.60 * 1125, places=2)
+        self.assertAlmostEqual(a[("Xusnida", "IShlabchiqaruvchi")], 5.95 * 1125, places=2)
+        self.assertAlmostEqual(a[("Zulxumor", "Uvopchi")], 108.15 * 375, places=2)
+        self.assertAlmostEqual(a[("Dilnoza", "pock")], 108.15 * 750 / 2, places=2)
+        self.assertAlmostEqual(a[("Madina M", "pock")], 108.15 * 750 / 2, places=2)
+        self.cur.execute("SELECT closed_by FROM daily_payroll_runs")
+        self.assertEqual(self.cur.fetchone()["closed_by"], db.AUTO_PAYROLL_CLOSED_BY)
+
+        again = db.auto_confirm_day(today)
+        self.assertEqual(again[0]["new_entries"], [])
+        self.assertEqual(again[0]["changed_entries"], [])
+        self.assertEqual(self._amounts(), a)
+        self.cur.execute("SELECT COUNT(*) AS c FROM salary_entries")
+        self.assertEqual(int(self.cur.fetchone()["c"]), 6)
+
+    def test_late_batch_after_confirm_is_added_not_double_paid(self):
+        today = self._today()
+        db.close_day("telegram-confirm:1", line_id=self.line, work_date=today, recompute=True)
+        before = self._amounts()
+        self.cur.execute(
+            """INSERT INTO batches (worker, product, quantity, weight_kg, payroll_method,
+                                    production_line_id, created_at)
+               VALUES ('Aziza', 'Ikki Qavat Arqon | 4 kg', 1, 10, 'ROLE_BASED_KG', %s, NOW())""",
+            (self.line,),
+        )
+        self.conn.commit()
+
+        res = db.close_day("late-batch", line_id=self.line, work_date=today, recompute=True)
+        self.assertTrue(res["lines"][0]["updated"])
+        after = self._amounts()
+        self.assertEqual(len(after), 6)
+        self.assertAlmostEqual(after[("Aziza", "IShlabchiqaruvchi")], 65.60 * 1125, places=2)
+        self.assertEqual(after[("Gullola", "IShlabchiqaruvchi")], before[("Gullola", "IShlabchiqaruvchi")])
+        self.assertAlmostEqual(after[("Dilnoza", "pock")], 118.15 * 750 / 2, places=2)
+        changed = {(e["worker"], e["role"]) for e in res["changed_entries"]}
+        self.assertEqual(changed, {
+            ("Aziza", "IShlabchiqaruvchi"), ("Dilnoza", "pock"),
+            ("Madina M", "pock"), ("Zulxumor", "Uvopchi"),
+        })
+        self.cur.execute("SELECT total_kg FROM daily_payroll_runs")
+        self.assertAlmostEqual(float(self.cur.fetchone()["total_kg"]), 118.15, places=2)
+
+        # Partiya o'zgarmasa qayta hisob hech narsani o'zgartirmaydi
+        quiet = db.auto_confirm_day(today)
+        self.assertEqual(quiet[0]["changed_entries"], [])
+        self.assertEqual(self._amounts(), after)
+
+    def test_roster_change_does_not_rewrite_confirmed_day(self):
+        today = self._today()
+        db.auto_confirm_day(today)
+        before = self._amounts()
+        self.cur.execute("DELETE FROM production_line_workers WHERE worker_name='Madina M'")
+        self.conn.commit()
+        db.auto_confirm_day(today)
+        self.assertEqual(self._amounts(), before)
+
+    def test_auto_confirm_skips_days_without_batches(self):
+        import datetime as _dt
+        self.assertEqual(db.auto_confirm_day(self._today() - _dt.timedelta(days=5)), [])
+        self.cur.execute("SELECT COUNT(*) AS c FROM daily_payroll_runs")
+        self.assertEqual(int(self.cur.fetchone()["c"]), 0)
+
+    def test_confirmers_are_line_packers_else_admins(self):
+        self.cur.executemany(
+            "INSERT INTO user_roles (chat_id, worker_name, role) VALUES (%s,%s,%s)",
+            [(901, "Boss", "admin"), (902, "Madina M", "packer"), (903, "Other", "packer")],
+        )
+        self.conn.commit()
+        self.assertEqual(db.get_line_confirmer_chat_ids(self.line), [902])
+        self.assertTrue(db.can_confirm_line(902, self.line))
+        self.assertTrue(db.can_confirm_line(901, self.line))
+        self.assertFalse(db.can_confirm_line(903, self.line))
+        self.cur.execute("DELETE FROM user_roles WHERE chat_id=902")
+        self.conn.commit()
+        self.assertEqual(db.get_line_confirmer_chat_ids(self.line), [901])
+
 
 if __name__ == "__main__":
     unittest.main()

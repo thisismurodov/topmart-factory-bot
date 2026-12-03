@@ -30,6 +30,7 @@ from bot.handlers.vehicle_handoff import build_vehicle_handoff_handler
 from bot.handlers.day_preparation import register as register_day_preparation
 from bot.handlers.miniapp import register as register_miniapp_handlers
 from bot.scheduler import start_scheduler
+from bot.payroll_auto import register_auto_payroll_handlers, start_auto_payroll
 from bot.config import AI_HOUR
 
 logging.basicConfig(
@@ -114,6 +115,7 @@ def main() -> None:
             .persistence(persistence)
             .connect_timeout(30)
             .read_timeout(30)
+            .post_init(start_auto_payroll)
             .build()
         )
 
@@ -135,6 +137,7 @@ def main() -> None:
         app.add_handler(build_admin_handler())
         app.add_handler(build_packer_handler())
         register_close_day_handlers(app)
+        register_auto_payroll_handlers(app)
         app.add_handler(build_conversation_handler())
         register_label_handlers(app)
         register_kpi_handlers(app)

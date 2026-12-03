@@ -234,7 +234,7 @@ class WipBypassTest(unittest.TestCase):
         self.assertAlmostEqual(float(inventory["weight_kg"]), 55.6, places=3)
 
     def test_close_and_batch_share_line_day_lock(self):
-        """Close birinchi bo'lsa, parallel batch kutadi va maoshsiz yozilmaydi."""
+        """Close birinchi bo'lsa, parallel batch kutadi va qayta hisob uchun belgilanadi."""
         lock_acquired = threading.Event()
         thread_errors: list[Exception] = []
 
@@ -271,13 +271,15 @@ class WipBypassTest(unittest.TestCase):
         closer.start()
         self.assertTrue(lock_acquired.wait(timeout=3))
 
-        with self.assertRaises(db.ClosedPayrollDayError):
-            self._batch(10.0)
+        # Kech partiya endi rad etilmaydi: lockni kutadi, yoziladi va
+        # tasdiqlangan liniya qayta hisoblash uchun qaytariladi.
+        result = self._batch(10.0)
 
         closer.join(timeout=3)
         self.assertFalse(closer.is_alive())
         self.assertEqual(thread_errors, [])
-        self.assertEqual(self._count("batches"), 0)
+        self.assertEqual(self._count("batches"), 1)
+        self.assertEqual(result["reopened_line_ids"], [self.line])
 
     def test_existing_receive_is_not_consumed_or_followed_by_produce(self):
         self._receive(100.0)

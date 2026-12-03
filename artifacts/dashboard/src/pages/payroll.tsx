@@ -11,7 +11,6 @@ import {
   useDeleteProductionLine,
   useAddProductionLineWorker,
   useRemoveProductionLineWorker,
-  useClosePayrollDay,
 } from "@workspace/api-client-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -710,11 +709,11 @@ function LineCard({
         <div className="flex items-center gap-2">
           {line.closed ? (
             <Badge className="bg-primary/15 text-primary border-primary/30 hover:bg-primary/15 cursor-default">
-              <Lock className="w-3 h-3 mr-1" /> Yopilgan
+              <Lock className="w-3 h-3 mr-1" /> Tasdiqlangan
             </Badge>
           ) : (
             <Badge variant="outline" className="text-muted-foreground cursor-default">
-              <LockOpen className="w-3 h-3 mr-1" /> Ochiq
+              <LockOpen className="w-3 h-3 mr-1" /> Kutilmoqda
             </Badge>
           )}
           <Button
@@ -858,23 +857,6 @@ export default function Payroll() {
     },
   });
 
-  const closeDay = useClosePayrollDay({
-    mutation: {
-      onSuccess: (res) => {
-        invalidateDay();
-        if (res.alreadyClosed) {
-          toast({ title: "Allaqachon yopilgan", description: "Bugungi kun barcha liniyalar uchun yopilgan." });
-        } else {
-          toast({
-            title: "Kun yopildi",
-            description: `${res.newEntryCount} ta ulush hisoblandi · jami ${formatNumber(res.totalKg)} kg.`,
-          });
-        }
-      },
-      onError: (e) => toast({ title: "Xato", description: errMsg(e, "Kunni yopib bo'lmadi."), variant: "destructive" }),
-    },
-  });
-
   const updateMethod = useMutation({
     mutationFn: async ({ name, method }: { name: string; method: string }) => {
       const res = await authFetch(`/api/products/${encodeURIComponent(name)}`, {
@@ -961,9 +943,9 @@ export default function Payroll() {
                     {formatNumber(dayStatus?.totalKg ?? 0)} kg
                   </span>
                   {allClosed ? (
-                    <Badge className="bg-primary/15 text-primary border-primary/30 hover:bg-primary/15 cursor-default">Yopilgan</Badge>
+                    <Badge className="bg-primary/15 text-primary border-primary/30 hover:bg-primary/15 cursor-default">Tasdiqlangan</Badge>
                   ) : (
-                    <Badge variant="outline" className="text-muted-foreground cursor-default">Ochiq</Badge>
+                    <Badge variant="outline" className="text-muted-foreground cursor-default">Kutilmoqda · 00:00 da avtomatik</Badge>
                   )}
                   {unassignedKg > 0 && (
                     <Badge variant="outline" className="text-amber-600 border-amber-300 cursor-default" data-testid="badge-unassigned">
@@ -975,48 +957,28 @@ export default function Payroll() {
             </div>
           </div>
 
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button disabled={closeDay.isPending || lines.length === 0} data-testid="btn-close-day">
-                <Lock className="w-4 h-4 mr-2" />
-                {closeDay.isPending ? "Yopilmoqda..." : "Kunni yopish"}
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Kunni yopish</AlertDialogTitle>
-                <AlertDialogDescription asChild>
-                  <div className="space-y-2">
-                    <p>
-                      Barcha liniyalar uchun bugungi ulush hisoblanadi va ishchilarga Telegram orqali xabar yuboriladi.
-                      Bu amal har bir liniya uchun kuniga bir marta bajariladi.
-                    </p>
-                    {hasWarnings && (
-                      <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-800 text-sm space-y-1">
-                        <div className="font-medium flex items-center gap-1.5">
-                          <AlertTriangle className="w-4 h-4" /> Diqqat
-                        </div>
-                        {unassignedKg > 0 && (
-                          <p>{formatNumber(unassignedKg)} kg hech qaysi liniyaga biriktirilmagan — bu ulush hisoblanmaydi.</p>
-                        )}
-                        {emptyRoleLines.map((l) => (
-                          <p key={l.lineId}>
-                            <strong>{l.lineName}</strong>: ba'zi rollarda ishchi yo'q — ushbu fond hisoblanmaydi.
-                          </p>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Bekor qilish</AlertDialogCancel>
-                <AlertDialogAction onClick={() => closeDay.mutate()} data-testid="btn-confirm-close-day">
-                  Kunni yopish
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <div className="max-w-md space-y-2" data-testid="auto-payroll-note">
+            <p className="text-sm text-muted-foreground">
+              Kunni yopish avtomatik: bo‘limning hamma ishlab chiqaruvchilari kg kiritgach, bot mas’ulga
+              taqsimotni yuborib tasdiq so‘raydi. Tasdiqlanmasa kun 00:00 da (Toshkent) avtomatik tasdiqlanadi.
+              Kech kiritilgan partiya ham o‘sha kunga qo‘shiladi.
+            </p>
+            {hasWarnings && (
+              <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-800 text-sm space-y-1">
+                <div className="font-medium flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4" /> Diqqat
+                </div>
+                {unassignedKg > 0 && (
+                  <p>{formatNumber(unassignedKg)} kg hech qaysi bo‘limga biriktirilmagan — bu ulush hisoblanmaydi.</p>
+                )}
+                {emptyRoleLines.map((l) => (
+                  <p key={l.lineId}>
+                    <strong>{l.lineName}</strong>: ba'zi rollarda ishchi yo'q — ushbu fond hisoblanmaydi.
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
 

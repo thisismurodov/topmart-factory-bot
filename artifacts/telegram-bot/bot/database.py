@@ -1280,26 +1280,135 @@ def get_packer_line_preview(
         }
 
 
+_UNITS_SQL = "CASE WHEN p.rate_type='kg' THEN b.weight_kg ELSE b.quantity END"
+
+
+def _compute_line_day(cur, scope: str, line_id: int, work_date, rates: dict) -> tuple:
+    """Liniya-kun taqsimotini HISOBLAYDI (yozmaydi). Bot tasdiq oldi ko'rinishi,
+    birinchi yopish va qayta hisob — hammasi shu bitta formuladan.
+
+    Config liniya: individual rol → o'z birligi × stavka; pooled → jami × stavka
+    ÷ rol a'zolari; product_rate_pooled → Σ(birlik × mahsulot stavkasi) ÷ a'zolar.
+    Legacy (config'siz) liniya: tayyorlash/upakovka global stavkada pooled.
+    Returns: (total_units, [{worker, role, kg, rate, amount}])
+    """
+    cur.execute(
+        f"""SELECT b.worker AS worker,
+                  COALESCE(SUM({_UNITS_SQL}), 0) AS units,
+                  COALESCE(SUM(({_UNITS_SQL}) * COALESCE(p.rate, 0)), 0) AS product_pool
+           FROM batches b
+           JOIN products p ON p.name = b.product
+           WHERE b.payroll_method = 'ROLE_BASED_KG'
+             AND COALESCE(b.production_line_id, p.line_id) = %s
+             AND (b.created_at AT TIME ZONE 'Asia/Tashkent')::date = %s
+           GROUP BY b.worker""",
+        (line_id, work_date),
+    )
+    own_kg_by_worker: dict[str, float] = {}
+    total_kg = 0.0
+    product_rate_pool = 0.0
+    for r in cur.fetchall():
+        total_kg += float(r["units"])
+        product_rate_pool += float(r["product_pool"])
+        if r["worker"]:
+            own_kg_by_worker[r["worker"]] = (
+                own_kg_by_worker.get(r["worker"], 0.0) + float(r["units"])
+            )
+
+    cur.execute(
+        "SELECT role_key, rate, pay_mode FROM line_role_config WHERE line_id=%s",
+        (line_id,),
+    )
+    cfg_rows = cur.fetchall()
+    if cfg_rows:
+        pay_roles = {r["role_key"]: float(r["rate"]) for r in cfg_rows}
+        pay_modes = {r["role_key"]: (r["pay_mode"] or "pooled") for r in cfg_rows}
+    else:
+        pay_roles = {
+            "preparation": rates.get("preparation", 0.0),
+            "packaging":   rates.get("packaging", 0.0),
+        }
+        pay_modes = {"preparation": "pooled", "packaging": "pooled"}
+
+    cur.execute(
+        """SELECT worker_name, role FROM production_line_workers
+           WHERE line_id=%s AND role = ANY(%s)
+           ORDER BY role, worker_name""",
+        (line_id, list(pay_roles.keys())),
+    )
+    members = cur.fetchall()
+    counts: dict[str, int] = {}
+    for m in members:
+        counts[m["role"]] = counts.get(m["role"], 0) + 1
+
+    entries: list[dict] = []
+    for m in members:
+        role = m["role"]
+        rate = pay_roles.get(role, rates.get(role, 0.0))
+        mode = pay_modes.get(role)
+        n = counts.get(role, 0)
+        if mode == "individual":
+            kg = own_kg_by_worker.get(m["worker_name"], 0.0)
+            amount = kg * rate
+        elif mode == "product_rate_pooled":
+            kg = total_kg
+            # o'rtacha stavka (fond ÷ birlik) — yozuvda kg × rate ≈ fond bo'lsin
+            rate = (product_rate_pool / total_kg) if total_kg > 0 else 0.0
+            amount = product_rate_pool / n if n > 0 else 0.0
+        else:
+            kg = total_kg
+            amount = (total_kg * rate) / n if n > 0 else 0.0
+        entries.append({
+            "worker": m["worker_name"], "role": role,
+            "kg": kg, "rate": rate, "amount": amount,
+        })
+    return total_kg, entries
+
+
+def _today_tashkent(cur):
+    cur.execute("SELECT (NOW() AT TIME ZONE 'Asia/Tashkent')::date AS d")
+    return cur.fetchone()["d"]
+
+
+def _frozen_entries(cur, scope: str, line_id: int, work_date) -> list[dict]:
+    cur.execute(
+        """SELECT worker, role, rate, amount FROM salary_entries
+           WHERE scope=%s AND line_id=%s AND work_date=%s AND source_type='daily_shared'
+           ORDER BY role, worker""",
+        (scope, line_id, work_date),
+    )
+    return [
+        {"worker": r["worker"], "role": r["role"],
+         "rate": float(r["rate"]), "amount": float(r["amount"])}
+        for r in cur.fetchall()
+    ]
+
+
 def close_day(
     closed_by: str,
     scope: str = "arqon",
     line_id: int | None = None,
     authorized_packer_chat_id: int | None = None,
+    work_date=None,
+    recompute: bool = False,
 ) -> dict:
-    """Kunni yopadi — har bir ishlab chiqarish liniyasi uchun alohida (idempotent).
+    """Liniya-kun maoshini tasdiqlaydi (yozadi) — idempotent.
 
-    Config liniyada har bir individual rol xodimi o'zi kiritgan ish birligi ×
-    stavka bo'yicha to'lanadi. Pooled rollar esa liniyaning jami ish birligi ×
-    stavka fondini shu roldagi xodimlar soniga teng bo'lib oladi. Legacy
-    liniyalarda ishlab chiqaruvchi partiyada, yordamchi rollar shu yerda to'lanadi.
-    Sana Asia/Tashkent. Liniya bo'yicha kun yopilgach yozuvlar MUZLATILADI: qayta
-    chaqirilsa snapshot o'zgarmaydi va xodimlar qayta xabardor qilinmaydi.
+    work_date: None → bugun (Asia/Tashkent). 00:00 avtomatik tasdiq kechagi
+    sanani beradi.
+    Birinchi tasdiqda salary_entries + daily_payroll_runs yoziladi.
+    Qayta chaqirilsa: recompute=False → muzlatilgan snapshot qaytadi;
+    recompute=True → kun jami birligi o'zgargan bo'lsa (kech partiya) yozuvlar
+    yangi summaga yangilanadi va o'zgargan summalar "changed_entries"da qaytadi.
+    Jami o'zgarmagan bo'lsa snapshot tegilmaydi (ro'yxat o'zgarishi eski kunni
+    qayta yozmaydi).
 
     Returns: {
         "work_date", "total_kg", "already_closed",
-        "lines": [{"line_id","line_name","total_kg","already_closed",
+        "lines": [{"line_id","line_name","total_kg","already_closed","updated",
                    "entries":[{worker,role,rate,amount}]}],
-        "new_entries": [{line_id,line_name,worker,role,rate,amount}],  # xabar uchun
+        "new_entries": [{line_id,line_name,worker,role,rate,amount}],
+        "changed_entries": [{line_id,line_name,worker,role,rate,amount,previous_amount}],
     }
     """
     with get_conn() as (conn, cur):
@@ -1313,8 +1422,8 @@ def close_day(
             if int(line_id) not in eligible_ids:
                 raise PackerLineAccessError("Bu liniyani yopishga ruxsat yo'q.")
 
-        cur.execute("SELECT (NOW() AT TIME ZONE 'Asia/Tashkent')::date AS d")
-        work_date = cur.fetchone()["d"]
+        if work_date is None:
+            work_date = _today_tashkent(cur)
 
         cur.execute("SELECT role, rate FROM payroll_role_rates WHERE scope=%s", (scope,))
         rates = {r["role"]: float(r["rate"]) for r in cur.fetchall()}
@@ -1332,143 +1441,82 @@ def close_day(
 
         result_lines: list[dict] = []
         new_entries: list[dict] = []
+        changed_entries: list[dict] = []
         grand_total = 0.0
 
         for ln in lines:
             line_id = ln["id"]
             line_name = ln["name"]
 
-            # Liniya bo'yicha bir vaqtda ikki yopishni ketma-ket qilamiz
+            # Liniya-kun bo'yicha tasdiq va partiya yozish ketma-ket bo'ladi
             cur.execute(
                 "SELECT pg_advisory_xact_lock(hashtext(%s))",
                 (f"close_day:{scope}:{line_id}:{work_date}",),
             )
-
             cur.execute(
                 "SELECT total_kg FROM daily_payroll_runs WHERE scope=%s AND line_id=%s AND work_date=%s",
                 (scope, line_id, work_date),
             )
             existing = cur.fetchone()
 
-            # ── Liniya avval yopilgan — muzlatilgan snapshot'ni qaytaramiz ──
             if existing is not None:
-                cur.execute(
-                    """SELECT worker, role, rate, amount FROM salary_entries
-                       WHERE scope=%s AND line_id=%s AND work_date=%s AND source_type='daily_shared'
-                       ORDER BY role, worker""",
-                    (scope, line_id, work_date),
+                frozen_total = float(existing["total_kg"])
+                live_total, computed = (
+                    _compute_line_day(cur, scope, line_id, work_date, rates)
+                    if recompute else (frozen_total, [])
                 )
-                entries = [
-                    {"worker": r["worker"], "role": r["role"],
-                     "rate": float(r["rate"]), "amount": float(r["amount"])}
-                    for r in cur.fetchall()
-                ]
+                if not recompute or abs(live_total - frozen_total) < 1e-9:
+                    result_lines.append({
+                        "line_id": line_id, "line_name": line_name,
+                        "total_kg": frozen_total, "already_closed": True,
+                        "updated": False,
+                        "entries": _frozen_entries(cur, scope, line_id, work_date),
+                    })
+                    grand_total += frozen_total
+                    continue
+
+                # ── Kech partiya: kun jami o'zgargan — summalarni yangilaymiz ──
+                old = {
+                    (e["worker"], e["role"]): e["amount"]
+                    for e in _frozen_entries(cur, scope, line_id, work_date)
+                }
+                for e in computed:
+                    cur.execute(
+                        """INSERT INTO salary_entries
+                               (scope, line_id, worker, role, source_type, work_date, kg, rate, amount)
+                           VALUES (%s,%s,%s,%s,'daily_shared',%s,%s,%s,%s)
+                           ON CONFLICT (scope, worker, role, work_date) WHERE source_type='daily_shared'
+                           DO UPDATE SET kg=EXCLUDED.kg, rate=EXCLUDED.rate,
+                                         amount=EXCLUDED.amount, line_id=EXCLUDED.line_id""",
+                        (scope, line_id, e["worker"], e["role"], work_date,
+                         e["kg"], e["rate"], e["amount"]),
+                    )
+                    prev = old.get((e["worker"], e["role"]))
+                    if prev is None or abs(prev - e["amount"]) >= 0.5:
+                        changed_entries.append({
+                            "line_id": line_id, "line_name": line_name,
+                            "worker": e["worker"], "role": e["role"],
+                            "rate": e["rate"], "amount": e["amount"],
+                            "previous_amount": prev or 0.0,
+                        })
+                cur.execute(
+                    """UPDATE daily_payroll_runs SET total_kg=%s
+                       WHERE scope=%s AND line_id=%s AND work_date=%s""",
+                    (live_total, scope, line_id, work_date),
+                )
+                grand_total += live_total
                 result_lines.append({
                     "line_id": line_id, "line_name": line_name,
-                    "total_kg": float(existing["total_kg"]),
-                    "already_closed": True, "entries": entries,
+                    "total_kg": live_total, "already_closed": True, "updated": True,
+                    "entries": _frozen_entries(cur, scope, line_id, work_date),
                 })
-                grand_total += float(existing["total_kg"])
                 continue
 
-            # ── Birinchi yopilish — liniya bo'yicha bugungi jami ish birligi ──
-            # kg mahsulot → weight_kg; dona mahsulot → quantity. Liniya
-            # products.line_id orqali aniqlanadi (snapshot production_line_id ustun).
-            cur.execute(
-                """SELECT COALESCE(
-                            SUM(CASE WHEN p.rate_type='kg' THEN b.weight_kg ELSE b.quantity END), 0
-                          ) AS total_units
-                   FROM batches b
-                   JOIN products p ON p.name = b.product
-                   WHERE b.payroll_method = 'ROLE_BASED_KG'
-                     AND COALESCE(b.production_line_id, p.line_id) = %s
-                     AND (b.created_at AT TIME ZONE 'Asia/Tashkent')::date = %s""",
-                (line_id, work_date),
-            )
-            total_kg = float(cur.fetchone()["total_units"])
+            # ── Birinchi tasdiq ──
+            total_kg, computed = _compute_line_day(cur, scope, line_id, work_date, rates)
             grand_total += total_kg
-
-            # 'product_rate_pooled' rollar uchun fond: Σ(birlik × mahsulotning
-            # o'z stavkasi products.rate). Rol ishchilariga teng bo'linadi.
-            cur.execute(
-                """SELECT COALESCE(
-                            SUM(CASE WHEN p.rate_type='kg' THEN b.weight_kg ELSE b.quantity END
-                                * COALESCE(p.rate, 0)), 0
-                          ) AS product_pool
-                   FROM batches b
-                   JOIN products p ON p.name = b.product
-                   WHERE b.payroll_method = 'ROLE_BASED_KG'
-                     AND COALESCE(b.production_line_id, p.line_id) = %s
-                     AND (b.created_at AT TIME ZONE 'Asia/Tashkent')::date = %s""",
-                (line_id, work_date),
-            )
-            product_rate_pool = float(cur.fetchone()["product_pool"])
-
-            # Config liniya → barcha sozlangan rollar (producer ham) shu yerda
-            # to'lanadi. Config bo'lmasa (legacy) → producer partiyada to'langan;
-            # bu yerda tayyorlash/upakovka POOL'lari global stavkada bo'linadi.
-            cur.execute(
-                "SELECT role_key, rate, pay_mode FROM line_role_config WHERE line_id=%s",
-                (line_id,),
-            )
-            cfg_rows = cur.fetchall()
-            if cfg_rows:
-                pay_roles = {r["role_key"]: float(r["rate"]) for r in cfg_rows}
-                pay_modes = {r["role_key"]: (r["pay_mode"] or "pooled") for r in cfg_rows}
-            else:
-                pay_roles = {
-                    "preparation": rates.get("preparation", 0.0),
-                    "packaging":   rates.get("packaging", 0.0),
-                }
-                pay_modes = {"preparation": "pooled", "packaging": "pooled"}
-
-            # Har bir ishchining shu liniyadagi BUGUNGI shaxsiy ishlab chiqarishi
-            # (individual to'lov uchun: own_kg × rate)
-            cur.execute(
-                """SELECT b.worker AS worker,
-                          COALESCE(SUM(CASE WHEN p.rate_type='kg' THEN b.weight_kg ELSE b.quantity END), 0) AS kg
-                   FROM batches b
-                   JOIN products p ON p.name = b.product
-                   WHERE b.payroll_method = 'ROLE_BASED_KG'
-                     AND COALESCE(b.production_line_id, p.line_id) = %s
-                     AND (b.created_at AT TIME ZONE 'Asia/Tashkent')::date = %s
-                   GROUP BY b.worker""",
-                (line_id, work_date),
-            )
-            own_kg_by_worker: dict[str, float] = {}
-            for r in cur.fetchall():
-                if r["worker"]:
-                    own_kg_by_worker[r["worker"]] = float(r["kg"])
-
-            cur.execute(
-                """SELECT worker_name, role FROM production_line_workers
-                   WHERE line_id=%s AND role = ANY(%s)
-                   ORDER BY role, worker_name""",
-                (line_id, list(pay_roles.keys())),
-            )
-            members = cur.fetchall()
-            counts: dict[str, int] = {}
-            for m in members:
-                counts[m["role"]] = counts.get(m["role"], 0) + 1
-
             entries = []
-            for m in members:
-                role = m["role"]
-                rate = pay_roles.get(role, rates.get(role, 0.0))
-                mode = pay_modes.get(role)
-                if mode == "individual":
-                    kg = own_kg_by_worker.get(m["worker_name"], 0.0)
-                    amount = kg * rate
-                elif mode == "product_rate_pooled":
-                    kg = total_kg
-                    n = counts.get(role, 0)
-                    # o'rtacha stavka (fond ÷ birlik) — yozuvda kg × rate ≈ fond bo'lsin
-                    rate = (product_rate_pool / total_kg) if total_kg > 0 else 0.0
-                    amount = product_rate_pool / n if n > 0 else 0.0
-                else:
-                    kg = total_kg
-                    n = counts.get(role, 0)
-                    amount = (total_kg * rate) / n if n > 0 else 0.0
+            for e in computed:
                 cur.execute(
                     """INSERT INTO salary_entries
                            (scope, line_id, worker, role, source_type, work_date, kg, rate, amount)
@@ -1476,14 +1524,17 @@ def close_day(
                        ON CONFLICT (scope, worker, role, work_date) WHERE source_type='daily_shared'
                        DO NOTHING
                        RETURNING id""",
-                    (scope, line_id, m["worker_name"], role, work_date, kg, rate, amount),
+                    (scope, line_id, e["worker"], e["role"], work_date,
+                     e["kg"], e["rate"], e["amount"]),
                 )
                 if cur.fetchone() is None:
                     continue
-                entries.append({"worker": m["worker_name"], "role": role, "rate": rate, "amount": amount})
+                entries.append({"worker": e["worker"], "role": e["role"],
+                                "rate": e["rate"], "amount": e["amount"]})
                 new_entries.append({
                     "line_id": line_id, "line_name": line_name,
-                    "worker": m["worker_name"], "role": role, "rate": rate, "amount": amount,
+                    "worker": e["worker"], "role": e["role"],
+                    "rate": e["rate"], "amount": e["amount"],
                 })
 
             cur.execute(
@@ -1495,7 +1546,8 @@ def close_day(
 
             result_lines.append({
                 "line_id": line_id, "line_name": line_name,
-                "total_kg": total_kg, "already_closed": False, "entries": entries,
+                "total_kg": total_kg, "already_closed": False, "updated": False,
+                "entries": entries,
             })
 
     already_closed = all(l["already_closed"] for l in result_lines) if result_lines else True
@@ -1505,7 +1557,133 @@ def close_day(
         "already_closed": already_closed,
         "lines": result_lines,
         "new_entries": new_entries,
+        "changed_entries": changed_entries,
     }
+
+
+# ── Avtomatik kunlik tasdiq (kun yopish tugmasisiz) ──────────────────────────
+
+AUTO_PAYROLL_CLOSED_BY = "auto-midnight"
+
+
+def get_line_day_preview(line_id: int, work_date=None, scope: str = "arqon") -> dict:
+    """Liniya-kun taqsimotini yozmasdan hisoblaydi + ishlab chiqaruvchilar holati.
+
+    producers — liniyaning 'individual' rolidagi a'zolari (o'z kg'ini kiritadi);
+    all_entered — ularning hammasi shu kuni kamida bitta partiya kiritgan.
+    Individual roli yo'q liniyada all_entered=False (faqat 00:00 avtomatik).
+    """
+    with get_conn() as (conn, cur):
+        if work_date is None:
+            work_date = _today_tashkent(cur)
+        cur.execute("SELECT name FROM production_lines WHERE id=%s", (line_id,))
+        ln = cur.fetchone()
+        if ln is None:
+            raise ValueError("Ishlab chiqarish liniyasi topilmadi.")
+        cur.execute("SELECT role, rate FROM payroll_role_rates WHERE scope=%s", (scope,))
+        rates = {r["role"]: float(r["rate"]) for r in cur.fetchall()}
+        total_kg, entries = _compute_line_day(cur, scope, line_id, work_date, rates)
+        cur.execute(
+            """SELECT DISTINCT w.worker_name
+               FROM production_line_workers w
+               JOIN line_role_config c ON c.line_id = w.line_id AND c.role_key = w.role
+               WHERE w.line_id = %s AND c.pay_mode = 'individual'
+               ORDER BY w.worker_name""",
+            (line_id,),
+        )
+        producers = [r["worker_name"] for r in cur.fetchall()]
+        cur.execute(
+            """SELECT DISTINCT b.worker
+               FROM batches b JOIN products p ON p.name = b.product
+               WHERE b.payroll_method = 'ROLE_BASED_KG'
+                 AND COALESCE(b.production_line_id, p.line_id) = %s
+                 AND (b.created_at AT TIME ZONE 'Asia/Tashkent')::date = %s""",
+            (line_id, work_date),
+        )
+        entered = {r["worker"] for r in cur.fetchall()}
+        cur.execute(
+            """SELECT closed_by FROM daily_payroll_runs
+               WHERE scope=%s AND line_id=%s AND work_date=%s""",
+            (scope, line_id, work_date),
+        )
+        run = cur.fetchone()
+    return {
+        "line_id": int(line_id),
+        "line_name": ln["name"],
+        "work_date": work_date,
+        "total_kg": total_kg,
+        "entries": entries,
+        "producers": producers,
+        "missing": [w for w in producers if w not in entered],
+        "all_entered": bool(producers) and all(w in entered for w in producers),
+        "closed": run is not None,
+        "closed_by": run["closed_by"] if run else None,
+    }
+
+
+def get_line_confirmer_chat_ids(line_id: int) -> list[int]:
+    """Liniya-kun taqsimotini tasdiqlovchilar: liniyaga tegishli packerlar,
+    ular bo'lmasa adminlar."""
+    with get_conn() as (conn, cur):
+        cur.execute(
+            """SELECT DISTINCT ur.chat_id
+               FROM user_roles ur
+               WHERE ur.role = 'packer' AND (
+                   EXISTS (SELECT 1 FROM production_line_workers w
+                           WHERE w.line_id = %s AND w.worker_name = ur.worker_name)
+                OR EXISTS (SELECT 1 FROM packer_assignments pa
+                           JOIN production_line_workers w ON w.worker_name = pa.worker_name
+                           WHERE pa.packer_chat_id = ur.chat_id AND w.line_id = %s)
+               )""",
+            (line_id, line_id),
+        )
+        ids = [int(r["chat_id"]) for r in cur.fetchall()]
+        if not ids:
+            cur.execute("SELECT chat_id FROM user_roles WHERE role = 'admin'")
+            ids = [int(r["chat_id"]) for r in cur.fetchall()]
+    return ids
+
+
+def can_confirm_line(chat_id: int, line_id: int) -> bool:
+    """Tasdiq tugmasini bosgan kishi shu liniyaning packeri yoki admin."""
+    with get_conn() as (conn, cur):
+        cur.execute("SELECT role FROM user_roles WHERE chat_id=%s", (chat_id,))
+        row = cur.fetchone()
+        if row is None:
+            return False
+        if row["role"] == "admin":
+            return True
+        if row["role"] != "packer":
+            return False
+        return any(int(l["id"]) == int(line_id) for l in _fetch_packer_lines(cur, chat_id))
+
+
+def get_role_based_line_ids_for_date(work_date) -> list[int]:
+    """Shu kuni ROLE_BASED_KG partiyasi bo'lgan liniyalar."""
+    with get_conn() as (conn, cur):
+        cur.execute(
+            """SELECT DISTINCT COALESCE(b.production_line_id, p.line_id) AS line_id
+               FROM batches b JOIN products p ON p.name = b.product
+               WHERE b.payroll_method = 'ROLE_BASED_KG'
+                 AND COALESCE(b.production_line_id, p.line_id) IS NOT NULL
+                 AND (b.created_at AT TIME ZONE 'Asia/Tashkent')::date = %s
+               ORDER BY 1""",
+            (work_date,),
+        )
+        return [int(r["line_id"]) for r in cur.fetchall()]
+
+
+def auto_confirm_day(work_date) -> list[dict]:
+    """00:00 avtomatik tasdiq: shu kuni partiyasi bor har bir liniyani tasdiqlaydi
+    (tasdiqlangan bo'lsa — kech partiya bo'lsa qayta hisoblaydi). Idempotent:
+    qayta ishga tushganda ikki marta to'lamaydi."""
+    results = []
+    for lid in get_role_based_line_ids_for_date(work_date):
+        results.append(close_day(
+            closed_by=AUTO_PAYROLL_CLOSED_BY, line_id=lid,
+            work_date=work_date, recompute=True,
+        ))
+    return results
 
 
 def add_worker(name: str, prefix: str, phone: str, role: str = "worker") -> bool:
@@ -1713,6 +1891,8 @@ def create_batch_session(
         # yozishni rad etadi — hech bir partiya maoshsiz qolmaydi.
         resolved_payroll: list[tuple[str, int | None]] = []
         role_line_ids: set[int] = set()
+        reopened_line_ids: list[int] = []
+        role_work_date = None
         for it in items:
             if ledger_ready:
                 # #290: alias nom ham asosiy katalog mahsulotining sozlamalari bilan.
@@ -1745,13 +1925,14 @@ def create_batch_session(
         if role_line_ids:
             cur.execute("SELECT (NOW() AT TIME ZONE 'Asia/Tashkent')::date AS d")
             work_date = cur.fetchone()["d"]
+            role_work_date = work_date
             for role_line_id in sorted(role_line_ids):
                 cur.execute(
                     "SELECT pg_advisory_xact_lock(hashtext(%s))",
                     (f"close_day:arqon:{role_line_id}:{work_date}",),
                 )
             cur.execute(
-                """SELECT pl.name
+                """SELECT run.line_id
                    FROM daily_payroll_runs run
                    JOIN production_lines pl ON pl.id = run.line_id
                    WHERE run.scope='arqon'
@@ -1760,9 +1941,11 @@ def create_batch_session(
                    ORDER BY pl.name""",
                 (work_date, list(role_line_ids)),
             )
-            closed_lines = [row["name"] for row in cur.fetchall()]
-            if closed_lines:
-                raise ClosedPayrollDayError(closed_lines, work_date)
+            # Kech partiya bloklanmaydi: tasdiqlangan kun qayta hisoblanadi
+            # (close_day recompute=True) — partiya ham, maosh ham yo'qolmaydi.
+            reopened_line_ids = [
+                int(row["line_id"]) for row in cur.fetchall()
+            ]
 
         # ── Yagona ledger (#283, cutoverdan keyin): komponentlar ishlab chiqaruvchi
         # bo'lim joyidan retsept (product_recipes) × kiritilgan kg/dona bo'yicha
@@ -1994,6 +2177,11 @@ def create_batch_session(
         "label_items":   label_items,
         "credit_sale_id": credit_sale_id,
         "replayed":      False,
+        # Avtomatik maosh tasdig'i uchun: partiya tushgan liniyalar, sana va
+        # allaqachon tasdiqlangan (qayta hisoblanadigan) liniyalar.
+        "role_line_ids": sorted(role_line_ids),
+        "work_date":     role_work_date,
+        "reopened_line_ids": reopened_line_ids,
     }
 
 

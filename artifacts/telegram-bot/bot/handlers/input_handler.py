@@ -562,6 +562,10 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         )
         await _notify_line_workers(context, batch_code, total_qty_str, line_entries)
 
+    # Avtomatik kunlik maosh: kech partiya → qayta hisob; hamma kiritdi → tasdiq so'rovi
+    from ..payroll_auto import after_batch_saved
+    await after_batch_saved(context, result)
+
     # AI maslahat — keyingi galda nima ishlab chiqarish foydali (xato bo'lsa jim o'tadi)
     try:
         import asyncio

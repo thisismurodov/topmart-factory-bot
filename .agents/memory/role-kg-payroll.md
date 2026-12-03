@@ -1,6 +1,6 @@
 ---
 name: Role-based kg payroll engine (Arqon) — per-line model
-description: Durable invariants/decisions for the ROLE_BASED_KG payroll engine — per-line pool division, one-line-per-(worker,role), kg-only rule, day-close freeze, batch method snapshot, line-delete safety.
+description: Durable invariants/decisions for the ROLE_BASED_KG payroll engine — per-line pool division, one-line-per-(worker,role), kg-only rule, day-close freeze + late-batch recompute, batch method snapshot, line-delete safety.
 ---
 
 # Role-based kg payroll engine (Arqon dept)
@@ -115,13 +115,17 @@ inserts use `ON CONFLICT DO NOTHING`; a `pg_advisory_xact_lock` keyed on the lin
 serializes concurrent double-clicks. Salary inserts use `RETURNING id`/`rowCount`; append
 to result and notify only when a row was actually inserted. A pre-existing salary row
 without its run may be frozen into a run, but must not be reported or notified as new.
-Close-day runs from BOTH bot and dashboard. ROLE_BASED_KG batch creation MUST acquire the
-same per-line/Tashkent-date lock before it writes: batch-first is included by the close,
-while close-first rejects the late batch instead of silently leaving it unpaid.
+Since 2026-12-03 there is NO close-day button (owner removed it): the bot prompts the line
+packer (else admins) once all individual-role producers entered kg, and unconfirmed days
+auto-confirm at 00:00 Tashkent (rollout date floor, 3-day startup catch-up). ROLE_BASED_KG
+batch creation still takes the same per-line/date lock, but a closed day is NO LONGER
+rejected: the late batch is accepted and the day is recomputed (`recompute=True`), which
+upserts entries ONLY when the day's total units changed — roster/rate edits alone never
+rewrite a confirmed day. Workers get a "yangilandi old → new" message for changed amounts.
 **Why:** a close query can otherwise read pooled and individual aggregates from different
 committed snapshots, then freeze an internally inconsistent payroll run.
 **How to apply:** coordinate every ROLE_BASED_KG batch writer with the close lock; after
-acquiring it, reject a line/day that already has a closed run. Test both lock orderings.
+acquiring it, flag a closed line/day for recompute (never reject, never silently skip).
 
 ## Shared pay basis uses the batch's snapshotted method, attribution via product line
 Daily line totals (for shared/role pay) filter on each batch's snapshot

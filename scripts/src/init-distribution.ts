@@ -1031,6 +1031,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_vehicle_replenishment_outbox_request_recipi
 CREATE INDEX IF NOT EXISTS idx_vehicle_replenishment_outbox_retry
   ON distribution.vehicle_replenishment_outbox (status, next_attempt_at, claimed_at);
 
+-- Operator-owned loading-cart drafts (stock-neutral; never moves inventory).
+CREATE TABLE IF NOT EXISTS distribution.vehicle_handoff_drafts (
+  id                     SERIAL PRIMARY KEY,
+  operator_ref           TEXT NOT NULL,
+  status                 TEXT NOT NULL DEFAULT 'active',
+  revision               INTEGER NOT NULL DEFAULT 1,
+  source_warehouse_id    INTEGER,
+  source_warehouse_name  TEXT,
+  items                  JSONB NOT NULL,
+  recovered_entries      JSONB NOT NULL,
+  finalized_handoff_id   INTEGER,
+  created_at             TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+  updated_at             TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+  CONSTRAINT vehicle_handoff_drafts_status_check CHECK (status IN ('active','discarded','finalized')),
+  CONSTRAINT vehicle_handoff_drafts_revision_check CHECK (revision >= 1)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_vehicle_handoff_drafts_operator
+  ON distribution.vehicle_handoff_drafts (operator_ref);
+
 CREATE TABLE IF NOT EXISTS distribution.vehicle_reconciliations (
   id                   SERIAL PRIMARY KEY,
   vehicle_id           INTEGER NOT NULL,

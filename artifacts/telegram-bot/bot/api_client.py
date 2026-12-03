@@ -38,10 +38,23 @@ def _vehicle_request(
 
     Returns (True, parsed_json) on success, (False, error_message) otherwise.
     """
+    ok, body, _status = _vehicle_request_ex(method, path, payload)
+    return ok, body
+
+
+def _vehicle_request_ex(
+    method: str,
+    path: str,
+    payload: dict | None = None,
+) -> tuple[bool, object, int | None]:
+    """Like _vehicle_request, plus the HTTP status (None = no response).
+
+    On an HTTP error with a JSON body the whole parsed body is returned so
+    callers can read structured conflict details (e.g. draft revision)."""
     if not API_BASE_URL:
-        return False, "API_BASE_URL o'rnatilmagan"
+        return False, "API_BASE_URL o'rnatilmagan", None
     if not VEHICLE_DISTRIBUTION_BOT_KEY:
-        return False, "VEHICLE_DISTRIBUTION_BOT_KEY o'rnatilmagan"
+        return False, "VEHICLE_DISTRIBUTION_BOT_KEY o'rnatilmagan", None
 
     url = API_BASE_URL.rstrip("/") + path
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
@@ -51,16 +64,18 @@ def _vehicle_request(
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             raw = resp.read().decode("utf-8")
-            return True, (json.loads(raw) if raw else {})
+            return True, (json.loads(raw) if raw else {}), getattr(resp, "status", 200)
     except urllib.error.HTTPError as exc:
         try:
             body = json.loads(exc.read().decode("utf-8"))
-            return False, body.get("error") or f"HTTP {exc.code}"
+            if exc.code == 409 and isinstance(body, dict) and "revision" in body:
+                return False, body, exc.code
+            return False, body.get("error") or f"HTTP {exc.code}", exc.code
         except Exception:
-            return False, f"HTTP {exc.code}"
+            return False, f"HTTP {exc.code}", exc.code
     except Exception as exc:
         _log.warning("vehicle %s %s so'rovida xato: %s", method, path, exc)
-        return False, str(exc)
+        return False, str(exc), None
 
 
 def vehicle_get(path: str) -> tuple[bool, object]:
@@ -231,6 +246,49 @@ def create_vehicle_handoff(
     if notes:
         payload["notes"] = notes
     return vehicle_post("/vehicle-distribution/handoffs", payload)
+
+
+# ── DM-001 loading-cart drafts (operator-owned, never move stock) ───────────
+
+def _draft_path(operator_ref: str) -> str:
+    return f"/vehicle-distribution/handoff-drafts/{operator_ref}"
+
+
+def get_vehicle_handoff_draft(operator_ref: str) -> tuple[bool, object, int | None]:
+    """{draft|null, revision, finalizedHandoffId} for this operator."""
+    return _vehicle_request_ex("GET", _draft_path(operator_ref))
+
+
+def save_vehicle_handoff_draft(
+    operator_ref: str, expected_revision: int, warehouse: dict | None,
+    items: list[dict], recovered_entries: list[dict],
+) -> tuple[bool, object, int | None]:
+    """Revision-guarded upsert of the whole cart (409 on a stale revision)."""
+    return _vehicle_request_ex("PUT", _draft_path(operator_ref), {
+        "expectedRevision": int(expected_revision),
+        "sourceWarehouseId": int(warehouse["id"]) if warehouse else None,
+        "sourceWarehouseName": (str(warehouse.get("name") or "").strip() or None) if warehouse else None,
+        "items": items,
+        "recoveredEntries": recovered_entries,
+    })
+
+
+def discard_vehicle_handoff_draft(
+    operator_ref: str, expected_revision: int,
+) -> tuple[bool, object, int | None]:
+    """Explicitly confirmed draft deletion (tombstone; no stock change)."""
+    return _vehicle_request_ex("POST", _draft_path(operator_ref) + "/discard", {
+        "expectedRevision": int(expected_revision), "confirm": True,
+    })
+
+
+def finalize_vehicle_handoff_draft(
+    operator_ref: str, expected_revision: int, handoff_id: int,
+) -> tuple[bool, object, int | None]:
+    """Mark the draft finalized after its handoff was created (idempotent)."""
+    return _vehicle_request_ex("POST", _draft_path(operator_ref) + "/finalize", {
+        "expectedRevision": int(expected_revision), "handoffId": int(handoff_id),
+    })
 
 
 def mark_handoff_handed_over(handoff_id: int) -> tuple[bool, object]:

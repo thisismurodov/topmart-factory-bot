@@ -1,4 +1,4 @@
-import { pgSchema, serial, text, integer, bigint, boolean, doublePrecision, timestamp, uniqueIndex, index, check, numeric, date } from "drizzle-orm/pg-core";
+import { pgSchema, serial, text, integer, bigint, boolean, doublePrecision, timestamp, uniqueIndex, index, check, numeric, date, jsonb } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -962,6 +962,34 @@ export const vehicleReplenishmentOutboxTable = distribution.table(
       sql`${t.status} IN ('PENDING','SENT','FAILED','ACKNOWLEDGED')`,
     ),
     check("vehicle_replenishment_outbox_attempt_check", sql`${t.attemptCount} >= 0`),
+  ],
+);
+
+/** Operator-owned DM-001 loading-cart draft (one row per operator).
+ *  Stock-neutral: never moves inventory. `revision` guards every write;
+ *  discard/finalize keep a tombstone row so revisions stay monotonic. */
+export const vehicleHandoffDraftsTable = distribution.table(
+  "vehicle_handoff_drafts",
+  {
+    id: serial("id").primaryKey(),
+    operatorRef: text("operator_ref").notNull(),
+    status: text("status").notNull().default("active"),
+    revision: integer("revision").notNull().default(1),
+    sourceWarehouseId: integer("source_warehouse_id"),
+    sourceWarehouseName: text("source_warehouse_name"),
+    items: jsonb("items").notNull(),
+    recoveredEntries: jsonb("recovered_entries").notNull(),
+    finalizedHandoffId: integer("finalized_handoff_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("uq_vehicle_handoff_drafts_operator").on(t.operatorRef),
+    check(
+      "vehicle_handoff_drafts_status_check",
+      sql`${t.status} IN ('active','discarded','finalized')`,
+    ),
+    check("vehicle_handoff_drafts_revision_check", sql`${t.revision} >= 1`),
   ],
 );
 

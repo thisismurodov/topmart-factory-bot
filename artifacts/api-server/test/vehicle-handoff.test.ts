@@ -396,6 +396,7 @@ function opKey(): string {
 }
 
 async function cleanHandoffs(): Promise<void> {
+  await client.query(`DELETE FROM distribution.vehicle_handoff_drafts`);
   await client.query(`DELETE FROM distribution.vehicle_replenishment_requests`);
   await client.query(`DELETE FROM distribution.vehicle_stock_targets`);
   await client.query(`DELETE FROM distribution.vehicle_unit_events`);
@@ -1232,6 +1233,172 @@ describe("F4 confirm: first print + reprint", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Create validation + idempotent replay
 // ─────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Durable loading-cart drafts (operator-owned, stock-neutral)
+// ─────────────────────────────────────────────────────────────────────────────
+describe("loading-cart drafts", () => {
+  const ref = "tg-424242";
+  const draftPath = `/vehicle-distribution/handoff-drafts/${ref}`;
+  const item = (over: Record<string, unknown> = {}) => ({
+    mahsulotId: prodA.mahsulotId, name: prodA.name, quantity: 2, weightKg: 5,
+    piecesPerBox: 1, unitType: "dona", ...over,
+  });
+  const save = (expectedRevision: number, items: unknown[], recoveredEntries: unknown[] = []) =>
+    call("PUT", draftPath, {
+      botKey: BOT_KEY,
+      body: { expectedRevision, sourceWarehouseId: erpWarehouseId, sourceWarehouseName: "C-03",
+              items, recoveredEntries },
+    });
+  async function stockSnapshot(): Promise<string> {
+    const inv = await client.query(
+      `SELECT warehouse_id, product, quantity::text, weight_kg::text FROM inventory ORDER BY 1,2`);
+    const counts = await client.query(`
+      SELECT (SELECT COUNT(*) FROM stock_movements)::int AS mv,
+             (SELECT COUNT(*) FROM distribution.vehicle_handoffs)::int AS h,
+             (SELECT COUNT(*) FROM distribution.vehicle_label_claims)::int AS c`);
+    return JSON.stringify([inv.rows, counts.rows[0]]);
+  }
+
+  it("is bot-key only and validates the operator ref", async () => {
+    expect((await call("GET", draftPath, { token: adminToken })).status).toBe(403);
+    expect((await call("GET", draftPath)).status).toBe(401);
+    expect((await call("GET", "/vehicle-distribution/handoff-drafts/admin", { botKey: BOT_KEY })).status).toBe(400);
+  });
+
+  it("survives as a server row: save, reload, edit — never moves stock", async () => {
+    const before = await stockSnapshot();
+    const empty = await call("GET", draftPath, { botKey: BOT_KEY });
+    expect(empty.status).toBe(200);
+    expect(empty.body).toEqual({ draft: null, revision: 0, finalizedHandoffId: null });
+    const s1 = await save(0, [item()]);
+    expect(s1.status).toBe(200);
+    expect(s1.body.revision).toBe(1);
+    expect(s1.body.draft.operationKey).toBe(`vehicle-handoff-draft:${s1.body.draft.id}:1`);
+    // "Restart": a brand-new reader sees the same cart.
+    const g = await call("GET", draftPath, { botKey: BOT_KEY });
+    expect(g.body.draft.items).toEqual([item()]);
+    expect(g.body.draft.sourceWarehouseId).toBe(erpWarehouseId);
+    const s2 = await save(1, [item(), item({ mahsulotId: prodB.mahsulotId, name: prodB.name, quantity: 1, weightKg: 1 })]);
+    expect(s2.body.revision).toBe(2);
+    expect(s2.body.draft.items).toHaveLength(2);
+    expect(await stockSnapshot()).toBe(before);
+  });
+
+  it("rejects stale revisions (no silent overwrite)", async () => {
+    await save(0, [item()]);
+    await save(1, [item({ quantity: 3 })]);
+    const stale = await save(1, [item({ quantity: 99 })]);
+    expect(stale.status).toBe(409);
+    expect(stale.body.revision).toBe(2);
+    expect(stale.body.draft.items[0].quantity).toBe(3);
+    const dupCreate = await save(0, [item()]);
+    expect(dupCreate.status).toBe(409);
+  });
+
+  it("refuses legacy package-as-piece rows in items but keeps them verbatim as recovered", async () => {
+    const legacy = { mahsulotId: prodB.mahsulotId, name: prodB.name, quantity: 10, weightKg: 115, measuredPackages: true };
+    const bad = await save(0, [item({ mahsulotId: prodB.mahsulotId, measuredPackages: true, quantity: 10, weightKg: 115 })]);
+    expect(bad.status).toBe(400);
+    const ok = await save(0, [item()], [legacy]);
+    expect(ok.status).toBe(200);
+    expect(ok.body.draft.recoveredEntries).toEqual([legacy]);
+    expect(ok.body.draft.items).toEqual([item()]);
+  });
+
+  it("discard needs explicit confirm + current revision; tombstone blocks resurrection", async () => {
+    await save(0, [item()]);
+    const before = await stockSnapshot();
+    expect((await call("POST", `${draftPath}/discard`, { botKey: BOT_KEY, body: { expectedRevision: 1 } })).status).toBe(400);
+    expect((await call("POST", `${draftPath}/discard`, { botKey: BOT_KEY, body: { expectedRevision: 9, confirm: true } })).status).toBe(409);
+    const d = await call("POST", `${draftPath}/discard`, { botKey: BOT_KEY, body: { expectedRevision: 1, confirm: true } });
+    expect(d.status).toBe(200);
+    expect(d.body).toEqual({ draft: null, revision: 2, finalizedHandoffId: null });
+    // A delayed old save (revision 1 or 0) cannot bring it back.
+    expect((await save(1, [item()])).status).toBe(409);
+    expect((await save(0, [item()])).status).toBe(409);
+    expect((await call("GET", draftPath, { botKey: BOT_KEY })).body.draft).toBeNull();
+    expect(await stockSnapshot()).toBe(before);
+    // A fresh cart continues from the tombstone revision.
+    expect((await save(2, [item()])).body.revision).toBe(3);
+  });
+
+  it("repeated finalization replays one handoff; crash before finalize self-heals", async () => {
+    const s = await save(0, [item()]);
+    const key = s.body.draft.operationKey as string;
+    const body = { sourceWarehouseId: erpWarehouseId, items: [{ mahsulotId: prodA.mahsulotId, quantity: 2, totalWeightKg: 5 }], operationKey: key };
+    const h1 = await call("POST", "/vehicle-distribution/handoffs", { botKey: BOT_KEY, body });
+    const h2 = await call("POST", "/vehicle-distribution/handoffs", { botKey: BOT_KEY, body });
+    expect(h1.status).toBe(200);
+    expect(h2.body.id).toBe(h1.body.id);
+    // Create finalizes the draft in the same transaction.
+    const g = await call("GET", draftPath, { botKey: BOT_KEY });
+    expect(g.body).toEqual({ draft: null, revision: 2, finalizedHandoffId: h1.body.id });
+    // Late finalize from the old session is idempotent for the same handoff.
+    const f = await call("POST", `${draftPath}/finalize`, { botKey: BOT_KEY, body: { expectedRevision: 1, handoffId: h1.body.id } });
+    expect(f.status).toBe(200);
+    expect(f.body.finalizedHandoffId).toBe(h1.body.id);
+    // Editing the finalized cart is refused (no second handoff from it).
+    const late = await save(1, [item({ quantity: 1 })]);
+    expect(late.status).toBe(409);
+    expect(late.body.finalizedHandoffId).toBe(h1.body.id);
+    const n = await client.query(`SELECT COUNT(*)::int AS n FROM distribution.vehicle_handoffs`);
+    expect(Number(n.rows[0].n)).toBe(1);
+  });
+
+  it("delayed create of an edited or discarded revision is refused (no stale handoff)", async () => {
+    const s1 = await save(0, [item()]);
+    const oldKey = s1.body.draft.operationKey as string;
+    const mk = (operationKey: string, quantity = 2) => call("POST", "/vehicle-distribution/handoffs", {
+      botKey: BOT_KEY,
+      body: { sourceWarehouseId: erpWarehouseId, items: [{ mahsulotId: prodA.mahsulotId, quantity }], operationKey },
+    });
+    // Operator edited the cart before the delayed create landed.
+    const s2 = await save(1, [item({ quantity: 1 })]);
+    const late = await mk(oldKey);
+    expect(late.status).toBe(409);
+    expect(late.body.revision).toBe(2);
+    // Discarded draft: neither old nor current key may create.
+    await call("POST", `${draftPath}/discard`, { botKey: BOT_KEY, body: { expectedRevision: 2, confirm: true } });
+    expect((await mk(s2.body.draft.operationKey, 1)).status).toBe(409);
+    // Unknown draft id.
+    expect((await mk("vehicle-handoff-draft:999999:1")).status).toBe(404);
+    const n = await client.query(`SELECT COUNT(*)::int AS n FROM distribution.vehicle_handoffs`);
+    expect(Number(n.rows[0].n)).toBe(0);
+  });
+
+  it("an edit cannot slip in after a draft-key create committed", async () => {
+    const s1 = await save(0, [item()]);
+    const body = { sourceWarehouseId: erpWarehouseId, items: [{ mahsulotId: prodA.mahsulotId, quantity: 2 }], operationKey: s1.body.draft.operationKey };
+    const [h, edit] = await Promise.all([
+      call("POST", "/vehicle-distribution/handoffs", { botKey: BOT_KEY, body }),
+      save(1, [item({ quantity: 1 })]),
+    ]);
+    // Exactly one wins under the draft row lock.
+    expect([h.status, edit.status].sort()).toEqual([200, 409]);
+    const n = await client.query(`SELECT COUNT(*)::int AS n FROM distribution.vehicle_handoffs`);
+    const g = await call("GET", draftPath, { botKey: BOT_KEY });
+    if (h.status === 200) {
+      expect(Number(n.rows[0].n)).toBe(1);
+      expect(g.body.finalizedHandoffId).toBe(h.body.id);
+      expect(g.body.draft).toBeNull();
+    } else {
+      expect(Number(n.rows[0].n)).toBe(0);
+      expect(g.body.draft.items[0].quantity).toBe(1);
+    }
+  });
+
+  it("finalize only accepts a handoff created from this draft revision", async () => {
+    const s = await save(0, [item()]);
+    const other = await call("POST", "/vehicle-distribution/handoffs", {
+      botKey: BOT_KEY,
+      body: { sourceWarehouseId: erpWarehouseId, items: [{ mahsulotId: prodA.mahsulotId, quantity: 1 }], operationKey: opKey() },
+    });
+    const f = await call("POST", `${draftPath}/finalize`, { botKey: BOT_KEY, body: { expectedRevision: s.body.revision, handoffId: other.body.id } });
+    expect(f.status).toBe(409);
+    expect((await call("GET", draftPath, { botKey: BOT_KEY })).body.draft.items).toHaveLength(1);
+  });
+});
+
 describe("create prepared handoff", () => {
   it("creates new handoffs in generated-label mode", async () => {
     const r = await call("POST", "/vehicle-distribution/handoffs", {

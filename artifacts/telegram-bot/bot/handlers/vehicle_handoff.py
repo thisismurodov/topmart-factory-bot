@@ -5,6 +5,13 @@ product+measured weight+package count lines ("Yana tovar qo‘shish"), and only
 "Tugatish" creates ONE handoff carrying the whole cart. The review screen and
 the success message show per-line and total sums priced with the savdo bot
 catalog (distribution.mahsulotlar.narx).
+
+Durable drafts: every cart change is also saved server-side as the operator's
+draft (distribution.vehicle_handoff_drafts via the API), so a bot restart,
+/start or a cleared session never loses a half-built cart. Drafts are
+stock-neutral; the handoff is created with the draft's server-issued
+operationKey, so repeated finalization replays the same handoff. Legacy
+package-as-piece rows are only listed for manual re-entry, never converted.
 """
 import hashlib
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -16,10 +23,12 @@ from telegram.ext import (
 
 from ..api_client import (
     approve_vehicle_replenishment_request, confirm_handoff_labels_printed,
-    create_vehicle_handoff, get_handoff_labels, get_vehicle_handoff,
-    list_vehicle_handoffs, list_vehicle_replenishment_requests,
-    mark_handoff_handed_over, mark_handoff_stock_transferred,
-    prepare_handoff_labels,
+    create_vehicle_handoff, discard_vehicle_handoff_draft,
+    finalize_vehicle_handoff_draft, get_handoff_labels, get_vehicle_handoff,
+    get_vehicle_handoff_draft, list_vehicle_handoffs,
+    list_vehicle_replenishment_requests, mark_handoff_handed_over,
+    mark_handoff_stock_transferred, prepare_handoff_labels,
+    save_vehicle_handoff_draft,
 )
 from ..database import (
     get_mahsulot_prices, get_user_role, get_vehicle_handoff_hidden_products,
@@ -98,6 +107,150 @@ def _cart_totals(cart: list[dict], prices: dict | None) -> tuple[int, float, Dec
     return total_qty, total_kg, total_sum, missing
 
 
+# ── Durable server-side draft ───────────────────────────────────────────────
+
+def _operator_ref(user_id: int) -> str:
+    return f"tg-{int(user_id)}"
+
+
+def _is_legacy_row(it: dict) -> bool:
+    """Old rows that stored a measured PACKAGE count on a piece product."""
+    return bool(it.get("measured_packages")) and it.get("unit_type") != "kg"
+
+
+def _to_api_item(it: dict) -> dict:
+    return {
+        "mahsulotId": int(it["mahsulot_id"]), "name": str(it["name"]),
+        "quantity": int(it["quantity"]), "weightKg": float(it["weight"]),
+        "piecesPerBox": int(it.get("pieces_per_box") or 1),
+        "unitType": "kg" if it.get("unit_type") == "kg" else "dona",
+        **({"measuredPackages": True} if it.get("measured_packages") else {}),
+    }
+
+
+def _to_api_recovered(it: dict) -> dict:
+    return {
+        "mahsulotId": int(it["mahsulot_id"]), "name": str(it["name"]),
+        "quantity": int(it.get("quantity") or 0), "weightKg": float(it.get("weight") or 0),
+        "unitType": it.get("unit_type"),
+        "measuredPackages": bool(it.get("measured_packages")),
+    }
+
+
+def _from_api_item(d: dict) -> dict:
+    item = {
+        "mahsulot_id": int(d["mahsulotId"]), "name": d["name"],
+        "quantity": int(d["quantity"]), "weight": float(d["weightKg"]),
+        "pieces_per_box": int(d.get("piecesPerBox") or 1),
+        "unit_type": "kg" if d.get("unitType") == "kg" else "dona",
+    }
+    if d.get("measuredPackages"):
+        item["measured_packages"] = True
+    return item
+
+
+def _from_api_recovered(d: dict) -> dict:
+    item = {
+        "mahsulot_id": int(d["mahsulotId"]), "name": d["name"],
+        "quantity": int(d.get("quantity") or 0), "weight": float(d.get("weightKg") or 0),
+    }
+    if d.get("unitType"):
+        item["unit_type"] = d["unitType"]
+    if d.get("measuredPackages"):
+        item["measured_packages"] = True
+    return item
+
+
+def _split_legacy(state: dict) -> list[dict]:
+    """Move legacy package-as-piece rows out of the cart, verbatim."""
+    legacy = [it for it in state.get("cart") or [] if _is_legacy_row(it)]
+    if legacy:
+        state.setdefault("recovered_entries", []).extend(legacy)
+        state["cart"] = [it for it in state["cart"] if not _is_legacy_row(it)]
+    return legacy
+
+
+def _state_from_draft(draft: dict, token: str) -> dict:
+    wid = draft.get("sourceWarehouseId")
+    state = {
+        "token": token, "done": set(),
+        "cart": [_from_api_item(d) for d in draft.get("items") or []],
+        "recovered_entries": [_from_api_recovered(d) for d in draft.get("recoveredEntries") or []],
+        "draft": {"revision": int(draft["revision"]),
+                  "operation_key": draft.get("operationKey")},
+    }
+    if wid:
+        state["warehouse"] = {"id": int(wid), "name": draft.get("sourceWarehouseName") or "?"}
+    _split_legacy(state)
+    return state
+
+
+def _persist(user_id: int, state: dict) -> str:
+    """Save the whole cart as this operator's draft. Returns a warning to show
+    the operator ('' when saved). Never touches stock."""
+    d = state.setdefault("draft", {"revision": 0, "operation_key": None})
+    if not state.get("cart") and not state.get("recovered_entries") and not d.get("revision"):
+        return ""
+    items = [_to_api_item(it) for it in state.get("cart") or []]
+    recovered = [_to_api_recovered(it) for it in state.get("recovered_entries") or []]
+    ok, body, status = save_vehicle_handoff_draft(
+        _operator_ref(user_id), int(d.get("revision") or 0), state.get("warehouse"),
+        items, recovered,
+    )
+    if not ok and status == 409 and isinstance(body, dict):
+        # An earlier save may have committed although its response was lost
+        # (timeout). If the server already holds exactly this cart, adopt it.
+        sd = body.get("draft") or {}
+        w = state.get("warehouse") or {}
+        if (sd and sd.get("items") == items and sd.get("recoveredEntries") == recovered
+                and sd.get("sourceWarehouseId") == (int(w["id"]) if w.get("id") else None)):
+            ok = True
+    if ok and isinstance(body, dict):
+        draft = body.get("draft") or {}
+        d.update(revision=int(body.get("revision") or 0),
+                 operation_key=draft.get("operationKey"), dirty=False, conflict=False)
+        return ""
+    d.update(dirty=True, operation_key=None, conflict=status == 409)
+    if status == 409:
+        if isinstance(body, dict) and body.get("finalizedHandoffId") and not body.get("draft"):
+            return (f"\n\n⚠️ Bu savat allaqachon #{int(body['finalizedHandoffId'])} topshirish "
+                    "sifatida yaratilgan. Menyuni qayta oching.")
+        return ("\n\n⚠️ Savat boshqa joyda o‘zgargan, bu o‘zgarish saqlanmadi. "
+                "«🚚 Mashinani to‘ldirish» ni qayta oching.")
+    return ("\n\n⚠️ Savat serverga saqlanmadi. Bot qayta ishga tushsa, oxirgi "
+            "o‘zgarish yo‘qolishi mumkin.")
+
+
+def _draft_view(state: dict) -> tuple[str, InlineKeyboardMarkup]:
+    cart = state.get("cart") or []
+    w = state.get("warehouse") or {}
+    lines = ["📝 *Saqlangan yuklash savati — DM-001*", f"🏬 {w.get('name', 'manba tanlanmagan')}", ""]
+    for i, it in enumerate(cart, 1):
+        unit = "qadoq" if it.get("unit_type") == "kg" else "dona"
+        lines.append(f"{i}. {it['name']} — {int(it['quantity'])} {unit} / {float(it['weight']):g} kg")
+    if cart:
+        _, total_kg, _, _ = _cart_totals(cart, None)
+        lines += ["", f"📦 Jami: {len(cart)} tovar · ⚖️ {total_kg:g} kg"]
+    recovered = state.get("recovered_entries") or []
+    if recovered:
+        lines += ["", "♻️ Qayta kiritish kerak (avtomatik aylantirilmaydi):"]
+        lines += [f"• {it['name']}: {float(it.get('weight') or 0):g} kg, {int(it.get('quantity') or 0)} qadoq"
+                  for it in recovered]
+    lines += ["", "ℹ️ Draft zaxirani o‘zgartirmaydi. Davom ettirasizmi?"]
+    token = state["token"]
+    return "\n".join(lines), _buttons([
+        [InlineKeyboardButton("▶️ Davom ettirish", callback_data=f"vh:{token}:dcont")],
+        [InlineKeyboardButton("🗑 Draftni o‘chirish", callback_data=f"vh:{token}:ddel")],
+        [InlineKeyboardButton("📋 Mavjud topshirishlar", callback_data=f"vh:{token}:list")],
+        [InlineKeyboardButton("📥 To‘ldirish so‘rovlari", callback_data=f"vh:{token}:repl")],
+        [InlineKeyboardButton("❌ Yopish", callback_data=f"vh:{token}:cancel")],
+    ])
+
+
+def _has_draft_content(state: dict | None) -> bool:
+    return bool(state and (state.get("cart") or state.get("recovered_entries")))
+
+
 def _cart_view(state: dict) -> tuple[str, InlineKeyboardMarkup]:
     cart = state.get("cart") or []
     w = state.get("warehouse") or {}
@@ -113,9 +266,21 @@ def _cart_view(state: dict) -> tuple[str, InlineKeyboardMarkup]:
         [InlineKeyboardButton("✅ Tugatish", callback_data=f"vh:{token}:finish")],
     ]
     if cart:
-        rows.append([InlineKeyboardButton("🗑 Oxirgi tovarni o‘chirish", callback_data=f"vh:{token}:drop")])
-    rows.append([InlineKeyboardButton("❌ Bekor qilish", callback_data=f"vh:{token}:cancel")])
+        rows.append([InlineKeyboardButton("✏️ Tahrirlash (tovarni o‘chirish)", callback_data=f"vh:{token}:edit")])
+    rows.append([InlineKeyboardButton("❌ Yopish (savat saqlanadi)", callback_data=f"vh:{token}:cancel")])
     return "\n".join(lines), _buttons(rows)
+
+
+def _edit_view(state: dict) -> tuple[str, InlineKeyboardMarkup]:
+    token = state["token"]
+    rows = []
+    for i, it in enumerate(state.get("cart") or []):
+        unit = "qadoq" if it.get("unit_type") == "kg" else "dona"
+        rows.append([InlineKeyboardButton(
+            f"🗑 {i + 1}. {it['name']} — {int(it['quantity'])} {unit}",
+            callback_data=f"vh:{token}:rm:{i}")])
+    rows.append([InlineKeyboardButton("⬅️ Savatga qaytish", callback_data=f"vh:{token}:back")])
+    return "✏️ *Savatni tahrirlash*\n\nO‘chiriladigan tovarni tanlang:", _buttons(rows)
 
 
 def _review_view(state: dict) -> tuple[str, InlineKeyboardMarkup]:
@@ -163,28 +328,50 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         await update.message.reply_text("❌ Bu amal faqat admin uchun.")
         return ConversationHandler.END
     token = _token(update)
-    saved = context.user_data.get("vh")
-    if saved and saved.get("cart") and "create" not in saved.get("done", set()):
-        saved["token"] = token
-        invalid = [it for it in saved["cart"]
-                   if it.get("measured_packages") and it.get("unit_type") != "kg"]
-        if invalid:
-            saved.setdefault("recovered_entries", []).extend(invalid)
-            saved["cart"] = [it for it in saved["cart"] if it not in invalid]
-            await update.message.reply_text(
-                "Oldingi ma’lumot saqlandi. Bu donali tovarlarni haqiqiy DONA "
-                "soni bilan qayta qo‘shing:\n" +
-                "\n".join(f"{it['name']}: {it['weight']:g} kg, {it['quantity']} qadoq"
-                          for it in invalid))
-        if saved["cart"]:
-            text, markup = _cart_view(saved)
-            await update.message.reply_text("Oldingi yuklash savati tiklandi.\n\n" + text,
-                                           parse_mode="Markdown", reply_markup=markup)
-            return CART
-        context.user_data["vh_recovery"] = saved
-    context.user_data["vh"] = {"token": token, "done": set(), "cart": []}
+    user_id = update.effective_user.id
+    local = context.user_data.get("vh")
+    local_pending = _has_draft_content(local) and "create" not in (local.get("done") or set())
+    ok, payload, _status = get_vehicle_handoff_draft(_operator_ref(user_id))
+    notes: list[str] = []
+    state = None
+    server_rev = 0
+    if ok and isinstance(payload, dict):
+        server_rev = int(payload.get("revision") or 0)
+        draft = payload.get("draft")
+        local_rev = int(((local or {}).get("draft") or {}).get("revision") or 0)
+        if draft and (draft.get("items") or draft.get("recoveredEntries")):
+            state = _state_from_draft(draft, token)
+        elif local_pending and local_rev == server_rev:
+            # Cart that exists only in this bot's session (saved by an older
+            # release, or its last save failed): move it to the server now.
+            state = local
+            state["token"] = token
+            state["draft"] = {"revision": server_rev, "operation_key": None}
+            _split_legacy(state)
+            warn = _persist(user_id, state)
+            if warn:
+                notes.append(warn.strip())
+        elif payload.get("finalizedHandoffId") and local_pending:
+            notes.append(f"ℹ️ Oldingi savat #{int(payload['finalizedHandoffId'])} "
+                         "topshirish sifatida allaqachon yaratilgan.")
+    elif local_pending:
+        state = local
+        _split_legacy(state)
+        notes.append("⚠️ Server bilan aloqa yo‘q — savat faqat shu sessiyadan tiklandi.")
+    if state is not None:
+        if _has_draft_content(state):
+            state["done"] = set()
+            state["token"] = token
+            context.user_data["vh"] = state
+            text, markup = _draft_view(state)
+            prefix = ("\n".join(notes) + "\n\n") if notes else ""
+            await update.message.reply_text(prefix + text, parse_mode="Markdown", reply_markup=markup)
+            return MENU
+    context.user_data["vh"] = {"token": token, "done": set(), "cart": [],
+                               "draft": {"revision": server_rev, "operation_key": None}}
+    prefix = ("\n".join(notes) + "\n\n") if notes else ""
     await update.message.reply_text(
-        "🚚 *DM-001 mashinasi*\n\nAmalni tanlang:",
+        prefix + "🚚 *DM-001 mashinasi*\n\nAmalni tanlang:",
         parse_mode="Markdown",
         reply_markup=_buttons([
             [InlineKeyboardButton("➕ Yangi yuklash", callback_data=f"vh:{token}:new")],
@@ -213,10 +400,17 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         return MENU
     await q.answer()
     if data[2] == "cancel":
-        context.user_data.pop("vh", None)
-        await q.edit_message_text("❌ Bekor qilindi.")
+        if _has_draft_content(state) and "create" not in state.get("done", set()):
+            await q.edit_message_text(
+                "❌ Yopildi. Savat draft sifatida saqlangan — «🚚 Mashinani to‘ldirish» "
+                "orqali davom ettirasiz yoki o‘chirasiz.")
+        else:
+            context.user_data.pop("vh", None)
+            await q.edit_message_text("❌ Bekor qilindi.")
         await q.message.reply_text("Asosiy menyu:", reply_markup=_reply_keyboard(q.from_user.id))
         return ConversationHandler.END
+    if data[2] in ("dcont", "ddel", "ddelok", "dview"):
+        return await _draft_action(q, context, state, data[2])
     if data[2] == "list":
         return await _show_handoffs(q, context)
     if data[2] == "repl":
@@ -241,7 +435,8 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         )
         return ConversationHandler.END
     state["warehouses"] = {str(w["id"]): w for w in eligible}
-    state["cart"] = []
+    if not state.get("cart"):
+        state["cart"] = []
     rows = [[InlineKeyboardButton(w["name"], callback_data=f"vh:{state['token']}:src:{w['id']}")]
             for w in eligible]
     rows.append([InlineKeyboardButton("❌ Bekor qilish", callback_data=f"vh:{state['token']}:cancel")])
@@ -250,6 +445,55 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         parse_mode="Markdown", reply_markup=_buttons(rows),
     )
     return SOURCE
+
+
+async def _draft_action(q, context, state: dict, action: str) -> int:
+    """View / continue / confirm-delete the operator's saved draft."""
+    token = state["token"]
+    if action == "dview":
+        text, markup = _draft_view(state)
+        await q.edit_message_text(text, parse_mode="Markdown", reply_markup=markup)
+        return MENU
+    if action == "dcont":
+        if state.get("cart") and state.get("warehouse"):
+            text, markup = _cart_view(state)
+            await q.edit_message_text(text, parse_mode="Markdown", reply_markup=markup)
+            return CART
+        if state.get("warehouse"):
+            return await _show_products(q, state)
+        await q.edit_message_text(
+            "Manba ombor tanlanmagan. «➕ Yangi yuklash» orqali C-03 ni tanlang:",
+            reply_markup=_buttons([[InlineKeyboardButton("➕ Yangi yuklash", callback_data=f"vh:{token}:new")]]))
+        return MENU
+    if action == "ddel":
+        await q.edit_message_text(
+            "🗑 *Draftni o‘chirasizmi?*\n\nSavatdagi barcha tovarlar va qayta kiritish "
+            "ro‘yxati o‘chadi. Zaxira o‘zgarmaydi. Bu amalni qaytarib bo‘lmaydi.",
+            parse_mode="Markdown",
+            reply_markup=_buttons([
+                [InlineKeyboardButton("✅ Ha, o‘chirish", callback_data=f"vh:{token}:ddelok")],
+                [InlineKeyboardButton("⬅️ Yo‘q, qaytish", callback_data=f"vh:{token}:dview")],
+            ]))
+        return MENU
+    # ddelok — explicit confirmation given
+    d = state.get("draft") or {}
+    rev = int(d.get("revision") or 0)
+    if rev > 0:
+        ok, body, status = discard_vehicle_handoff_draft(_operator_ref(q.from_user.id), rev)
+        if not ok:
+            if status == 409:
+                await q.edit_message_text(
+                    "⚠️ Draft boshqa joyda o‘zgargan yoki yakunlangan. «🚚 Mashinani "
+                    "to‘ldirish» ni qayta oching.")
+            else:
+                await q.edit_message_text(
+                    "❌ Draft o‘chirilmadi (server javob bermadi). Savat saqlanib qoldi, "
+                    "keyinroq qayta urinib ko‘ring.")
+            return ConversationHandler.END
+    context.user_data.pop("vh", None)
+    await q.edit_message_text("🗑 Draft o‘chirildi. Hech qanday zaxira o‘zgarmadi.")
+    await q.message.reply_text("Asosiy menyu:", reply_markup=_reply_keyboard(q.from_user.id))
+    return ConversationHandler.END
 
 
 async def _show_products(q, state) -> int:
@@ -384,9 +628,10 @@ async def enter_quantity(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "unit_type": "dona",
         })
         state.pop("pending_product", None)
+        warn = _persist(update.effective_user.id, state)
         text_view, markup = _cart_view(state)
         await update.message.reply_text(
-            f"Qo‘shildi: {qty} dona · {total:g} kg · {count} ta etiketka.\n\n" + text_view,
+            f"Qo‘shildi: {qty} dona · {total:g} kg · {count} ta etiketka.\n\n" + text_view + warn,
             parse_mode="Markdown", reply_markup=markup)
         return CART
     if "pending_weight" not in state:
@@ -469,10 +714,11 @@ async def _append_measured_weight(update: Update, context: ContextTypes.DEFAULT_
     state.pop("pending_product", None)
     state.pop("pending_qty", None)
     state.pop("pending_weight", None)
+    warn = _persist(update.effective_user.id, state)
     text, markup = _cart_view(state)
     await update.message.reply_text(
         f"➕ Qo‘shildi: *{p['name']}* — {qty} qadoq / {weight:g} kg\n"
-        + profile_line + "\n" + text,
+        + profile_line + "\n" + text + warn,
         parse_mode="Markdown", reply_markup=markup,
     )
     return CART
@@ -481,20 +727,37 @@ async def _append_measured_weight(update: Update, context: ContextTypes.DEFAULT_
 async def cart_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     q = update.callback_query
     state, data = _valid(q, context)
-    if not state or data[2] not in ("more", "finish", "drop", "back"):
+    if not state or data[2] not in ("more", "finish", "drop", "back", "edit", "rm"):
         await _reject(q)
         return CART
-    await q.answer()
     cart = state.get("cart") or []
+    rm_index = None
+    if data[2] == "rm":
+        try:
+            rm_index = int(data[3]) if len(data) > 3 else -1
+        except ValueError:
+            rm_index = -1
+        if not 0 <= rm_index < len(cart):
+            await _reject(q)
+            return CART
+    await q.answer()
     if data[2] == "more":
         return await _show_products(q, state)
-    if data[2] == "drop":
+    if data[2] == "edit":
+        if not cart:
+            return await _show_products(q, state)
+        text, markup = _edit_view(state)
+        await q.edit_message_text(text, parse_mode="Markdown", reply_markup=markup)
+        return CART
+    if data[2] in ("drop", "rm"):
         if cart:
-            cart.pop()
+            cart.pop(rm_index if rm_index is not None else -1)
+        state["cart"] = cart
+        warn = _persist(q.from_user.id, state)
         if not cart:
             return await _show_products(q, state)
         text, markup = _cart_view(state)
-        await q.edit_message_text(text, parse_mode="Markdown", reply_markup=markup)
+        await q.edit_message_text(text + warn, parse_mode="Markdown", reply_markup=markup)
         return CART
     if data[2] == "back":
         if not cart:
@@ -549,6 +812,22 @@ async def confirm_create(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 show_alert=True,
             )
             return REVIEW
+    # The handoff key comes from the saved draft revision, so a repeat tap —
+    # even after a bot restart — replays the same handoff instead of a new one.
+    # No successfully saved draft revision → no create. Never fall back to a
+    # session key: that would bypass the draft's idempotency and allow a
+    # second handoff from the same cart later.
+    d = state.setdefault("draft", {"revision": 0, "operation_key": None})
+    if d.get("dirty") or not d.get("operation_key"):
+        _persist(q.from_user.id, state)
+        if d.get("dirty") or not d.get("operation_key"):
+            msg = ("Savat boshqa joyda o‘zgargan yoki allaqachon yakunlangan. Menyuni qayta oching."
+                   if d.get("conflict") else
+                   "Savat serverga saqlanmadi — topshirish yaratilmadi. Birozdan so‘ng qayta urinib ko‘ring.")
+            await q.answer(msg, show_alert=True)
+            return REVIEW
+    op_key = d["operation_key"]
+    draft_rev = int(d.get("revision") or 0)
     await q.answer()
     state["done"].add("create")
     total_qty, total_kg, total_sum, missing = _cart_totals(cart, state.get("prices"))
@@ -557,13 +836,22 @@ async def confirm_create(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         state["warehouse"]["id"],
         [{"mahsulot_id": it["mahsulot_id"], "quantity": it["quantity"],
           "weight": it["weight"], **({"measured_packages": True} if it.get("measured_packages") else {})} for it in cart],
-        _operation("create", None, state["token"]), notes,
+        op_key, notes,
     )
     if not ok:
         state["done"].discard("create")
-        await q.edit_message_text(f"❌ Topshirish yaratilmadi: {result}")
+        await q.edit_message_text(
+            f"❌ Topshirish yaratilmadi: {result}\n\n"
+            "Savat saqlangan — «🚚 Mashinani to‘ldirish» orqali tekshirib, qayta urinib ko‘ring.")
         return ConversationHandler.END
     handoff_id = int(result["id"])
+    if draft_rev:
+        # Best effort: if this fails the server self-heals the draft to
+        # "finalized" on the next read because the handoff carries its key.
+        fok, fbody, _ = finalize_vehicle_handoff_draft(
+            _operator_ref(q.from_user.id), draft_rev, handoff_id)
+        if fok and isinstance(fbody, dict):
+            d.update(revision=int(fbody.get("revision") or draft_rev), operation_key=None)
     ok, labels = prepare_handoff_labels(
         handoff_id, _operation("prepare-labels", handoff_id, state["token"])
     )
@@ -826,8 +1114,14 @@ async def action_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    context.user_data.pop("vh", None)
-    await update.effective_message.reply_text("❌ Bekor qilindi.",
+    state = context.user_data.get("vh")
+    if _has_draft_content(state) and "create" not in state.get("done", set()):
+        text = ("❌ Yopildi. Savat draft sifatida saqlangan — «🚚 Mashinani to‘ldirish» "
+                "orqali davom ettirasiz.")
+    else:
+        context.user_data.pop("vh", None)
+        text = "❌ Bekor qilindi."
+    await update.effective_message.reply_text(text,
                                               reply_markup=_reply_keyboard(update.effective_user.id))
     return ConversationHandler.END
 
@@ -859,7 +1153,7 @@ def build_vehicle_handoff_handler() -> ConversationHandler:
                 CallbackQueryHandler(stale_callback, pattern=r"^vh:"),
             ],
             CART: [
-                CallbackQueryHandler(cart_callback, pattern=r"^vh:[^:]+:(?:more|finish|drop|back)$"),
+                CallbackQueryHandler(cart_callback, pattern=r"^vh:[^:]+:(?:more|finish|drop|back|edit|rm:\d+)$"),
                 CallbackQueryHandler(menu_callback, pattern=r"^vh:[^:]+:cancel$"),
                 CallbackQueryHandler(stale_callback, pattern=r"^vh:"),
             ],

@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { logger } from "./lib/logger";
+import { VEHICLE_HANDOFF_DRAFTS_DDL } from "./routes/vehicle-distribution/draft-service";
 
 // API server cold-start DB bootstrap. Runs on every boot and is fully
 // idempotent (CREATE TABLE IF NOT EXISTS / ADD COLUMN IF NOT EXISTS) so it is
@@ -508,6 +509,13 @@ async function initDbOnClient(): Promise<void> {
   `);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_topmart_config_customer ON distribution.topmart_config(customer_id)`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_topmart_config_warehouse ON distribution.topmart_config(central_warehouse_id)`);
+  // DM-001 loading-cart drafts. Created by the distribution bot's vehicle DDL
+  // too; the API repeats the identical DDL (only when the vehicle schema is
+  // present) so the draft endpoints work right after an API-only release.
+  {
+    const v = await pool.query(`SELECT to_regclass('distribution.vehicle_handoffs') AS t`);
+    if (v.rows[0]?.t) await pool.query(VEHICLE_HANDOFF_DRAFTS_DDL);
+  }
   await pool.query(`
     CREATE TABLE IF NOT EXISTS distribution.topmart_external_purchase_receipts (
       id                  SERIAL PRIMARY KEY,

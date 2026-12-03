@@ -23,7 +23,7 @@ import {
   type NextFunction,
 } from "express";
 import { timingSafeEqual } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { pool as sharedPool } from "@workspace/db";
 import {
   CreateVehicleHandoffBody,
@@ -63,6 +63,18 @@ import {
   claimExistingLabelsInTx,
 } from "./label-service";
 import { registerTopmartLabelReceiptInTx } from "./topmart-label-receipt-service";
+import {
+  DiscardDraftBody,
+  DraftRevisionConflictError,
+  FinalizeDraftBody,
+  SaveDraftBody,
+  discardDraftInTx,
+  finalizeDraftInTx,
+  getDraftInTx,
+  saveDraftInTx,
+  type DraftState,
+  guardDraftCreateInTx,
+} from "./draft-service";
 
 const BOT_ACTOR_TYPE = "warehouse_bot";
 const BOT_ACTOR_REF = "vehicle-distribution-bot";
@@ -170,6 +182,10 @@ function productionLabelsGate(
 
 /** Map service errors to HTTP responses. */
 function sendError(req: Request, res: Response, e: unknown, label: string): void {
+  if (e instanceof DraftRevisionConflictError) {
+    res.status(409).json({ error: e.message, ...e.state });
+    return;
+  }
   if (e instanceof HandoffNotFoundError) {
     res.status(404).json({ error: e.message });
     return;
@@ -303,6 +319,8 @@ export function createVehicleHandoffRouter(pool: Pool): IRouter {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        // Draft-backed create: validated + finalized under the draft row lock.
+        const finishDraft = await guardDraftCreateInTx(client, body.operationKey);
         const detail = await createHandoffInTx(
           client,
           {
@@ -319,6 +337,7 @@ export function createVehicleHandoffRouter(pool: Pool): IRouter {
           actorOf(req),
         );
         const payload = CreateVehicleHandoffResponse.parse(detail);
+        if (finishDraft) await finishDraft(Number(detail.id));
         await client.query("COMMIT");
         res.json(payload);
       } catch (e) {
@@ -505,6 +524,55 @@ export function createVehicleHandoffRouter(pool: Pool): IRouter {
     "/vehicle-distribution/handoffs/:handoffId/cancel",
     transition("Cancel handoff", cancelHandoffInTx, CancelVehicleHandoffResponse),
   );
+
+  // ── Loading-cart drafts (operator-owned, stock-neutral) ─────────────────────
+  // Bot-key only: the operatorRef (tg-<telegram user id>) is supplied by the
+  // trusted bot; admin Bearer sessions have no Telegram identity here.
+  const draftBase = "/vehicle-distribution/handoff-drafts/:operatorRef";
+  const draftRoute = (
+    label: string,
+    run: (client: PoolClient, req: Request) => Promise<DraftState>,
+  ) =>
+    async (req: Request, res: Response): Promise<void> => {
+      if (actorOf(req).type !== BOT_ACTOR_TYPE) {
+        res.status(403).json({ error: "Vehicle distribution bot key required" });
+        return;
+      }
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const out = await run(client, req);
+        await client.query("COMMIT");
+        res.json(out);
+      } catch (e) {
+        await client.query("ROLLBACK").catch(() => {});
+        sendError(req, res, e, label);
+      } finally {
+        client.release();
+      }
+    };
+  const parseOr400 = <T>(
+    schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { message: string } } },
+    req: Request,
+  ): T => {
+    const parsed = schema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HandoffValidationError(parsed.error.message);
+    return parsed.data;
+  };
+  router.use("/vehicle-distribution/handoff-drafts", makeHandoffAuth(pool));
+  router.use("/vehicle-distribution/handoff-drafts", vehicleDistributionGate);
+  router.get(draftBase, draftRoute("Get handoff draft", (c, req) =>
+    getDraftInTx(c, String(req.params.operatorRef))));
+  router.put(draftBase, draftRoute("Save handoff draft", (c, req) =>
+    saveDraftInTx(c, String(req.params.operatorRef), parseOr400(SaveDraftBody, req))));
+  router.post(`${draftBase}/discard`, draftRoute("Discard handoff draft", (c, req) =>
+    discardDraftInTx(c, String(req.params.operatorRef),
+      parseOr400(DiscardDraftBody, req).expectedRevision)));
+  router.post(`${draftBase}/finalize`, draftRoute("Finalize handoff draft", (c, req) => {
+    const body = parseOr400(FinalizeDraftBody, req);
+    return finalizeDraftInTx(c, String(req.params.operatorRef),
+      body.expectedRevision, body.handoffId);
+  }));
 
   return router;
 }

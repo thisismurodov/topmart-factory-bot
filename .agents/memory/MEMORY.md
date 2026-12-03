@@ -85,3 +85,4 @@
 - [Recipe consumption paused](recipe-consumption-paused.md) — 2026-12-01 owner paused recipe deduction by removing all recipes; restore only on owner request.
 - [Product-rate pooled payroll](reja-ip-payroll.md) — Σ(units×product rate)÷role members; release code before attaching products.
 - [Kurtka eshish stavkalari](kurtka-eshish-rates.md) — stavka mahsulotga bog'liq: 3x1200 D 1500/kg, 2x1500 D 900/kg; ikkala bo'lim ikkalasini qila oladi.
+- [Vehicle loading-cart drafts](vehicle-handoff-drafts.md) — DM-001 cart = server draft per operator; create only with saved draft key, under draft row lock.

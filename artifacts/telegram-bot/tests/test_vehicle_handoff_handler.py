@@ -35,6 +35,21 @@ def _ctx(state):
 
 
 class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        # Default: draft server unreachable — never touch the network in tests.
+        self._draft_patches = [
+            patch.object(vh, "get_vehicle_handoff_draft", return_value=(False, "offline", None)),
+            patch.object(vh, "save_vehicle_handoff_draft", return_value=(False, "offline", None)),
+            patch.object(vh, "discard_vehicle_handoff_draft", return_value=(False, "offline", None)),
+            patch.object(vh, "finalize_vehicle_handoff_draft", return_value=(False, "offline", None)),
+        ]
+        for p in self._draft_patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self._draft_patches:
+            p.stop()
+
     def test_counted_sku_always_checks_fifo_even_if_profile_matches_average(self):
         from decimal import Decimal
         p = {"name": "20 x 5 strupa", "sku": "20-X-5-STRUPA", "unit_weight_kg": "0.25",
@@ -216,12 +231,27 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
         state = {"token": "old", "warehouse": {"id": 4, "name": "C-03"},
                  "done": set(), "cart": [kg, old_dona]}
         update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message())
-        with patch.object(vh, "_admin", return_value=True), patch.object(vh, "_token", return_value="new"):
+        saved = (True, {"draft": {"operationKey": "vehicle-handoff-draft:1:1"}, "revision": 1}, 200)
+        with patch.object(vh, "_admin", return_value=True), patch.object(vh, "_token", return_value="new"), \
+             patch.object(vh, "get_vehicle_handoff_draft",
+                          return_value=(True, {"draft": None, "revision": 0, "finalizedHandoffId": None}, 200)), \
+             patch.object(vh, "save_vehicle_handoff_draft", return_value=saved) as save:
             result = await vh.start(update, _ctx(state))
-        self.assertEqual(result, vh.CART)
+        self.assertEqual(result, vh.MENU)
         self.assertEqual(state["cart"], [kg])
         self.assertEqual(state["recovered_entries"], [old_dona])
         self.assertEqual(state["token"], "new")
+        # Moved to the server: legacy row kept verbatim (10 qadoq / 115 kg),
+        # never turned into a piece count inside the cart items.
+        args = save.call_args.args
+        self.assertEqual(args[0], "tg-10")
+        self.assertEqual(args[1], 0)
+        self.assertEqual([it["mahsulotId"] for it in args[3]], [1])
+        self.assertEqual(args[4], [{"mahsulotId": 2, "name": "Qop ip", "quantity": 10,
+                                    "weightKg": 115.0, "unitType": None,
+                                    "measuredPackages": True}])
+        self.assertEqual(state["draft"]["revision"], 1)
+        self.assertIn("Qop ip: 115 kg, 10 qadoq", update.message.reply_text.call_args.args[0])
 
     async def test_invalid_measured_weight_never_adds_cart_item(self):
         for weight in (None, 0, -1, "NaN", "Infinity", "bad", "0.02555"):
@@ -344,7 +374,8 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
         mutation_fns = [
             "create_vehicle_handoff", "prepare_handoff_labels",
             "confirm_handoff_labels_printed", "mark_handoff_handed_over",
-            "mark_handoff_stock_transferred",
+            "mark_handoff_stock_transferred", "save_vehicle_handoff_draft",
+            "discard_vehicle_handoff_draft", "finalize_vehicle_handoff_draft",
         ]
         # O'qishlar: chaqirilishi mumkin (masalan catch-all ro'yxatni qayta
         # ko'rsatadi) — lekin tarmoqqa chiqmasin deb benign mock qilamiz.
@@ -483,6 +514,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
             "warehouse": {"id": 4, "name": "A"},
             "cart": [{"mahsulot_id": 29, "name": "P", "quantity": 3, "weight": 7.5}],
             "prices": {29: 4500.0},
+            "draft": {"revision": 2, "operation_key": "vehicle-handoff-draft:7:2"},
         }
         labels = {"totalLabels": 1, "labels": []}
         with patch.object(vh, "_admin", return_value=True), \
@@ -500,7 +532,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
         create.assert_called_once_with(
             4,
             [{"mahsulot_id": 29, "quantity": 3, "weight": 7.5}],
-            "telegram-factory:create:tok",
+            "vehicle-handoff-draft:7:2",
             "Telegram factory bot; 1 ta tovar; jami kg: 7.5",
         )
         # Success message carries the savdo-priced total.
@@ -536,6 +568,304 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
         transfer.assert_not_called()
         keyboard = query.edit_message_text.await_args.kwargs["reply_markup"]
         self.assertEqual(keyboard.inline_keyboard[0][0].callback_data, "vh:tok:do:stock:8")
+
+
+def _server_draft(revision=3, items=None, recovered=None):
+    return {
+        "id": 7, "operatorRef": "tg-10", "status": "active", "revision": revision,
+        "sourceWarehouseId": 4, "sourceWarehouseName": "C-03",
+        "items": items if items is not None else [
+            {"mahsulotId": 29, "name": "Shroki 3.5", "quantity": 9, "weightKg": 20.55,
+             "piecesPerBox": 1, "unitType": "kg", "measuredPackages": True},
+            {"mahsulotId": 31, "name": "Perchatka", "quantity": 96, "weightKg": 2.448,
+             "piecesPerBox": 12, "unitType": "dona"},
+        ],
+        "recoveredEntries": recovered or [],
+        "operationKey": f"vehicle-handoff-draft:7:{revision}",
+        "updatedAt": "2026-12-03T10:00:00Z",
+    }
+
+
+def _start_update(uid=10):
+    return SimpleNamespace(effective_user=SimpleNamespace(id=uid),
+                           effective_chat=SimpleNamespace(id=uid), update_id=5,
+                           message=_message())
+
+
+class VehicleHandoffDraftTest(unittest.IsolatedAsyncioTestCase):
+    """Durable server-side draft: restart, /start, errors, repeat finalization."""
+
+    def setUp(self):
+        self.es = ExitStack()
+        self.es.enter_context(patch.object(vh, "_admin", return_value=True))
+        self.get = self.es.enter_context(patch.object(vh, "get_vehicle_handoff_draft"))
+        self.save = self.es.enter_context(patch.object(vh, "save_vehicle_handoff_draft"))
+        self.discard = self.es.enter_context(patch.object(vh, "discard_vehicle_handoff_draft"))
+        self.finalize = self.es.enter_context(patch.object(vh, "finalize_vehicle_handoff_draft"))
+        self.es.enter_context(patch.object(vh, "get_vehicle_handoff_products", return_value=[]))
+        self.rev = 0
+
+        def _save(ref, expected, warehouse, items, recovered):
+            if expected != self.rev:
+                return False, {"error": "conflict", "draft": None, "revision": self.rev,
+                               "finalizedHandoffId": None}, 409
+            self.rev += 1
+            return True, {"draft": {"operationKey": f"vehicle-handoff-draft:7:{self.rev}"},
+                          "revision": self.rev, "finalizedHandoffId": None}, 200
+        self.save.side_effect = _save
+
+    def tearDown(self):
+        self.es.close()
+
+    async def test_server_restart_with_empty_session_restores_full_cart(self):
+        self.get.return_value = (True, {"draft": _server_draft(), "revision": 3,
+                                        "finalizedHandoffId": None}, 200)
+        ctx = SimpleNamespace(user_data={})  # restart / cleared session
+        update = _start_update()
+        self.assertEqual(await vh.start(update, ctx), vh.MENU)
+        state = ctx.user_data["vh"]
+        self.assertEqual([it["mahsulot_id"] for it in state["cart"]], [29, 31])
+        self.assertEqual(state["cart"][0]["weight"], 20.55)
+        self.assertEqual(state["cart"][0]["unit_type"], "kg")
+        self.assertEqual(state["cart"][1]["pieces_per_box"], 12)
+        self.assertEqual(state["draft"], {"revision": 3, "operation_key": "vehicle-handoff-draft:7:3"})
+        view = update.message.reply_text.call_args.args[0]
+        self.assertIn("Saqlangan yuklash savati", view)
+        self.assertIn("zaxirani o‘zgartirmaydi", view)
+        q = _query(f"vh:{state['token']}:dcont")
+        self.assertEqual(await vh.menu_callback(SimpleNamespace(callback_query=q), ctx), vh.CART)
+        self.assertIn("Perchatka", q.edit_message_text.await_args.args[0])
+        self.save.assert_not_called()
+
+    async def test_slash_start_fallback_keeps_cart_and_draft(self):
+        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+                 "cart": [{"mahsulot_id": 29, "name": "P", "quantity": 3, "weight": 7.5,
+                           "unit_type": "dona", "pieces_per_box": 1}],
+                 "draft": {"revision": 2, "operation_key": "vehicle-handoff-draft:7:2"}}
+        ctx = _ctx(state)
+        update = SimpleNamespace(effective_user=SimpleNamespace(id=10),
+                                 effective_message=_message("/start"))
+        with patch.object(vh, "_reply_keyboard", return_value=None):
+            self.assertEqual(await vh.cancel(update, ctx), ConversationHandler.END)
+        self.assertIs(ctx.user_data["vh"], state)
+        self.assertIn("saqlangan", update.effective_message.reply_text.call_args.args[0])
+        self.discard.assert_not_called()
+
+    async def test_every_cart_change_is_saved_with_revision(self):
+        product = {"mahsulot_id": 31, "name": "Perchatka", "unit_type": "dona",
+                   "available_quantity": 1000, "available_weight_kg": "25.5",
+                   "unit_weight_kg": "0.0255", "pieces_per_box": 12}
+        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+                 "pending_product": product, "cart": []}
+        ctx = _ctx(state)
+        update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message("24"))
+        self.assertEqual(await vh.enter_quantity(update, ctx), vh.CART)
+        self.assertEqual(self.save.call_count, 1)
+        ref, expected, warehouse, items, recovered = self.save.call_args.args
+        self.assertEqual((ref, expected, warehouse["id"]), ("tg-10", 0, 4))
+        self.assertEqual(items, [{"mahsulotId": 31, "name": "Perchatka", "quantity": 24,
+                                  "weightKg": 0.612, "piecesPerBox": 12, "unitType": "dona"}])
+        self.assertEqual(state["draft"]["operation_key"], "vehicle-handoff-draft:7:1")
+        q = _query("vh:tok:rm:0")
+        with patch.object(vh, "get_vehicle_handoff_products", return_value=[]), \
+             patch.object(vh, "get_vehicle_handoff_hidden_products", return_value=[]):
+            await vh.cart_callback(SimpleNamespace(callback_query=q), ctx)
+        self.assertEqual(state["cart"], [])
+        self.assertEqual(self.save.call_args.args[1], 1)
+        self.assertEqual(self.save.call_args.args[3], [])
+        self.assertEqual(state["draft"]["revision"], 2)
+
+    async def test_edit_removes_only_selected_item(self):
+        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+                 "draft": {"revision": 0, "operation_key": None},
+                 "cart": [{"mahsulot_id": 29, "name": "P", "quantity": 3, "weight": 7.5},
+                          {"mahsulot_id": 31, "name": "Q", "quantity": 1, "weight": 2.0},
+                          {"mahsulot_id": 33, "name": "R", "quantity": 2, "weight": 1.0}]}
+        ctx = _ctx(state)
+        q = _query("vh:tok:edit")
+        self.assertEqual(await vh.cart_callback(SimpleNamespace(callback_query=q), ctx), vh.CART)
+        kb = q.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+        self.assertEqual(kb[1][0].callback_data, "vh:tok:rm:1")
+        q = _query("vh:tok:rm:1")
+        self.assertEqual(await vh.cart_callback(SimpleNamespace(callback_query=q), ctx), vh.CART)
+        self.assertEqual([it["mahsulot_id"] for it in state["cart"]], [29, 33])
+        q = _query("vh:tok:rm:9")
+        await vh.cart_callback(SimpleNamespace(callback_query=q), ctx)
+        self.assertEqual(len(state["cart"]), 2)
+        handler = vh.build_vehicle_handoff_handler()
+        hits = [h for h in handler.states[vh.CART] if h.pattern.match("vh:tok:rm:1")]
+        self.assertIs(hits[0].callback, vh.cart_callback)
+
+    async def test_delete_needs_explicit_confirmation_and_moves_no_stock(self):
+        self.get.return_value = (True, {"draft": _server_draft(), "revision": 3,
+                                        "finalizedHandoffId": None}, 200)
+        ctx = SimpleNamespace(user_data={})
+        await vh.start(_start_update(), ctx)
+        token = ctx.user_data["vh"]["token"]
+        q = _query(f"vh:{token}:ddel")
+        self.assertEqual(await vh.menu_callback(SimpleNamespace(callback_query=q), ctx), vh.MENU)
+        self.discard.assert_not_called()
+        self.assertIn("Ha, o‘chirish", str(q.edit_message_text.await_args.kwargs["reply_markup"]))
+        q = _query(f"vh:{token}:dview")
+        await vh.menu_callback(SimpleNamespace(callback_query=q), ctx)
+        self.discard.assert_not_called()
+        self.discard.return_value = (True, {"draft": None, "revision": 4}, 200)
+        q = _query(f"vh:{token}:ddelok")
+        with patch.object(vh, "_reply_keyboard", return_value=None), \
+             patch.object(vh, "create_vehicle_handoff") as create:
+            self.assertEqual(await vh.menu_callback(SimpleNamespace(callback_query=q), ctx),
+                             ConversationHandler.END)
+        self.discard.assert_called_once_with("tg-10", 3)
+        create.assert_not_called()
+        self.assertNotIn("vh", ctx.user_data)
+
+    async def test_failed_delete_keeps_the_draft(self):
+        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+                 "cart": [{"mahsulot_id": 29, "name": "P", "quantity": 3, "weight": 7.5}],
+                 "draft": {"revision": 3, "operation_key": "vehicle-handoff-draft:7:3"}}
+        ctx = _ctx(state)
+        self.discard.return_value = (False, "timeout", None)
+        q = _query("vh:tok:ddelok")
+        await vh.menu_callback(SimpleNamespace(callback_query=q), ctx)
+        self.assertIs(ctx.user_data["vh"], state)
+
+    def _review_state(self):
+        return {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+                "prices": {29: 4500.0},
+                "cart": [{"mahsulot_id": 29, "name": "Shroki", "quantity": 9, "weight": 20.55,
+                          "unit_type": "kg", "pieces_per_box": 1, "measured_packages": True}],
+                "draft": {"revision": 3, "operation_key": "vehicle-handoff-draft:7:3"}}
+
+    async def test_create_error_keeps_draft_and_retry_reuses_same_key(self):
+        state = self._review_state()
+        ctx = _ctx(state)
+        with patch.object(vh, "get_vehicle_handoff_products", return_value=[]), \
+             patch.object(vh, "create_vehicle_handoff", return_value=(False, "Qoldiq yetarli emas")) as create:
+            q = _query("vh:tok:create")
+            self.assertEqual(await vh.confirm_create(SimpleNamespace(callback_query=q), ctx),
+                             ConversationHandler.END)
+        self.assertIn("Savat saqlangan", q.edit_message_text.await_args.args[0])
+        self.assertEqual(create.call_args.args[2], "vehicle-handoff-draft:7:3")
+        self.assertNotIn("create", state["done"])
+        self.assertIs(ctx.user_data["vh"], state)
+        self.finalize.assert_not_called()
+        self.discard.assert_not_called()
+
+    async def test_repeat_finalization_across_restart_replays_one_handoff(self):
+        labels = {"totalLabels": 9, "labels": []}
+        calls = []
+        def _create(wid, items, key, notes):
+            calls.append(key)
+            return True, {"id": 55}  # API is idempotent on operationKey
+        # 1st attempt: handoff created, bot "dies" before finalize lands.
+        self.finalize.return_value = (False, "connection reset", None)
+        common = [
+            patch.object(vh, "get_vehicle_handoff_products", return_value=[]),
+            patch.object(vh, "create_vehicle_handoff", side_effect=_create),
+            patch.object(vh, "prepare_handoff_labels", return_value=(True, labels)),
+            patch.object(vh, "get_handoff_labels", return_value=(True, labels)),
+            patch.object(vh, "build_batch_session_pdf", return_value=io.BytesIO(b"%PDF")),
+            patch.object(vh, "_send_actions", new=AsyncMock()),
+        ]
+        with ExitStack() as es:
+            for p in common:
+                es.enter_context(p)
+            st1 = self._review_state()
+            q = _query("vh:tok:create")
+            self.assertEqual(await vh.confirm_create(SimpleNamespace(callback_query=q), _ctx(st1)),
+                             vh.EXISTING)
+            # Duplicate tap on the same message: blocked locally.
+            q = _query("vh:tok:create")
+            self.assertEqual(await vh.confirm_create(SimpleNamespace(callback_query=q), _ctx(st1)),
+                             vh.REVIEW)
+            # Restart lost the session: same draft revision restored and
+            # finalized again — the SAME operation key is sent.
+            st2 = self._review_state()
+            q = _query("vh:tok:create")
+            await vh.confirm_create(SimpleNamespace(callback_query=q), _ctx(st2))
+        self.assertEqual(calls, ["vehicle-handoff-draft:7:3", "vehicle-handoff-draft:7:3"])
+        self.finalize.assert_called_with("tg-10", 3, 55)
+        # Server self-healed the draft to finalized: /start offers no stale cart.
+        self.get.return_value = (True, {"draft": None, "revision": 4, "finalizedHandoffId": 55}, 200)
+        ctx = SimpleNamespace(user_data={"vh": dict(self._review_state(), done=set())})
+        update = _start_update()
+        self.assertEqual(await vh.start(update, ctx), vh.MENU)
+        self.assertEqual(ctx.user_data["vh"]["cart"], [])
+        self.assertIn("#55", update.message.reply_text.call_args.args[0])
+        self.assertIn("Yangi yuklash", str(update.message.reply_text.call_args.kwargs["reply_markup"]))
+
+    async def test_finalized_conflict_blocks_create(self):
+        state = self._review_state()
+        state["draft"] = {"revision": 3, "operation_key": None, "dirty": True}
+        self.save.side_effect = None
+        self.save.return_value = (False, {"error": "finalized", "draft": None, "revision": 4,
+                                          "finalizedHandoffId": 55}, 409)
+        with patch.object(vh, "get_vehicle_handoff_products", return_value=[]), \
+             patch.object(vh, "create_vehicle_handoff") as create:
+            q = _query("vh:tok:create")
+            self.assertEqual(await vh.confirm_create(SimpleNamespace(callback_query=q), _ctx(state)),
+                             vh.REVIEW)
+        create.assert_not_called()
+
+    async def test_unsaved_draft_never_creates_with_session_key(self):
+        """Save timed out (maybe committed, response lost): create is blocked —
+        no fallback key that could later yield a second handoff."""
+        state = self._review_state()
+        state["draft"] = {"revision": 3, "operation_key": None, "dirty": True}
+        self.save.side_effect = None
+        self.save.return_value = (False, "timeout", None)
+        with patch.object(vh, "create_vehicle_handoff") as create:
+            q = _query("vh:tok:create")
+            self.assertEqual(await vh.confirm_create(SimpleNamespace(callback_query=q), _ctx(state)),
+                             vh.REVIEW)
+        create.assert_not_called()
+        self.assertIn("saqlanmadi", q.answer.await_args.args[0])
+        self.assertNotIn("create", state["done"])
+
+    async def test_lost_save_response_is_adopted_when_server_has_same_cart(self):
+        """Retry after a committed-but-lost save: server is one revision ahead
+        with identical content → adopt its key, create with the DRAFT key."""
+        state = self._review_state()
+        state["draft"] = {"revision": 3, "operation_key": None, "dirty": True}
+        server = _server_draft(revision=4, items=[vh._to_api_item(it) for it in state["cart"]])
+        self.save.side_effect = None
+        self.save.return_value = (False, {"error": "conflict", "draft": server, "revision": 4,
+                                          "finalizedHandoffId": None}, 409)
+        with patch.object(vh, "get_vehicle_handoff_products", return_value=[]), \
+             patch.object(vh, "create_vehicle_handoff", return_value=(False, "x")) as create:
+            q = _query("vh:tok:create")
+            await vh.confirm_create(SimpleNamespace(callback_query=q), _ctx(state))
+        self.assertEqual(create.call_args.args[2], "vehicle-handoff-draft:7:4")
+        # Different content on the server is NOT adopted.
+        state = self._review_state()
+        state["draft"] = {"revision": 3, "operation_key": None, "dirty": True}
+        server = _server_draft(revision=4)
+        self.save.return_value = (False, {"error": "conflict", "draft": server, "revision": 4,
+                                          "finalizedHandoffId": None}, 409)
+        with patch.object(vh, "create_vehicle_handoff") as create:
+            q = _query("vh:tok:create")
+            self.assertEqual(await vh.confirm_create(SimpleNamespace(callback_query=q), _ctx(state)),
+                             vh.REVIEW)
+        create.assert_not_called()
+
+    async def test_api_down_falls_back_to_session_cart(self):
+        self.get.return_value = (False, "timeout", None)
+        state = {"token": "old", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+                 "cart": [{"mahsulot_id": 29, "name": "P", "quantity": 3, "weight": 7.5}]}
+        ctx = _ctx(state)
+        update = _start_update()
+        self.assertEqual(await vh.start(update, ctx), vh.MENU)
+        self.assertEqual(len(ctx.user_data["vh"]["cart"]), 1)
+        self.assertIn("Server bilan aloqa yo‘q", update.message.reply_text.call_args.args[0])
+
+    def test_legacy_rows_never_enter_saved_items(self):
+        state = {"cart": [{"mahsulot_id": 2, "name": "Qop ip", "quantity": 10, "weight": 115,
+                           "pieces_per_box": 1, "measured_packages": True}],
+                 "warehouse": {"id": 4, "name": "C-03"}}
+        vh._split_legacy(state)
+        self.assertEqual(state["cart"], [])
+        self.assertEqual(state["recovered_entries"][0]["quantity"], 10)
+        self.assertEqual(state["recovered_entries"][0]["weight"], 115)
 
 
 if __name__ == "__main__":

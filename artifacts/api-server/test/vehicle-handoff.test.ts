@@ -17,6 +17,12 @@ import {
   PILOT_VEHICLE_TYPE,
 } from "../src/routes/vehicle-distribution/service";
 import {
+  createReturnInTx,
+  markReturnHandedBackInTx,
+  transferReturnStockInTx,
+} from "../src/routes/vehicle-distribution/return-service";
+import { readPilotWeeklySummary } from "../src/routes/vehicle-distribution/weekly-summary-service";
+import {
   requireVehicleTestAdminUrl,
   childDbUrl,
   sslFor,
@@ -3621,5 +3627,217 @@ describe("deterministic movement_reference (Fix 3)", () => {
     // The reference column is deterministic too.
     const row = await client.query(`SELECT reference FROM stock_movements`);
     expect(String(row.rows[0].reference)).toBe(`vehicle-handoff:${handoffId}:item:${itemId}`);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 25.5 g full cycle: C-03 → DM-001 transfer → real bot sales (single piece,
+// cross-box partial, retried) → return of a box remainder → weekly diagnostics
+// → sell to the last piece. Every kg balance must close at exactly zero.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("0.0255 kg × 12 per box full sale/return cycle", () => {
+  const returnActor = { type: "admin", ref: "cycle-admin", actorId: 1 };
+
+  async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+    const c = await testPool.connect();
+    try {
+      await c.query("BEGIN");
+      const out = await fn(c);
+      await c.query("COMMIT");
+      return out;
+    } catch (e) {
+      await c.query("ROLLBACK");
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+
+  // Real distribution-bot writer (database/sales.py), against the throwaway DB.
+  function botSale(
+    shopId: number, agentTg: number, mahsulotId: number, qty: number, saleUuid: string,
+    price = 1000,
+  ): number {
+    const out = execFileSync("python3", ["-c", [
+      "from database.sales import create_vehicle_pilot_sale",
+      `r = create_vehicle_pilot_sale(${shopId},${agentTg},[(${mahsulotId},${qty},${price})],${qty * price},'naqd',None,0,'${saleUuid}')`,
+      "print(r[0])",
+    ].join("\n")], { cwd: botDir, env: botEnv, stdio: "pipe" });
+    return Number(String(out).trim().split("\n").at(-1));
+  }
+
+  const num = (v: unknown) => Number(v);
+  async function vehicleStock() {
+    const r = await client.query(
+      `SELECT quantity::text q, weight_kg::text w FROM inventory WHERE warehouse_id=$1 AND product=$2`,
+      [vehicleWarehouseId, prodA.name],
+    );
+    return { quantity: num(r.rows[0].q), weightKg: num(r.rows[0].w), rawWeight: String(r.rows[0].w) };
+  }
+
+  it("keeps inventory, claims, allocations, events and ledger weights equal down to 0 kg", { timeout: 180_000 }, async () => {
+    await client.query("UPDATE products SET weight=0.0255,pieces_per_box=12,unit_type='dona',in_sales=TRUE WHERE name=$1", [prodA.name]);
+    await setStock(erpWarehouseId, prodA.name, 1200, 30.6);
+    await client.query(`DELETE FROM distribution.vehicle_sale_allocations`);
+    await client.query(`DELETE FROM distribution.vehicle_return_items`);
+    await client.query(`DELETE FROM distribution.vehicle_returns`);
+    const agentTg = num((await client.query(
+      `SELECT telegram_id FROM distribution.delivery_agents WHERE name=$1`, [PILOT_AGENT_NAME],
+    )).rows[0].telegram_id);
+    const shopId = num((await client.query(
+      `INSERT INTO distribution.dokonlar (nomi,agent_id,holat) VALUES ('Cycle shop',$1,'faol') RETURNING id`,
+      [agentTg],
+    )).rows[0].id);
+
+    // ── Handoff: 300 × 0.0255 kg = 7.65 kg in 25 boxes of 12 ────────────────
+    const created = await call("POST", "/vehicle-distribution/handoffs", {
+      token: adminToken,
+      body: { sourceWarehouseId: erpWarehouseId,
+        items: [{ mahsulotId: prodA.mahsulotId, quantity: 300, totalWeightKg: 7.65 }],
+        operationKey: opKey() },
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(200);
+    const handoffId = created.body.id as number;
+    expect((await prepareLabels(handoffId)).status).toBe(200);
+    expect((await confirmPrinted(handoffId)).status).toBe(200);
+    expect((await call("POST", `/vehicle-distribution/handoffs/${handoffId}/handed-over`, { token: adminToken })).status).toBe(200);
+    const t1 = await call("POST", `/vehicle-distribution/handoffs/${handoffId}/stock-transferred`, { token: adminToken });
+    const t2 = await call("POST", `/vehicle-distribution/handoffs/${handoffId}/stock-transferred`, { token: adminToken });
+    expect([t1.status, t2.status]).toEqual([200, 200]);
+    expect(await vehicleStock()).toMatchObject({ quantity: 300, weightKg: 7.65 });
+    const claims = (await client.query(
+      `SELECT id,unit_weight_kg::text uw,pieces_in_label,remaining_quantity,status
+         FROM distribution.vehicle_label_claims WHERE handoff_id=$1 ORDER BY id`, [handoffId],
+    )).rows;
+    expect(claims).toHaveLength(25);
+    expect(claims.every((c) => num(c.uw) === 0.0255 && num(c.pieces_in_label) === 12 && c.status === "loaded")).toBe(true);
+    const labelWeights = (await client.query(
+      `SELECT SUM(weight_kg)::text w, COUNT(*)::int n FROM production_labels WHERE batch_code=$1`, [`VH-${handoffId}`],
+    )).rows[0];
+    expect(labelWeights).toEqual({ w: "7.6500", n: 25 });
+
+    // ── Sales via the real bot writer ───────────────────────────────────────
+    const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const s1 = botSale(shopId, agentTg, prodA.mahsulotId, 1, uuid(1)); // single piece
+    const s2 = botSale(shopId, agentTg, prodA.mahsulotId, 17, uuid(2)); // 11 + 6 across two boxes
+    // Retried request with the same key → same sale, no second deduction.
+    expect(botSale(shopId, agentTg, prodA.mahsulotId, 17, uuid(2))).toBe(s2);
+    // Same key, different payload → explicit conflict, nothing written.
+    expect(() => botSale(shopId, agentTg, prodA.mahsulotId, 3, uuid(2))).toThrow(/VehiclePilotIdempotencyConflict/);
+    const s3 = botSale(shopId, agentTg, prodA.mahsulotId, 1, uuid(3));
+    expect(new Set([s1, s2, s3]).size).toBe(3);
+    expect(await vehicleStock()).toMatchObject({ quantity: 281, weightKg: 7.1655 });
+
+    const partial = (await client.query(
+      `SELECT id,barcode,remaining_quantity,status FROM distribution.vehicle_label_claims
+        WHERE handoff_id=$1 AND status='loaded' AND remaining_quantity<pieces_in_label`, [handoffId],
+    )).rows;
+    expect(partial).toHaveLength(1);
+    expect(num(partial[0].remaining_quantity)).toBe(5);
+    expect(num((await client.query(
+      `SELECT COUNT(*) n FROM distribution.vehicle_label_claims WHERE handoff_id=$1 AND status='sold'`, [handoffId],
+    )).rows[0].n)).toBe(1);
+    expect((await client.query(
+      `SELECT COUNT(*)::int n, SUM(allocated_quantity)::int q, SUM(allocated_weight_kg)::text w
+         FROM distribution.vehicle_sale_allocations WHERE savdo_id=$1`, [s2],
+    )).rows[0]).toEqual({ n: 2, q: 17, w: "0.4335" });
+
+    // ── Return the remaining 5 pieces of the partial box ───────────────────
+    const retInput = { barcodes: [String(partial[0].barcode)], operationKey: opKey(), notes: null };
+    const ret = await tx((c) => createReturnInTx(c, retInput, returnActor));
+    expect((await tx((c) => createReturnInTx(c, retInput, returnActor))).id).toBe(ret.id);
+    expect(ret.items[0]).toMatchObject({ returnQuantity: 5, returnWeightKg: 0.1275, destinationWarehouseId: erpWarehouseId });
+    await tx((c) => markReturnHandedBackInTx(c, ret.id, returnActor));
+    await tx((c) => transferReturnStockInTx(c, ret.id, returnActor));
+    await tx((c) => transferReturnStockInTx(c, ret.id, returnActor)); // retry: no duplicate
+    expect(await vehicleStock()).toMatchObject({ quantity: 276, weightKg: 7.038 });
+    const src = (await client.query(
+      `SELECT quantity::text q, weight_kg::text w FROM inventory WHERE warehouse_id=$1 AND product=$2`,
+      [erpWarehouseId, prodA.name],
+    )).rows[0];
+    expect([num(src.q), num(src.w)]).toEqual([905, 23.0775]);
+    expect(num((await client.query(
+      `SELECT COUNT(*) n FROM stock_movements WHERE reference LIKE 'vehicle-return:%'`,
+    )).rows[0].n)).toBe(1);
+
+    // ── Weekly diagnostics: claims ≡ inventory, events ≡ ledger ───────────
+    const assertWeeklyBalanced = async (quantity: number, weightKg: number) => {
+      const summary = await tx((c) => readPilotWeeklySummary(c));
+      const row = summary.products.find((p) => p.sku === prodA.sku)!;
+      expect(row).toBeDefined();
+      expect(row.inventoryCurrent).toEqual({ quantity, weightKg });
+      expect(row.expectedCurrent).toEqual({ quantity, weightKg });
+      expect(row.claimInventoryVariance).toEqual({ quantity: 0, weightKg: 0 });
+      expect(row.movementEventVariance).toEqual({ quantity: 0, weightKg: 0 });
+      expect(row.eventNet).toEqual(row.movementNet);
+      expect(summary.reasons).not.toContain("current_variance");
+      expect(summary.reasons).not.toContain("event_movement_variance");
+      expect(summary.reasons).not.toContain("identity_mapping");
+      expect(summary.reasons).not.toContain("returns");
+      return row;
+    };
+    await assertWeeklyBalanced(276, 7.038);
+
+    // ── Sell to the very last piece ─────────────────────────────────────────
+    botSale(shopId, agentTg, prodA.mahsulotId, 275, uuid(4));
+    expect(await vehicleStock()).toMatchObject({ quantity: 1, weightKg: 0.0255 });
+    const last = botSale(shopId, agentTg, prodA.mahsulotId, 1, uuid(5));
+    expect(botSale(shopId, agentTg, prodA.mahsulotId, 1, uuid(5))).toBe(last);
+    const finalStock = await vehicleStock();
+    expect(finalStock.quantity).toBe(0);
+    expect(Number(finalStock.rawWeight)).toBe(0);
+    expect(() => botSale(shopId, agentTg, prodA.mahsulotId, 1, uuid(6))).toThrow(/VehiclePilotSaleError/);
+
+    // Claims: 24 sold + 1 returned, none with a remaining balance.
+    expect((await client.query(
+      `SELECT status, COUNT(*)::int n, SUM(remaining_quantity)::int r
+         FROM distribution.vehicle_label_claims WHERE handoff_id=$1 GROUP BY status ORDER BY status`, [handoffId],
+    )).rows).toEqual([{ status: "returned", n: 1, r: 0 }, { status: "sold", n: 24, r: 0 }]);
+
+    // Audit allocations: 295 pieces = 7.5225 kg; + returned 0.1275 = 7.65 kg.
+    const alloc = (await client.query(
+      `SELECT SUM(allocated_quantity)::int q, SUM(allocated_weight_kg)::text w FROM distribution.vehicle_sale_allocations`,
+    )).rows[0];
+    expect(alloc).toEqual({ q: 295, w: "7.5225" });
+    const returned = (await client.query(
+      `SELECT SUM(return_quantity)::int q, SUM(return_weight_kg)::text w FROM distribution.vehicle_return_items`,
+    )).rows[0];
+    expect(returned).toEqual({ q: 5, w: "0.1275" });
+    expect(num(alloc.w) * 10000 + num(returned.w) * 10000).toBe(76500);
+
+    // Each sale event mirrors its allocation exactly; event quantities net to 0.
+    const evNet = (await client.query(
+      `SELECT SUM(e.quantity)::int q,
+              COUNT(*) FILTER (WHERE e.event_type='sale')::int sales,
+              COUNT(*) FILTER (WHERE e.event_type='sale' AND a.allocated_quantity=-e.quantity)::int matched
+         FROM distribution.vehicle_unit_events e
+         LEFT JOIN distribution.vehicle_sale_allocations a ON e.operation_key=a.operation_key||':event'
+        WHERE e.handoff_id=$1 AND e.event_type IN ('load','sale','return')`, [handoffId],
+    )).rows[0];
+    expect(evNet.q).toBe(0);
+    expect(evNet.matched).toBe(evNet.sales);
+    expect(evNet.sales).toBe(num((await client.query(`SELECT COUNT(*) n FROM distribution.vehicle_sale_allocations`)).rows[0].n));
+
+    // Ledger: every sale movement equals its allocations; vehicle net is 0 / 0 kg.
+    const ledgerMismatch = (await client.query(
+      `SELECT sm.reference FROM stock_movements sm
+         WHERE sm.reason='vehicle_sale'
+           AND sm.weight_kg <> (SELECT SUM(a.allocated_weight_kg) FROM distribution.vehicle_sale_allocations a
+                                 WHERE 'vehicle-sale:'||a.savdo_id||':detail:'||a.savdo_tafsilot_id=sm.reference)`,
+    )).rows;
+    expect(ledgerMismatch).toEqual([]);
+    const ledgerNet = (await client.query(
+      `SELECT SUM(CASE WHEN to_warehouse_id=$1 THEN quantity ELSE -quantity END)::text q,
+              SUM(CASE WHEN to_warehouse_id=$1 THEN weight_kg ELSE -weight_kg END)::text w,
+              COUNT(*) FILTER (WHERE reason='vehicle_sale')::int sale_rows
+         FROM stock_movements WHERE from_warehouse_id=$1 OR to_warehouse_id=$1`, [vehicleWarehouseId],
+    )).rows[0];
+    expect(num(ledgerNet.q)).toBe(0);
+    expect(num(ledgerNet.w)).toBe(0);
+    expect(ledgerNet.sale_rows).toBe(5); // retries never added movements
+
+    const finalRow = await assertWeeklyBalanced(0, 0);
+    expect(finalRow.eventNet).toEqual({ quantity: 0, weightKg: 0 });
+    expect(finalRow.physicalLabelCount).toBe(0);
   });
 });

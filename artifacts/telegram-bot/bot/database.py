@@ -1131,6 +1131,32 @@ def get_worker_line_role_rate(worker_name: str, product_name: str) -> tuple:
     return None, 0.0
 
 
+# Ishchi narxi yo'q qoidasi — API twin: api-server routes/products.ts
+# WORKER_RATE_MISSING_SQL (dashboard «Ishchi narxi yo'q» filtri). Ikkalasi bir
+# xil bo'lishi shart. Maosh products.rate'dan olinadigan holatlar: PRODUCT_RATE;
+# config'siz ROLE_BASED_KG (legacy); product_rate_pooled rolli liniya.
+WORKER_RATE_MISSING_SQL = """(
+  p.active AND p.in_production AND COALESCE(p.rate, 0) <= 0 AND (
+    COALESCE(p.payroll_method, 'PRODUCT_RATE') <> 'ROLE_BASED_KG'
+    OR NOT EXISTS (SELECT 1 FROM line_role_config c WHERE c.line_id = p.line_id)
+    OR EXISTS (SELECT 1 FROM line_role_config c
+                WHERE c.line_id = p.line_id AND c.pay_mode = 'product_rate_pooled')
+  )
+)"""
+
+
+def product_worker_rate_missing(product_name: str) -> bool:
+    """Mahsulot ishchi narxi 0 va maosh aynan shu narxga bog'liqmi?
+    True bo'lsa partiya ishchiga jim 0 so'm yozadi — bot ogohlantiradi."""
+    with get_conn() as (conn, cur):
+        cur.execute(
+            f"SELECT {WORKER_RATE_MISSING_SQL} AS missing FROM products p WHERE p.name = %s",
+            (product_name,),
+        )
+        row = cur.fetchone()
+    return bool(row and row["missing"])
+
+
 def product_line_is_config(product_name: str) -> bool:
     """Mahsulot liniyasida line_role_config bormi (config liniyami)? Legacy
     (config'siz) liniyalardan ajratish uchun — ROLE_BASED_KG ko'rsatuv summasi."""

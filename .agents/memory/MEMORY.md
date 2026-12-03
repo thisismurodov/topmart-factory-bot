@@ -86,3 +86,4 @@
 - [Product-rate pooled payroll](reja-ip-payroll.md) — Σ(units×product rate)÷role members; release code before attaching products.
 - [Kurtka eshish stavkalari](kurtka-eshish-rates.md) — 3x1200 1500/kg, 2x1500 900/kg; live 12-03; never give pooled members 'producer' role (init_db flips pay).
 - [Vehicle loading-cart drafts](vehicle-handoff-drafts.md) — DM-001 cart = server draft per operator; create only with saved draft key, under draft row lock.
+- [Ishchi narxi 0 qoidasi](zero-worker-rate.md) — rate=0 bo'lsa maosh jim 0 bo'lardi; bot+API egizak SQL, bot ogohlantirib tasdiq so'raydi.

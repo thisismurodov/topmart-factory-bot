@@ -22,7 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
-import { Plus, Trash2, Pencil, Package, Scale, Wand2, Check, ChevronsUpDown } from "lucide-react";
+import { Plus, Trash2, Pencil, Package, Scale, Wand2, Check, ChevronsUpDown, AlertTriangle } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import { SalesBotProductsSection } from "@/components/distribution/SalesBotProductsSection";
 import { LabelBrandsSection } from "@/components/LabelBrandsSection";
@@ -48,6 +48,9 @@ type Product = {
   lineId?: number | null;
   lineName?: string | null;
   lineSalaryRate?: number;
+  // Faol, ishlab chiqariladigan, maoshi products.rate ga bog'liq, lekin rate = 0
+  // (API hisoblaydi; botdagi ogohlantirish bilan bir xil qoida).
+  workerRateMissing?: boolean;
   electricityCost: number;
   otherCost: number;
   costPrice: number;
@@ -1568,13 +1571,66 @@ function WeightAuditDialog({ product, onClose }: { product: Product | null; onCl
   );
 }
 
+// ── Ishchi narxi yo'q: shu joyning o'zida narx kiritish ─────────────────────
+function WorkerRateQuickFix({ product }: { product: Product }) {
+  const qc = useQueryClient();
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  const save = useMutation({
+    mutationFn: async (rate: number) => {
+      const res = await authFetch(`/api/products/${encodeURIComponent(product.name)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rate }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({} as { error?: string }));
+        throw new Error(err.error || "Saqlashda xato");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      setValue("");
+      setError("");
+      qc.invalidateQueries({ queryKey: PRODUCTS_KEY });
+    },
+    onError: (e: Error) => setError(e.message),
+  });
+  const unit = product.rateType === "kg" ? "kg" : "dona";
+  const submit = () => {
+    const n = Number(value.replace(",", "."));
+    if (!Number.isFinite(n) || n <= 0) {
+      setError("Musbat son kiriting");
+      return;
+    }
+    save.mutate(n);
+  };
+  return (
+    <div className="flex items-center gap-1.5 mt-1.5">
+      <Input
+        value={value}
+        onChange={e => { setValue(e.target.value); setError(""); }}
+        onKeyDown={e => { if (e.key === "Enter") submit(); }}
+        inputMode="decimal"
+        placeholder={`so‘m / ${unit}`}
+        className="h-8 w-32 text-sm"
+        aria-label={`${product.name} ishchi narxi`}
+      />
+      <Button size="sm" className="h-8" onClick={submit} disabled={save.isPending || !value.trim()}>
+        {save.isPending ? "Saqlanmoqda..." : "Saqlash"}
+      </Button>
+      {error && <span className="text-xs text-red-600">{error}</span>}
+    </div>
+  );
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 export default function Products() {
   const [createOpen, setCreateOpen]   = useState(false);
   const [editProduct, setEditProduct] = useState<Product | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [auditProduct, setAuditProduct] = useState<Product | null>(null);
-  const [view, setView] = useState<"active" | "needsProfile" | "all">("active");
+  const [view, setView] = useState<"active" | "needsProfile" | "noRate" | "all">("active");
   const [query, setQuery] = useState("");
 
   const { data: allProducts = [], isLoading } = useProducts();
@@ -1584,9 +1640,13 @@ export default function Products() {
     p.active && Number(p.defaultSalePrice) === 0 && !p.inSales && !p.inProduction;
   const activeCount = allProducts.filter(p => p.active).length;
   const needsProfileCount = allProducts.filter(needsProfile).length;
+  const noRateCount = allProducts.filter(p => p.workerRateMissing).length;
   const q = normSearch(query.trim());
   const products = allProducts.filter(p =>
-    (view === "all" || (view === "active" ? p.active : needsProfile(p)))
+    (view === "all"
+      || (view === "active" ? p.active
+        : view === "noRate" ? p.workerRateMissing
+        : needsProfile(p)))
     && (!q || normSearch(p.name).includes(q) || normSearch(p.sku || "").includes(q)));
   const { data: rawMaterials = [] }        = useRawMaterials();
   const deleteProd = useDeleteProduct();
@@ -1619,9 +1679,16 @@ export default function Products() {
           {([
             ["active", `Faol (${activeCount})`],
             ["needsProfile", `Profil kerak (${needsProfileCount})`],
+            ["noRate", `Ishchi narxi yo‘q (${noRateCount})`],
             ["all", `Hammasi (${allProducts.length})`],
           ] as const).map(([v, label]) => (
-            <Button key={v} size="sm" variant={view === v ? "default" : "ghost"} onClick={() => setView(v)}>
+            <Button
+              key={v}
+              size="sm"
+              variant={view === v ? "default" : "ghost"}
+              onClick={() => setView(v)}
+              className={v === "noRate" && noRateCount > 0 && view !== v ? "text-red-600 hover:text-red-700" : undefined}
+            >
               {label}
             </Button>
           ))}
@@ -1633,6 +1700,17 @@ export default function Products() {
           className="sm:max-w-xs"
         />
       </div>
+
+      {view === "noRate" && (
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 flex gap-2">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+          <div>
+            Bu mahsulotlar ishlab chiqariladi, lekin ishchi narxi <strong>0</strong>.
+            Partiya kiritilsa ishchiga 0 so‘m yoziladi. Narxni shu yerda kiriting
+            (1 dona yoki 1 kg uchun, so‘mda). Liniya stavkasi bilan to‘lanadigan mahsulotlar bu ro‘yxatga kirmaydi.
+          </div>
+        </div>
+      )}
 
       <div className="rounded-xl border bg-card shadow-sm overflow-x-auto">
         <Table>
@@ -1693,7 +1771,24 @@ export default function Products() {
                                 I.chiqarish
                               </Badge>
                             )}
+                            {p.workerRateMissing && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] px-1.5 py-0 border-red-200 text-red-700 bg-red-50"
+                                title="Ishchi narxi 0 — partiya kiritilsa ishchiga 0 so‘m yoziladi"
+                              >
+                                Ishchi narxi yo‘q
+                              </Badge>
+                            )}
                           </div>
+                          {view === "noRate" && p.workerRateMissing && (
+                            <>
+                              {p.lineName && (
+                                <div className="text-xs text-muted-foreground mt-0.5">Liniya: {p.lineName}</div>
+                              )}
+                              <WorkerRateQuickFix product={p} />
+                            </>
+                          )}
                         </TableCell>
                         <TableCell className="text-muted-foreground text-xs font-mono">
                           {p.sku || "—"}

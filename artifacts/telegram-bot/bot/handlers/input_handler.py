@@ -20,13 +20,14 @@ from ..database import (
     get_product_label_info,
     mark_batch_labels_printed,
     get_worker_production_role, RawStockError, ClosedPayrollDayError,
+    product_worker_rate_missing,
 )
 from ..config import calc_earnings, SUPERADMIN_CHAT_ID
 from ..label_generator import TASHKENT_TZ, generate_batch_session_pdf
 
 (CHOOSE_WORKER, CHOOSE_PRODUCT, ENTER_QUANTITY, ENTER_WEIGHT,
  AFTER_ITEM, CHOOSE_CONTAINER, CONFIRM_STOCK, CONFIRM_CREDIT, CREDIT_WEIGHT,
- CHOOSE_BRAND) = range(10)
+ CHOOSE_BRAND, CONFIRM_ZERO_RATE) = range(11)
 
 # Profil og'irligidan ruxsat etilgan chetlanish (±kg)
 WEIGHT_TOLERANCE_KG = 0.2
@@ -78,17 +79,70 @@ async def choose_worker(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     return CHOOSE_PRODUCT
 
 
+def zero_rate_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("⚠️ Baribir davom etish (0 so'm)", callback_data="zerorate_ok")],
+        [InlineKeyboardButton("↩️ Boshqa mahsulot", callback_data="zerorate_back")],
+        [InlineKeyboardButton("❌ Bekor qilish", callback_data="cancel")],
+    ])
+
+
+def _product_keyboard(context: ContextTypes.DEFAULT_TYPE) -> InlineKeyboardMarkup:
+    packer_name = context.user_data.get("_packer_name")
+    if packer_name:
+        return products_inline_keyboard(packer_name=packer_name)
+    return products_inline_keyboard()
+
+
 async def choose_product(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
     product = query.data.split(":", 1)[1]
     context.user_data["product"] = product
+    # Ishchi narxi 0 bo'lsa maosh jim 0 so'm yozilmasin — aniq ogohlantiramiz.
+    context.user_data.pop("zero_rate_ack", None)
+    if product_worker_rate_missing(product):
+        await query.edit_message_text(
+            f"⚠️ *{product}* — ishchi narxi kiritilmagan (0 so'm).\n\n"
+            "Davom etsangiz, bu mahsulot uchun ishchiga *0 so'm* yoziladi. "
+            "Narxni admin dashboardda («Mahsulotlar → Ishchi narxi yo'q») kiritadi.\n\n"
+            "Baribir davom etasizmi?",
+            parse_mode="Markdown",
+            reply_markup=zero_rate_keyboard(),
+        )
+        return CONFIRM_ZERO_RATE
+    return await _ask_quantity(query, product)
+
+
+async def _ask_quantity(query, product: str) -> int:
     await query.edit_message_text(
         f"📦 *{product}*\n\n🔢 *Necha dona?*",
         parse_mode="Markdown",
         reply_markup=cancel_keyboard(),
     )
     return ENTER_QUANTITY
+
+
+async def confirm_zero_rate(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Narxi 0 mahsulot: [Baribir davom etish] yoki [Boshqa mahsulot]."""
+    query = update.callback_query
+    await query.answer()
+    if query.data == "zerorate_back":
+        context.user_data.pop("product", None)
+        context.user_data.pop("zero_rate_ack", None)
+        await query.edit_message_text(
+            f"👷 *{context.user_data.get('worker', '')}*\n\n📦 *Mahsulotni tanlang:*",
+            parse_mode="Markdown",
+            reply_markup=_product_keyboard(context),
+        )
+        return CHOOSE_PRODUCT
+    product = context.user_data.get("product")
+    if not product:
+        await query.edit_message_text("Tanlov eskirgan. Mahsulotni qayta tanlang:",
+                                      reply_markup=_product_keyboard(context))
+        return CHOOSE_PRODUCT
+    context.user_data["zero_rate_ack"] = True
+    return await _ask_quantity(query, product)
 
 
 async def enter_quantity(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -176,6 +230,19 @@ async def accept_weight_anyway(update: Update, context: ContextTypes.DEFAULT_TYP
 
 # ── Savat (cart) ───────────────────────────────────────────────────────────────
 
+_ZERO_RATE_MARK = " ⚠️ ishchi narxi yo'q"
+
+
+def _zero_rate_note(items: list[dict]) -> str:
+    names = [it["product"] for it in items if it.get("zero_rate")]
+    if not names:
+        return ""
+    return (
+        "\n\n⚠️ *Ishchi narxi yo'q (0 so'm yozildi):* " + ", ".join(names)
+        + "\nNarxni dashboardda kiriting: Mahsulotlar → Ishchi narxi yo'q."
+    )
+
+
 def _item_detail(it: dict) -> str:
     w = it.get("weight_kg") or 0.0
     return f"{w:g} kg" if w > 0 else f"{it['quantity']} dona"
@@ -215,17 +282,19 @@ async def _add_item(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         "sku":            sku,
         "profile_kg":     label_info["profile_kg"],
         "metr":           label_info["roll_length_m"],
+        "zero_rate":      bool(context.user_data.get("zero_rate_ack")),
     })
 
     # Faqat joriy mahsulotning vaqtinchalik maydonlarini tozalaymiz (savat saqlanadi)
-    for k in ("product", "quantity", "weight_kg", "weight_qc"):
+    for k in ("product", "quantity", "weight_kg", "weight_qc", "zero_rate_ack"):
         context.user_data.pop(k, None)
 
     lines = []
     total = 0.0
     for idx, it in enumerate(items, 1):
         total += it["earnings"]
-        lines.append(f"{idx}. {it['product']} — {_item_detail(it)} · {it['earnings']:,.0f} so'm")
+        lines.append(f"{idx}. {it['product']} — {_item_detail(it)} · {it['earnings']:,.0f} so'm"
+                     + (_ZERO_RATE_MARK if it.get("zero_rate") else ""))
 
     await message.reply_text(
         f"➕ *Qo'shildi:* {product} ({_item_detail(items[-1])})\n\n"
@@ -549,6 +618,7 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         lines.append(
             f"{idx}. {it['product']} — {_item_detail(it)}{qmark}\n"
             f"   💰 {it['earnings']:,.0f} so'm"
+            + (_ZERO_RATE_MARK if it.get("zero_rate") else "")
         )
 
     low_line = ""
@@ -570,6 +640,7 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         + f"\n📦 Mahsulotlar: *{len(items)} ta*\n\n"
         + "\n".join(lines)
         + f"\n\n💰 *Jami haq: {total:,.0f} so'm*"
+        + _zero_rate_note(items)
         + low_line,
         parse_mode="Markdown",
         reply_markup=kb,
@@ -652,6 +723,7 @@ async def _notify_worker(
                 f"{prod_lines}\n\n"
                 f"💰 Bu partiya: *{total:,.0f} so'm*\n"
                 f"📊 {month_name} jami: *{month_total:,.0f} so'm*"
+                + _zero_rate_note(items)
             ),
             parse_mode="Markdown",
         )
@@ -676,6 +748,7 @@ async def _notify_admin(
                 + container_line
                 + f"\n\n{prod_lines}\n\n"
                 f"💰 Jami haq: *{total:,.0f} so'm*"
+                + _zero_rate_note(items)
             ),
             parse_mode="Markdown",
         )
@@ -764,6 +837,10 @@ def build_conversation_handler() -> ConversationHandler:
             ],
             CHOOSE_PRODUCT: [
                 CallbackQueryHandler(choose_product, pattern=r"^product:"),
+                CallbackQueryHandler(cancel_callback, pattern=r"^cancel$"),
+            ],
+            CONFIRM_ZERO_RATE: [
+                CallbackQueryHandler(confirm_zero_rate, pattern=r"^zerorate_(ok|back)$"),
                 CallbackQueryHandler(cancel_callback, pattern=r"^cancel$"),
             ],
             ENTER_QUANTITY: [

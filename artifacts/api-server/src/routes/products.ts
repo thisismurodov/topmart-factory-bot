@@ -167,6 +167,21 @@ async function weightLedgerConflict(
   };
 }
 
+// Ishchi narxi yo'q: faol, ishlab chiqariladigan mahsulot, products.rate = 0,
+// va ishchi maoshi aynan shu narxga bog'liq. Bot partiyada maoshni products.rate
+// dan oladi, agar: PRODUCT_RATE; yoki ROLE_BASED_KG, lekin liniyasida
+// line_role_config yo'q (legacy); yoki liniyada product_rate_pooled rol bor.
+// Liniya stavkasi bilan to'lanadigan ROLE_BASED_KG mahsulotlar kirmaydi.
+// Bot twin: bot/database.py product_worker_rate_missing — mantiq bir xil.
+export const WORKER_RATE_MISSING_SQL = `(
+  p.active AND p.in_production AND COALESCE(p.rate, 0) <= 0 AND (
+    COALESCE(p.payroll_method, 'PRODUCT_RATE') <> 'ROLE_BASED_KG'
+    OR NOT EXISTS (SELECT 1 FROM line_role_config c WHERE c.line_id = p.line_id)
+    OR EXISTS (SELECT 1 FROM line_role_config c
+                WHERE c.line_id = p.line_id AND c.pay_mode = 'product_rate_pooled')
+  )
+)`;
+
 // ── GET /products — list all ──────────────────────────────────────────────────
 router.get("/products", async (_req, res): Promise<void> => {
   const { rate } = await getUsdToUzsRate();
@@ -187,7 +202,8 @@ router.get("/products", async (_req, res): Promise<void> => {
       CASE WHEN p.payroll_method = 'ROLE_BASED_KG' AND p.line_id IS NOT NULL
         THEN COALESCE((SELECT SUM(rate) FROM line_role_config WHERE line_id = p.line_id), 0)
         ELSE 0
-      END AS line_salary_rate
+      END AS line_salary_rate,
+      ${WORKER_RATE_MISSING_SQL} AS worker_rate_missing
     FROM products p
     LEFT JOIN production_lines pl ON pl.id = p.line_id
     ORDER BY p.name
@@ -237,6 +253,7 @@ router.get("/products", async (_req, res): Promise<void> => {
       lineId:             row.line_id ?? null,
       lineName:           row.line_name ?? null,
       lineSalaryRate,
+      workerRateMissing:  row.worker_rate_missing === true,
       salaryCost:         laborCost,
       electricityCost:    elecBase,
       otherCost:          otherBase,

@@ -1,4 +1,6 @@
-from datetime import date
+from datetime import datetime, timedelta, timezone
+
+_TASHKENT = timezone(timedelta(hours=5))  # Railway UTC; tzdata yo'q → qat'iy +5
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     ContextTypes, CommandHandler, CallbackQueryHandler, MessageHandler, filters,
@@ -24,7 +26,7 @@ async def cmd_maosh(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not user_row or user_row["role"] != "admin":
         await update.message.reply_text("❌ Faqat admin uchun.")
         return
-    today = date.today()
+    today = datetime.now(_TASHKENT).date()
     await _send_month_report(update.message, today.year, today.month)
 
 

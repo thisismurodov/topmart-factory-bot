@@ -10,15 +10,16 @@ import {
 const router: IRouter = Router();
 
 router.get("/salary/report", async (req, res): Promise<void> => {
-  const now = new Date();
+  // Oy Toshkent vaqti bo'yicha (UTC+5): server UTC da ishlaydi.
+  const now = new Date(Date.now() + 5 * 3600 * 1000);
   const parsed = GetSalaryReportQueryParams.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
 
-  const year = parsed.data.year ?? now.getFullYear();
-  const month = parsed.data.month ?? now.getMonth() + 1;
+  const year = parsed.data.year ?? now.getUTCFullYear();
+  const month = parsed.data.month ?? now.getUTCMonth() + 1;
   const period = `${year}-${String(month).padStart(2, "0")}`;
 
   const [earningsResult, paymentsResult] = await Promise.all([

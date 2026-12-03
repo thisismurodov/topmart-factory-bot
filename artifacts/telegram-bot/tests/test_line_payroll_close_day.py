@@ -388,6 +388,45 @@ class LinePayrollCloseDayTest(unittest.TestCase):
         self.conn.commit()
         self.assertAlmostEqual(db.get_line_staffed_role_rate_sum("Reja ip 50 gr"), 175)
 
+
+    def test_kurtka_kg_rate_pooled_by_enterer_department(self):
+        """Kurtka: mahsulot ikkala bo'limda — line_id yo'q; partiya kiritgan ishchining
+        product_rate_pooled bo'limiga tushadi; kg × mahsulot stavkasi ÷ a'zolar."""
+        ids = {}
+        for name in ("Kurtka 1 T", "Kurtka 2 T"):
+            self.cur.execute("INSERT INTO production_lines (name) VALUES (%s) RETURNING id", (name,))
+            ids[name] = int(self.cur.fetchone()["id"])
+            self.cur.execute(
+                """INSERT INTO line_role_config (line_id, role_key, label, rate, max_workers, pay_mode)
+                   VALUES (%s,'eshish','Eshish',0,2,'product_rate_pooled')""", (ids[name],))
+        k1, k2 = ids["Kurtka 1 T"], ids["Kurtka 2 T"]
+        self.cur.executemany(
+            "INSERT INTO production_line_workers (line_id, worker_name, role) VALUES (%s,%s,'eshish')",
+            [(k1, "Aziza T"), (k1, "Mohidil T"), (k2, "Munira T"), (k2, "Shohida T")])
+        self.cur.executemany(
+            "INSERT INTO products (name, rate_type, line_id, rate) VALUES (%s,'kg',NULL,%s)",
+            [("PP Oq 3 x 1200 T", 1500), ("PP Oq 2 x 1500 T", 900)])
+        self.conn.commit()
+
+        self.assertEqual(db._producer_line_id(self.cur, "Aziza T"), k1)
+        self.assertEqual(db._producer_line_id(self.cur, "Shohida T"), k2)
+        self.assertIsNone(db._producer_line_id(self.cur, "Begona T"))
+
+        # Kurtka 1 ikkala mahsulotni chiqardi (Aziza kiritdi)
+        self.cur.executemany(
+            """INSERT INTO batches (worker, product, quantity, weight_kg, payroll_method,
+                                    production_line_id, created_at)
+               VALUES ('Aziza T', %s, 1, %s, 'ROLE_BASED_KG', %s, NOW())""",
+            [("PP Oq 3 x 1200 T", 100, k1), ("PP Oq 2 x 1500 T", 50, k1)])
+        self.conn.commit()
+        line = db.close_day(closed_by="test", line_id=k1)["lines"][0]
+        amounts = {e["worker"]: e["amount"] for e in line["entries"]}
+        # (100×1500 + 50×900) ÷ 2 = 97 500
+        self.assertEqual(sorted(amounts), ["Aziza T", "Mohidil T"])
+        for a in amounts.values():
+            self.assertAlmostEqual(a, 97500, places=6)
+        self.cur.execute("SELECT COUNT(*) AS c FROM salary_entries WHERE line_id=%s", (k2,))
+        self.assertEqual(self.cur.fetchone()["c"], 0)
     def test_individual_producers_and_equal_pooled_helpers_are_frozen(self):
         first = db.close_day("test-admin")
 

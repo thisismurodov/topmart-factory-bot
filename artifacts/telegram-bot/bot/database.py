@@ -1314,6 +1314,37 @@ def get_packer_line_preview(
         }
 
 
+def _producer_line_id(cur, worker: str) -> int | None:
+    """Partiyani kiritgan ishchining bo'limi.
+
+    Avval standart 'producer' roli. Bo'lmasa — mahsulot stavkasi bo'yicha umumiy
+    (product_rate_pooled) rolining liniyasi: Kurtka 1/2 kabi bo'limlarda bir xil
+    mahsulotni ikkala bo'lim ham chiqaradi, shuning uchun mahsulotga line_id
+    qo'yilmaydi va partiya (maosh + xomashyo yechish) ishchining bo'limiga tushadi.
+    'producer' rolini bunday a'zolarga berib bo'lmaydi: init_db ularning rolini
+    'individual' ga o'giradi.
+    """
+    cur.execute(
+        "SELECT line_id FROM production_line_workers WHERE worker_name=%s AND role='producer' LIMIT 1",
+        (worker,),
+    )
+    row = cur.fetchone()
+    if row:
+        return row["line_id"]
+    cur.execute("SELECT to_regclass('line_role_config') IS NOT NULL AS ok")
+    if not cur.fetchone()["ok"]:
+        return None
+    cur.execute(
+        """SELECT lw.line_id FROM production_line_workers lw
+             JOIN line_role_config c ON c.line_id = lw.line_id AND c.role_key = lw.role
+            WHERE lw.worker_name=%s AND c.pay_mode='product_rate_pooled'
+            ORDER BY lw.line_id LIMIT 1""",
+        (worker,),
+    )
+    row = cur.fetchone()
+    return row["line_id"] if row else None
+
+
 _UNITS_SQL = "CASE WHEN p.rate_type='kg' THEN b.weight_kg ELSE b.quantity END"
 
 
@@ -1963,12 +1994,7 @@ def create_batch_session(
         credit_sale_id = None
 
         # Ishlab chiqaruvchining liniyasi — mahsulotda line_id bo'lmasa fallback.
-        cur.execute(
-            "SELECT line_id FROM production_line_workers WHERE worker_name=%s AND role='producer' LIMIT 1",
-            (worker,),
-        )
-        _lrow = cur.fetchone()
-        producer_line_id = _lrow["line_id"] if _lrow else None
+        producer_line_id = _producer_line_id(cur, worker)
 
         # ROLE_BASED_KG batch va kun-yopish BITTA liniya/sana lockini ishlatadi.
         # Batch lockni birinchi olsa close_day uni kutadi va yangi batchni snapshotga

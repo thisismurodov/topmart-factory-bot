@@ -60,7 +60,8 @@ class ContainerWeightTest(unittest.TestCase):
             );
             CREATE TABLE line_role_config (
                 line_id INTEGER NOT NULL,
-                role TEXT NOT NULL DEFAULT ''
+                role_key TEXT NOT NULL DEFAULT '',
+                pay_mode TEXT NOT NULL DEFAULT 'pooled'
             );
             CREATE TABLE raw_materials (
                 id SERIAL PRIMARY KEY,

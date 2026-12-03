@@ -80,14 +80,25 @@ _CAPTIONS = {
         "metr": "MAHSULOT METRI:", "worker": "KIM ISHLAB CHIQARGANI:",
         "date": "SANA VA SOAT:", "kg_unit": "KG", "metr_unit": "METR",
         "box": "1 quti = {n} dona", "last_box": "oxirgi quti: {n} dona",
+        "pieces": "{n} DONA",
     },
     "ky": {
         "name": "ТОВАРДЫН АТЫ:", "sku": "ТОВАРДЫН SKU:", "kg": "САЛМАГЫ:",
         "metr": "УЗУНДУГУ:", "worker": "ӨНДҮРГӨН:",
         "date": "ДАТАСЫ:", "kg_unit": "КГ", "metr_unit": "МЕТР",
         "box": "1 куту = {n} даана", "last_box": "акыркы куту: {n} даана",
+        "pieces": "{n} ДААНА",
     },
 }
+
+
+def _icon_number(n: int):
+    """Brendli shablon: ikonka o'rnida raqamli doira (①..⑥)."""
+    def draw_icon(d, x, y):
+        cx, cy, r = x + 18, y + 22, 15
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), outline="black", width=3)
+        d.text((cx, cy + 1), str(n), font=_font(18, bold=True), fill="black", anchor="mm")
+    return draw_icon
 
 
 def _brand_phones(brand: dict) -> list[str]:
@@ -359,6 +370,10 @@ def _build_single(
         (_icon_calendar, cap["date"],   dt_txt,          42, 24, 22),
     ]
 
+    if brand:
+        # Diyor standarti (2026-12-03 namunasi): chapda raqamli doiralar.
+        rows = [(_icon_number(i + 1),) + r[1:] for i, r in enumerate(rows)]
+
     row_h = _ROW_H
     y = _ROWS_TOP
     if brand:
@@ -405,12 +420,17 @@ def _build_single(
         if i < len(rows) - 1:
             draw.line((left, y, right, y), fill="black", width=2)
 
-    # Punktir ajratkich
-    dash_y = y + 8
-    x = left
-    while x < right:
-        draw.line((x, dash_y, min(x + 12, right), dash_y), fill="black", width=3)
-        x += 22
+    if brand:
+        # Brendli shablon: oxirgi qator ostida ham yaxlit chiziq.
+        dash_y = y + 2
+        draw.line((left, dash_y, right, dash_y), fill="black", width=3)
+    else:
+        # Punktir ajratkich
+        dash_y = y + 8
+        x = left
+        while x < right:
+            draw.line((x, dash_y, min(x + 12, right), dash_y), fill="black", width=3)
+            x += 22
 
     # Shtrix-kod: faqat persisted fizik-label passport identity.
     bc_content = (barcode_value or "").strip().upper()
@@ -430,6 +450,15 @@ def _build_single(
     draw.text(((left + right) // 2, cap_y), bc_content,
               font=f_cap, fill="black", anchor="ma")
     cap_y += _text_h(draw, bc_content, f_cap) + 8
+
+    if brand:
+        # Namuna: «SKU: PSO-0001 • 1 DONA» — hammasi qalin, qora.
+        n = (in_box if in_box is not None else per_box) if per_box > 1 else 1
+        extra = f"SKU: {sku or '—'}  •  " + cap["pieces"].format(n=n)
+        f_ext = _fit_font(draw, extra, right - left, start=24, minimum=18, bold=True)
+        draw.text(((left + right) // 2, cap_y), extra,
+                  font=f_ext, fill="black", anchor="ma")
+        return img
 
     extra = f"{batch_code} · {unit_num}/{total_units}"
     if per_box > 1:

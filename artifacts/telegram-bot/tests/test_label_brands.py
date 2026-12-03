@@ -14,6 +14,7 @@ import unittest
 from datetime import datetime
 
 import psycopg2
+import zxingcpp
 
 from tests._db_isolation import point_db_to_schema, restore_db_url, schema_url
 from bot import database as db
@@ -49,6 +50,35 @@ class LabelRenderTest(unittest.TestCase):
         b = _build_single(**_ARGS, brand={"name": "X Brend", "phones": "", "language": "zz"})
         self.assertEqual(a.tobytes(), b.tobytes())
         self.assertEqual(set(_CAPTIONS["uz"]), set(_CAPTIONS["ky"]))
+
+
+_DIYOR = {"name": "Diyor Mahsulotlari",
+          "phones": "+998 90 119 00 10\n+998 90 964 40 99", "language": "uz"}
+_NURGAZ = {"name": "Nurg'az", "phones": "+996 776 464 000", "language": "ky"}
+
+
+class BrandedBarcodeDecodeTest(unittest.TestCase):
+    """Mustaqil ZXing decoder brendli etiketkadagi Code 128 ni aynan o'qiydi."""
+
+    def _decode(self, img):
+        res = zxingcpp.read_barcode(img)
+        self.assertIsNotNone(res, "ZXing barcode'ni o'qimadi")
+        self.assertEqual(res.format, zxingcpp.BarcodeFormat.Code128)
+        return res.text
+
+    def test_both_brands_decode_exact_passport(self):
+        for brand in (_DIYOR, _NURGAZ):
+            img = _build_single(**_ARGS, brand=brand)
+            self.assertEqual(self._decode(img), _ARGS["barcode_value"])
+
+    def test_hundred_labels_hundred_unique_decoded_ids(self):
+        tokens = {db._new_label_token() for _ in range(100)}
+        self.assertEqual(len(tokens), 100)
+        decoded = set()
+        for i, tok in enumerate(sorted(tokens), start=1):
+            args = {**_ARGS, "unit_num": i, "total_units": 100, "barcode_value": tok}
+            decoded.add(self._decode(_build_single(**args, brand=_DIYOR)))
+        self.assertEqual(decoded, tokens)
 
 
 class LabelBrandStorageTest(unittest.TestCase):

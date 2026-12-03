@@ -29,7 +29,7 @@ export async function correctC03Weight(req: Request, res: Response): Promise<boo
     }
     const validWeight = (value: unknown) =>
       (typeof value === "string" || typeof value === "number") &&
-      /^\d{1,9}(?:\.\d{1,3})?$/.test(String(value)) && Number.isFinite(Number(value));
+      /^\d{1,9}(?:\.\d{1,4})?$/.test(String(value)) && Number.isFinite(Number(value));
     if (typeof body.product !== "string" || !Number.isSafeInteger(body.qty) || body.qty <= 0 ||
         !validWeight(body.weightKg) || Number(body.weightKg) <= 0 ||
         !validWeight(body.expectedWeightKg)) {
@@ -67,7 +67,7 @@ export async function correctC03Weight(req: Request, res: Response): Promise<boo
       `INSERT INTO stock_movements
          (product,quantity,weight_kg,movement_type,from_warehouse_id,to_warehouse_id,note,created_by,product_type)
        VALUES ($1,0,$2,$3,$4,$5,$6,$7,'finished')`,
-      [body.product, Math.abs(newWeight - oldWeight).toFixed(3), newWeight > oldWeight ? "IN" : "OUT",
+      [body.product, Math.abs(newWeight - oldWeight).toFixed(4), newWeight > oldWeight ? "IN" : "OUT",
         newWeight < oldWeight ? wh.id : null, newWeight > oldWeight ? wh.id : null,
         `C-03 jami kg tuzatish: ${oldWeight} → ${newWeight} kg; ${body.qty} dona o'zgarmadi`,
         req.username],

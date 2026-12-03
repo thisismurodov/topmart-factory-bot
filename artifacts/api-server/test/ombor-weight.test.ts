@@ -304,6 +304,39 @@ describe("Ombor recount (adjust) weight integrity", () => {
       else process.env.WAREHOUSE_BOT_KEY=previous;
     }
   });
+  it("C-03 correction keeps 0.1 g precision (1 dona = 0.0255 kg) and rejects a 5th decimal", async () => {
+    const previous = process.env.WAREHOUSE_BOT_KEY;
+    process.env.WAREHOUSE_BOT_KEY = "test-c03-key";
+    const headers = { "x-warehouse-bot-key": "test-c03-key", "x-telegram-chat-id": "700001" };
+    try {
+      const result = await pool.query("INSERT INTO warehouses(name,location_type) VALUES ('C-03','container') RETURNING id");
+      const c03 = result.rows[0].id;
+      await pool.query("INSERT INTO inventory(warehouse_id,product,quantity,weight_kg) VALUES($1,$2,1,1)", [c03, DONA]);
+      const url = "/dedicated/ombor/adjust";
+      const body = { warehouseId: c03, product: DONA, qty: 1, weightKg: "0.0255", expectedWeightKg: "1" };
+      expect((await post(url, { ...body, weightKg: "0.02555" }, headers)).status).toBe(400);
+      expect((await post(url, { ...body, qty: 2 }, headers)).status).toBe(409);
+      expect((await post(url, body, headers)).status).toBe(200);
+      const stock = await pool.query("SELECT quantity,weight_kg::text w FROM inventory WHERE warehouse_id=$1", [c03]);
+      expect(Number(stock.rows[0].quantity)).toBe(1);
+      expect(stock.rows[0].w).toBe("0.0255");
+      // Previous-kg guard accepts the 4-decimal value as the next expected weight.
+      expect((await post(url, { ...body, weightKg: "0.0256", expectedWeightKg: "0.0255" }, headers)).status).toBe(200);
+      const log = await pool.query(
+        "SELECT weight_kg::text w,movement_type,created_by FROM stock_movements WHERE $1 IN (from_warehouse_id,to_warehouse_id) ORDER BY id",
+        [c03],
+      );
+      expect(log.rows.map((r: any) => [r.w, r.movement_type])).toEqual([["0.9745", "OUT"], ["0.0001", "IN"]]);
+      expect(log.rows[0].created_by).toBe("Test keeper");
+      await pool.query("DELETE FROM stock_movements WHERE $1 IN (from_warehouse_id,to_warehouse_id)", [c03]);
+      await pool.query("DELETE FROM inventory WHERE warehouse_id=$1", [c03]);
+      await pool.query("DELETE FROM warehouses WHERE id=$1", [c03]);
+    } finally {
+      if (previous === undefined) delete process.env.WAREHOUSE_BOT_KEY;
+      else process.env.WAREHOUSE_BOT_KEY = previous;
+    }
+  });
+
   it("dedicated correction verifies key AND role, derives actor, and does not expose sibling routes", async () => {
     const previous = process.env.WAREHOUSE_BOT_KEY;
     process.env.WAREHOUSE_BOT_KEY = "test-only-warehouse-key";

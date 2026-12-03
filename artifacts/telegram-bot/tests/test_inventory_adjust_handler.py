@@ -54,13 +54,26 @@ class AdjustWeightTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("30.6 kg", update.callback_query.edit_message_text.await_args.args[0])
 
     async def test_invalid_weight_stays_on_input_without_calling_api(self):
-        for text in ("-1", "nan", "inf", "0.0255", "wrong"):
+        for text in ("-1", "nan", "inf", "0.02555", "wrong"):
             ctx = self.context()
             self.assertEqual(
                 await inventory.adjust_weight.__wrapped__(self.update(text), ctx),
                 inventory.INV_ADJ_WEIGHT,
             )
             self.assertNotIn("adj_weight", ctx.user_data)
+
+    async def test_single_piece_weight_keeps_tenth_of_gram(self):
+        ctx = self.context()
+        ctx.user_data.update(adj_old_qty=1, adj_qty=1, adj_old_weight=1.0)
+        update = self.update("0,0255")
+        self.assertEqual(await inventory.adjust_weight.__wrapped__(update, ctx), inventory.INV_ADJ_CONFIRM)
+        self.assertIn("0.0255 kg", update.message.reply_text.await_args.args[0])
+        with patch.object(inventory, "get_user_role", return_value=None), \
+             patch.object(inventory, "adjust_inventory", return_value=(True, None)) as api:
+            await inventory.adjust_confirm_cb.__wrapped__(update, ctx)
+        self.assertEqual(api.call_args.kwargs["weight_kg"], 0.0255)
+        self.assertEqual(api.call_args.kwargs["qty"], 1)
+        self.assertEqual(api.call_args.kwargs["expected_weight_kg"], 1.0)
 
     async def test_zero_weight_is_explicit_and_cancel_never_writes(self):
         ctx = self.context()

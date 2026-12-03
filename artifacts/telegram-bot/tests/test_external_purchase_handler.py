@@ -213,6 +213,15 @@ class ExternalPurchaseHandlerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await inventory.external_cost(update, context), inventory.INV_EXT_REFERENCE)
         self.assertEqual(context.user_data["external_purchase"]["total_cost"], "10.2")
 
+    async def test_single_piece_weight_accepts_four_decimals_only(self):
+        context = SimpleNamespace(user_data={"external_purchase": {"quantity": 1}})
+        update = SimpleNamespace(message=_message("0,0255"))
+        self.assertEqual(await inventory.external_weight(update, context), inventory.INV_EXT_COST)
+        self.assertEqual(context.user_data["external_purchase"]["total_weight_kg"], "0.0255")
+        update.message = _message("0.02555")
+        self.assertEqual(await inventory.external_weight(update, context), inventory.INV_EXT_WEIGHT)
+        self.assertIn("4 kasr", update.message.reply_text.await_args.args[0])
+
     async def test_confirm_uses_api_and_never_local_record_movement(self):
         query = SimpleNamespace(
             data="extconfirm:yes",

@@ -323,7 +323,7 @@ describe("Top Mart external purchase receipts", () => {
   it("rejects exponent, blank, overprecision and out-of-range decimal input", async () => {
     for (const [reference, patch] of [
       ["INV-exp", { totalWeightKg: "1e2" }],
-      ["INV-weight-scale", { totalWeightKg: "1.0001" }],
+      ["INV-weight-scale", { totalWeightKg: "1.00001" }],
       ["INV-cost-scale", { totalCost: "1.001" }],
       ["INV-blank", { totalCost: "" }],
       ["INV-limit", { totalWeightKg: "1000000000" }],
@@ -333,6 +333,29 @@ describe("Top Mart external purchase receipts", () => {
       }, warehouseHeaders);
       expect(response.status).toBe(400);
     }
+  });
+
+  it("stores a single 0.0255 kg piece with 0.1 g precision", async () => {
+    const { rows: [p] } = await pool.query(
+      `INSERT INTO products(name,sku,active,in_sales,in_production)
+       VALUES ('Glove','GLOVE',TRUE,TRUE,FALSE) RETURNING id`,
+    );
+    await pool.query(`INSERT INTO distribution.mahsulotlar(nomi,narx,birlik,faol,sku)
+      VALUES ('Glove',100,'dona',1,'GLOVE')`);
+    const response = await request("/topmart/external-purchases", "POST", {
+      ...payload("GLOVE-1"), productId: p.id, quantity: 1, totalWeightKg: "0.0255",
+    }, warehouseHeaders);
+    expect(response.status).toBe(201);
+    expect(response.json.totalWeightKg).toBe("0.0255");
+    const receipt = await pool.query(
+      "SELECT total_weight_kg::text w FROM distribution.topmart_external_purchase_receipts WHERE product_id=$1", [p.id]);
+    expect(receipt.rows.map((r: any) => r.w)).toEqual(["0.0255"]);
+    const stock = (await pool.query("SELECT quantity,weight_kg FROM inventory WHERE product='Glove'")).rows[0];
+    expect(Number(stock.quantity)).toBe(1);
+    expect(Number(stock.weight_kg)).toBe(0.0255);
+    const movement = await pool.query("SELECT weight_kg FROM stock_movements WHERE reference='topmart-external:glove-1'");
+    expect(Number(movement.rows[0].weight_kg)).toBe(0.0255);
+    expect(Number((await pool.query("SELECT weight FROM products WHERE id=$1", [p.id])).rows[0].weight)).toBe(0.0255);
   });
 
   it("uses measured sack weight and cannot replay an old weight over a newer receipt", async () => {

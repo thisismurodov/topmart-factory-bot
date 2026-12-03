@@ -40,7 +40,7 @@ function parseDecimal(value: unknown, scale: number, positive: boolean, label: s
     return `${label} must be ${positive ? "positive" : "nonnegative"}`;
   }
   // NUMERIC(precision, scale): remaining integral digits are precision - scale.
-  if (integer.length > (scale === 3 ? 9 : 12)) return `${label} is too large`;
+  if (integer.length > (scale === 4 ? 9 : 12)) return `${label} is too large`;
   return canonical;
 }
 
@@ -48,7 +48,7 @@ function parseExternalPurchase(body: any): ExternalPurchasePayload | string {
   const productId = Number(body?.productId);
   const supplier = typeof body?.supplier === "string" ? body.supplier.trim() : "";
   const quantity = Number(body?.quantity);
-  const totalWeightKg = parseDecimal(body?.totalWeightKg, 3, true, "Total weight");
+  const totalWeightKg = parseDecimal(body?.totalWeightKg, 4, true, "Total weight");
   const totalCost = parseDecimal(body?.totalCost, 2, false, "Total cost");
   const receiptReference =
     typeof body?.receiptReference === "string" ? body.receiptReference.trim() : "";

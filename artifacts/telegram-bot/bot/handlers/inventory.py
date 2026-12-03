@@ -311,9 +311,9 @@ def _parse_decimal(text: str, *, positive: bool, scale: int) -> str | None:
 
 
 async def external_weight(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
-    weight = _parse_decimal(update.message.text or "", positive=True, scale=3)
+    weight = _parse_decimal(update.message.text or "", positive=True, scale=4)
     if weight is None:
-        await update.message.reply_text("⚠️ Musbat kg kiriting (3 kasr xonasigacha):")
+        await update.message.reply_text("⚠️ Musbat kg kiriting (4 kasr xonasigacha):")
         return INV_EXT_WEIGHT
     state = _external_state(ctx)
     state["total_weight_kg"] = weight
@@ -1270,9 +1270,9 @@ async def adjust_qty(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
 
 @_superadmin_only
 async def adjust_weight(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
-    parsed = _parse_decimal((update.message.text or "").replace(",", "."), positive=False, scale=3)
+    parsed = _parse_decimal((update.message.text or "").replace(",", "."), positive=False, scale=4)
     if parsed is None:
-        await update.message.reply_text("⚠️ 0 yoki musbat kg kiriting (3 kasr xonasigacha):")
+        await update.message.reply_text("⚠️ 0 yoki musbat kg kiriting (4 kasr xonasigacha):")
         return INV_ADJ_WEIGHT
     w = float(parsed)
     ctx.user_data["adj_weight"] = w

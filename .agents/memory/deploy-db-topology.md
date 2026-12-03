@@ -47,3 +47,6 @@ The dev API server (tsx watch) re-runs initDb against RAILWAY_DATABASE_URL on ev
 Railway Postgres is now v18.x; the workspace pg_dump is 16 and refuses newer servers ("server version mismatch"). Working path: `nix-shell -I nixpkgs=channel:nixos-unstable -p postgresql_18 --run 'pg_dump "$RAILWAY_DATABASE_URL" ...'` — the default pinned nixpkgs channel has NO postgresql_18 attribute.
 **Why:** every write-GO on the reset plan requires a fresh pre-write dump; a wrong-major client fails only at run time.
 **How to apply:** verify dumps with `gzip -t` + per-table COPY row counts vs live DB; store under `backups/` (gitignored — prod dumps must never enter git history) with date-stamped names.
+
+**Dev API restart = prod schema write.** The workspace API workflow runs initDb against RAILWAY_DATABASE_URL (prod). Any new CREATE TABLE/seed in init-db.ts lands in prod the moment the dev API restarts (happened 2026-12-03 with label_brands — additive, disclosed).
+**How to apply:** before restarting the dev API with new init-db DDL, tell the user / get GO, or keep DDL additive-only and disclose.

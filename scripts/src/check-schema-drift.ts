@@ -11,6 +11,8 @@ import {
 import {
   adminUsersTable,
   batchesTable,
+  batchLabelBrandsTable,
+  labelBrandsTable,
   customersTable,
   dailyPayrollRunsTable,
   inventoryTable,
@@ -72,6 +74,8 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
 const TABLES = {
   admin_users: adminUsersTable,
   batches: batchesTable,
+  batch_label_brands: batchLabelBrandsTable,
+  label_brands: labelBrandsTable,
   customers: customersTable,
   daily_payroll_runs: dailyPayrollRunsTable,
   inventory: inventoryTable,

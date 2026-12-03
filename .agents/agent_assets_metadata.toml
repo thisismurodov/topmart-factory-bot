@@ -202,3 +202,45 @@ mtime_ms = 1795530831559
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/afe461a8-5d8b-416e-8f4a-a8460de56376/cc655a46-e69a-4351-9109-fdd4b2b98f7a"
 storage_version_token = "1795530862721691"
 content_type = "text/csv"
+
+[[outputs]]
+id = "Zzb1xoJKBByPo9YSo-BI5"
+uri = "file://generated-artifacts/etiketka-oddiy.png"
+type = "image"
+title = "Oddiy etiketka (o‘zgarmagan)"
+description = "Namuna etiketka, 100×80 mm"
+logical_id = "4a93ef34-974d-483c-a88c-8dc04522de31"
+content_hash = "sha256:1c6ad91af46f079524b6345d557229dfccf668dcaed422fa86179280e85e8776"
+size = 52000
+mtime_ms = 1796277303085
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/4a93ef34-974d-483c-a88c-8dc04522de31/141ae60e-83fb-4972-9acb-1939df5b4aad"
+storage_version_token = "1796277851259252"
+content_type = "image/png"
+
+[[outputs]]
+id = "eR4KRKmz4YBKew6G7eOVv"
+uri = "file://generated-artifacts/etiketka-diyor.png"
+type = "image"
+title = "Diyor etiketkasi"
+description = "Namuna etiketka, 100×80 mm"
+logical_id = "0852266b-e0fa-483e-a5a4-4298e61d9a3e"
+content_hash = "sha256:3cf3a31daa7c04ba77ceae31fcf6f12c8eef614154df37931505934277067030"
+size = 59328
+mtime_ms = 1796277303097
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/0852266b-e0fa-483e-a5a4-4298e61d9a3e/e7dbf36e-c7ab-4611-9155-2ba3668a09a7"
+storage_version_token = "1796277852775974"
+content_type = "image/png"
+
+[[outputs]]
+id = "GD2trdlh7UgomwV6GrBgs"
+uri = "file://generated-artifacts/etiketka-nurgaz.png"
+type = "image"
+title = "Nurg‘az etiketkasi (qirg‘izcha)"
+description = "Namuna etiketka, 100×80 mm"
+logical_id = "8dc0024f-68ac-4be7-9e5d-d5a1274febe4"
+content_hash = "sha256:9faa8affcdb8fe43cefa0531693a09f43d233b586bbeb2073482784c9cdb9b3c"
+size = 50645
+mtime_ms = 1796277315581
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:ca84da3f-7711-4247-8a88-bb50ee21e7d2/8dc0024f-68ac-4be7-9e5d-d5a1274febe4/f9515649-73a8-40cb-96af-fd786aa7b569"
+storage_version_token = "1796277854318623"
+content_type = "image/png"

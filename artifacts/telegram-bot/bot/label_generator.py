@@ -69,6 +69,31 @@ _PAD           = 30          # ramka ichidagi bo'sh joy
 _ROW_H         = 70
 _ROWS_TOP      = 24
 
+# Brendli etiketka: tepada brend tasmasi, qatorlar biroz zichroq.
+_BRAND_H       = 70
+_BRAND_ROW_H   = 58
+
+# Maydon nomlari tili bo'yicha. Mahsulot nomi va ishchi ismi tarjima qilinmaydi.
+_CAPTIONS = {
+    "uz": {
+        "name": "MAHSULOT NOMI:", "sku": "MAHSULOT SKU:", "kg": "MAHSULOT KG:",
+        "metr": "MAHSULOT METRI:", "worker": "KIM ISHLAB CHIQARGANI:",
+        "date": "SANA VA SOAT:", "kg_unit": "KG", "metr_unit": "METR",
+        "box": "1 quti = {n} dona", "last_box": "oxirgi quti: {n} dona",
+    },
+    "ky": {
+        "name": "ТОВАРДЫН АТЫ:", "sku": "ТОВАРДЫН SKU:", "kg": "САЛМАГЫ:",
+        "metr": "УЗУНДУГУ:", "worker": "ӨНДҮРГӨН:",
+        "date": "ДАТАСЫ:", "kg_unit": "КГ", "metr_unit": "МЕТР",
+        "box": "1 куту = {n} даана", "last_box": "акыркы куту: {n} даана",
+    },
+}
+
+
+def _brand_phones(brand: dict) -> list[str]:
+    return [p.strip() for p in str(brand.get("phones") or "").splitlines() if p.strip()]
+
+
 _METR_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:metr|метр)", re.IGNORECASE)
 
 
@@ -294,6 +319,7 @@ def _build_single(
     metr: float | None = None,
     in_box: int | None = None,
     barcode_value: str = "",
+    brand: dict | None = None,
 ) -> Image.Image:
     img  = Image.new("RGB", (LABEL_W, LABEL_H), "white")
     draw = ImageDraw.Draw(img)
@@ -316,25 +342,48 @@ def _build_single(
     if metr is None or metr <= 0:
         metr = extract_metr(product)
 
+    cap = _CAPTIONS.get((brand or {}).get("language") or "uz", _CAPTIONS["uz"])
+
     # Qiymatlar
-    kg_txt   = f"{_num(unit_weight)} KG" if unit_weight > 0 else "—"
-    metr_txt = f"{_num(metr)} METR" if metr is not None else "—"
+    kg_txt   = f"{_num(unit_weight)} {cap['kg_unit']}" if unit_weight > 0 else "—"
+    metr_txt = f"{_num(metr)} {cap['metr_unit']}" if metr is not None else "—"
     dt_txt   = f"{ts:%d.%m.%Y}  {ts:%H:%M}"
 
     rows = [
-        (_icon_cube,     "MAHSULOT NOMI:",         product.upper(), 44, 30, 27),
-        (_icon_tag,      "MAHSULOT SKU:",          sku or "—",      42, 24, 22),
+        (_icon_cube,     cap["name"],   product.upper(), 44, 30, 27),
+        (_icon_tag,      cap["sku"],    sku or "—",      42, 24, 22),
         (lambda d, x, y: _icon_kg(d, x, y, _font),
-                         "MAHSULOT KG:",           kg_txt,          42, 24, 22),
-        (_icon_ruler,    "MAHSULOT METRI:",        metr_txt,        42, 24, 22),
-        (_icon_person,   "KIM ISHLAB CHIQARGANI:", worker.upper(),  42, 24, 22),
-        (_icon_calendar, "SANA VA SOAT:",          dt_txt,          42, 24, 22),
+                         cap["kg"],     kg_txt,          42, 24, 22),
+        (_icon_ruler,    cap["metr"],   metr_txt,        42, 24, 22),
+        (_icon_person,   cap["worker"], worker.upper(),  42, 24, 22),
+        (_icon_calendar, cap["date"],   dt_txt,          42, 24, 22),
     ]
 
-    F_LABEL = _font(28, bold=True)
+    row_h = _ROW_H
     y = _ROWS_TOP
+    if brand:
+        # Brend tasmasi: chapda nom, o'ngda telefonlar; pastida chiziq.
+        row_h = _BRAND_ROW_H
+        phones = _brand_phones(brand)
+        f_ph = _font(22, bold=True)
+        ph_w = max((_text_w(draw, p, f_ph) for p in phones), default=0)
+        name_txt = str(brand["name"]).upper()
+        name_max = right - left - ph_w - (24 if phones else 0)
+        f_name = _fit_font(draw, name_txt, name_max, start=40, minimum=22, bold=True)
+        cy = y + _BRAND_H // 2
+        draw.text((left, cy), _ellipsize(draw, name_txt, f_name, name_max),
+                  font=f_name, fill="black", anchor="lm")
+        if phones:
+            lh = 26
+            y0 = cy - lh * (len(phones) - 1) // 2
+            for j, ph in enumerate(phones[:2]):
+                draw.text((right, y0 + j * lh), ph, font=f_ph, fill="black", anchor="rm")
+        y += _BRAND_H
+        draw.line((left, y, right, y), fill="black", width=3)
+
+    F_LABEL = _font(28, bold=True)
     for i, (icon_fn, label, value, v_start, v_min, v_wrap) in enumerate(rows):
-        cy = y + _ROW_H // 2
+        cy = y + row_h // 2
         icon_fn(draw, icon_x, cy - 22)
         draw.text((label_x, cy), label, font=F_LABEL, fill="black", anchor="lm")
 
@@ -352,7 +401,7 @@ def _build_single(
                 draw.text((value_rx, y0 + j * lh), ln, font=f,
                           fill="black", anchor="rm")
 
-        y += _ROW_H
+        y += row_h
         if i < len(rows) - 1:
             draw.line((left, y, right, y), fill="black", width=2)
 
@@ -386,9 +435,9 @@ def _build_single(
     if per_box > 1:
         n = in_box if in_box is not None else per_box
         if n == per_box:
-            extra += f" · 1 quti = {per_box} dona"
+            extra += " · " + cap["box"].format(n=per_box)
         else:
-            extra += f" · oxirgi quti: {n} dona"
+            extra += " · " + cap["last_box"].format(n=n)
     f_ext = _fit_font(draw, extra, right - left, start=24, minimum=18)
     draw.text(((left + right) // 2, cap_y), extra,
               font=f_ext, fill="#222222", anchor="ma")
@@ -453,6 +502,7 @@ def generate_batch_session_pdf(
     worker: str,
     items: list[dict],
     created_at: datetime | None = None,
+    brand: dict | None = None,
 ) -> io.BytesIO:
     """Bitta batch_code ostidagi BARCHA mahsulotlar uchun yagona PDF.
     pieces_per_box > 1 bo'lsa: N/M = quti raqami, og'irlik = quti og'irligi.
@@ -518,6 +568,7 @@ def generate_batch_session_pdf(
                 metr=label_metr,
                 in_box=in_box,
                 barcode_value=str(label.get("barcode_value") or ""),
+                brand=brand,
             ))
 
     return _render_pages(pages)

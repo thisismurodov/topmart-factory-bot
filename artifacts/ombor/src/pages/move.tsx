@@ -24,6 +24,25 @@ type Line = { product: Prod; quantity: string; weightKg: string | null };
 type Avail = { quantity: number; weightKg: number };
 
 const EPS = 0.0005;
+
+/** Savat qoralamasi: Mini App boshqa sahifaga o'tsa (masalan, xom ashyo chiqimi maqsadi) yoki
+ *  qayta yuklansa ham savat yo'qolmasin. Faqat shu Telegram oynasi uchun (sessionStorage). */
+type Draft = { fromId: number | null; toId: number | null; lines: Line[]; note: string };
+const draftKey = (t: MoveType) => 'ombor-move-draft:' + t;
+function loadDraft(t: MoveType): Draft | null {
+  try {
+    const raw = sessionStorage.getItem(draftKey(t));
+    const d = raw ? (JSON.parse(raw) as Draft) : null;
+    return d && Array.isArray(d.lines) ? d : null;
+  } catch { return null; }
+}
+function saveDraft(t: MoveType, d: Draft) {
+  try {
+    if (d.lines.length === 0 && d.fromId == null && d.toId == null) sessionStorage.removeItem(draftKey(t));
+    else sessionStorage.setItem(draftKey(t), JSON.stringify(d));
+  } catch { /* ignore */ }
+}
+const clearDraft = (t: MoveType) => { try { sessionStorage.removeItem(draftKey(t)); } catch { /* ignore */ } };
 const kindToType: Record<string, string> = { RAW_MATERIAL: 'raw', SEMI_FINISHED: 'pre-finished' };
 
 export default function MovePage() {
@@ -41,13 +60,21 @@ function MoveFlow({ type }: { type: MoveType }) {
   const needTo = type !== 'OUT';
   const [, navigate] = useLocation();
   // «Chiqim → Transfer» dan kelganda manba joy oldindan tanlangan bo'ladi.
-  const preFrom = Number(new URLSearchParams(useSearch()).get('from'));
-  const [fromId, setFromId] = useState<number | null>(type === 'TRANSFER' && preFrom > 0 ? preFrom : null);
-  const [toId, setToId] = useState<number | null>(null);
-  const [lines, setLines] = useState<Line[]>([]);
+  const search = new URLSearchParams(useSearch());
+  const preFrom = type === 'TRANSFER' ? Number(search.get('from')) : 0;
+  const preProduct = type === 'TRANSFER' ? Number(search.get('p')) : 0;
+  // Qoralama tiklanadi; «Chiqim → Transfer» boshqa joydan kelsa — o'sha joy uchun yangi savat.
+  const [draft] = useState(() => {
+    const d = loadDraft(type);
+    return d && (!(preFrom > 0) || d.fromId === preFrom) ? d : null;
+  });
+  const [fromId, setFromId] = useState<number | null>(preFrom > 0 ? preFrom : draft?.fromId ?? null);
+  const [toId, setToId] = useState<number | null>(draft?.toId ?? null);
+  const [lines, setLines] = useState<Line[]>(draft?.lines ?? []);
   const [editing, setEditing] = useState<Prod | null>(null);
   const [term, setTerm] = useState('');
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(draft?.note ?? '');
+  useEffect(() => { saveDraft(type, { fromId, toId, lines, note }); }, [type, fromId, toId, lines, note]);
   const [review, setReview] = useState(false);
   const [confirming, setConfirming] = useState(false);
   // iOS/Telegram'da «Saqlash»ga bosilgan o'sha teginish ochilgan oynadagi «Tasdiqlash»ga ham
@@ -102,6 +129,15 @@ function MoveFlow({ type }: { type: MoveType }) {
 
   const reset = () => { setLines([]); setOpId(newOpId()); setResult(null); setReview(false); setNote(''); setSent(null); mut.reset(); };
 
+  // «Chiqim → Transfer» dan tanlangan mahsulot: savat ochilganda miqdor oynasi darrov chiqadi.
+  const [prePicked, setPrePicked] = useState(false);
+  useEffect(() => {
+    if (prePicked || !(preProduct > 0) || !stock.data) return;
+    setPrePicked(true);
+    const p = candidates.find((c) => c.id === preProduct);
+    if (p && !lines.some((l) => l.product.id === p.id)) setEditing(p);
+  }, [prePicked, preProduct, stock.data, candidates, lines]);
+
   const submit = () => {
     if (mut.isPending) return;
     haptic();
@@ -117,6 +153,7 @@ function MoveFlow({ type }: { type: MoveType }) {
       onSuccess: (r) => {
         setSent(null);
         setResult(r);
+        clearDraft(type);
         void qc.invalidateQueries({ queryKey: getGetOmborAppStockQueryKey() });
         void qc.invalidateQueries({ queryKey: getGetOmborAppMovementsQueryKey().slice(0, 1) });
       },
@@ -234,35 +271,42 @@ function MoveFlow({ type }: { type: MoveType }) {
     <div className="screen pb-16">
       <Header type={type} />
       {locLine}
-      {editing ? (
+      {editing && (
         <LineEditor key={editing.id} type={type} product={editing}
           initial={lines.find((l) => l.product.id === editing.id)}
           avail={type === 'IN' ? undefined : srcAvail.get(editing.id) ?? { quantity: 0, weightKg: 0 }}
           atDest={type === 'IN' ? dstAvail.get(editing.id) : undefined}
           onCancel={() => setEditing(null)}
-          onSave={(line) => { changeLines((ls) => [...ls.filter((l) => l.product.id !== line.product.id), line]); setEditing(null); setTerm(''); haptic(); }} />
-      ) : (
+          onSave={(line) => {
+            // Yangi qator savat oxiriga; tahrirlangan qator o'z joyida qoladi.
+            changeLines((ls) => ls.some((l) => l.product.id === line.product.id)
+              ? ls.map((l) => (l.product.id === line.product.id ? line : l)) : [...ls, line]);
+            setEditing(null); setTerm(''); haptic();
+          }} />
+      )}
+      {lines.length > 0 && (
         <>
-          {lines.length > 0 && (
-            <>
-              <SectionLabel right={lines.length + ' qator'}>Savat</SectionLabel>
-              <Panel>
-                {lines.map((l) => (
-                  <div key={l.product.id} className="flex items-center gap-2 px-3.5 py-2" data-testid={'basket-line-' + l.product.id}>
-                    <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditing(l.product)}>
-                      <span className="block truncate text-[14.5px] font-semibold">{l.product.name}</span>
-                      <span className="num text-[12.5px] text-muted-foreground">{lineText(l)}</span>
-                    </button>
-                    <button type="button" aria-label="Tahrirlash" onClick={() => setEditing(l.product)} className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground active:bg-muted"><Pencil className="h-4 w-4" /></button>
-                    <button type="button" aria-label="O'chirish" data-testid={'button-remove-' + l.product.id}
-                      onClick={() => changeLines((ls) => ls.filter((x) => x.product.id !== l.product.id))}
-                      className="grid h-9 w-9 place-items-center rounded-lg text-destructive active:bg-destructive/10"><Trash2 className="h-4 w-4" /></button>
-                  </div>
-                ))}
-              </Panel>
-            </>
-          )}
-          <SectionLabel>{type === 'IN' ? 'Mahsulot qo\u2018shish' : from?.name + ' dagi qoldiq'}</SectionLabel>
+          <SectionLabel right={lines.length + ' qator'}>Savat</SectionLabel>
+          <Panel>
+            {lines.map((l) => (
+              <div key={l.product.id} className={cn('flex items-center gap-2 px-3.5 py-2', editing?.id === l.product.id && 'bg-primary/5')} data-testid={'basket-line-' + l.product.id}>
+                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => { setEditing(l.product); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+                  <span className="block truncate text-[14.5px] font-semibold">{l.product.name}</span>
+                  <span className="num text-[12.5px] text-muted-foreground">{lineText(l)}</span>
+                </button>
+                <button type="button" aria-label="Tahrirlash" onClick={() => { setEditing(l.product); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground active:bg-muted"><Pencil className="h-4 w-4" /></button>
+                <button type="button" aria-label="O'chirish" data-testid={'button-remove-' + l.product.id}
+                  onClick={() => { if (editing?.id === l.product.id) setEditing(null); changeLines((ls) => ls.filter((x) => x.product.id !== l.product.id)); }}
+                  className="grid h-9 w-9 place-items-center rounded-lg text-destructive active:bg-destructive/10"><Trash2 className="h-4 w-4" /></button>
+              </div>
+            ))}
+          </Panel>
+        </>
+      )}
+      {!editing && (
+        <>
+          <SectionLabel>{lines.length > 0 ? (type === 'IN' ? 'Yana mahsulot qo\u2018shish' : 'Yana qo\u2018shish \u2014 ' + from?.name + ' dagi qoldiq')
+            : type === 'IN' ? 'Mahsulot qo\u2018shish' : from?.name + ' dagi qoldiq'}</SectionLabel>
           <SearchBox value={term} onChange={setTerm} placeholder="Nom yoki SKU" testId="input-search-product" />
           <div className="mt-2">
             {type === 'IN' && catalog.isPending ? <ListSkeleton rows={5} />
@@ -279,7 +323,7 @@ function MoveFlow({ type }: { type: MoveType }) {
                           haptic();
                           // Xom ashyo / yarim tayyor chiqimi: avval maqsad (ishlab chiqarish / sotuv / transfer).
                           if (type === 'OUT' && isProductionKind(p.productType)) navigate(`/amal/chiqim/maqsad?wh=${fromId}&p=${p.id}`);
-                          else setEditing(p);
+                          else { setEditing(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }
                         }}
                         className="rise flex w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-muted/70">
                         <span className="min-w-0 flex-1">

@@ -167,7 +167,7 @@ function IssueFlow({ whId, productId }: { whId: number; productId: number }) {
       P.includes('SALE') && { key: 's', title: 'Sotuv', sub: isAdmin ? 'Savdo bo‘limida rasmiylashtiriladi' : 'Savdo uchun ruxsat yo‘q', Icon: Banknote,
         go: () => isAdmin && navigate('/savdo/yangi') },
       P.includes('TRANSFER') && { key: 't', title: 'Transfer', sub: 'Boshqa joyga o‘tkazish', Icon: ArrowLeftRight,
-        go: () => navigate('/amal/otkazish?from=' + whId) },
+        go: () => navigate('/amal/otkazish?from=' + whId + '&p=' + productId) },
     ].filter(Boolean) as Array<{ key: string; title: string; sub: string; Icon: typeof Factory; go: () => void }>;
     return (
       <div className="screen">
@@ -187,6 +187,8 @@ function IssueFlow({ whId, productId }: { whId: number; productId: number }) {
             ))}
           </div>
         )}
+        <button type="button" onClick={() => window.history.back()} data-testid="button-purpose-back"
+          className="mt-3 w-full py-2 text-[13.5px] font-semibold text-muted-foreground">Ortga — savatga qaytish</button>
       </div>
     );
   }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
-import { Trash2, UserPlus, UserRound, ChevronRight, AlertTriangle, Store } from 'lucide-react';
+import { Trash2, Plus, UserPlus, UserRound, ChevronRight, AlertTriangle, Store } from 'lucide-react';
 import {
   useGetOmborAppSalesCatalog, getGetOmborAppSalesCatalogQueryKey,
   useGetOmborAppSaleCustomers, getGetOmborAppSaleCustomersQueryKey,
@@ -291,7 +291,7 @@ function Basket({ customer, onChangeCustomer, onNew }: { customer: OmborAppSaleC
 
       {!locked && !review && (
         <>
-          <SectionLabel>Mahsulot qo‘shish</SectionLabel>
+          <SectionLabel right={lines.length > 0 ? 'bir nechta tanlash mumkin' : undefined}>{lines.length > 0 ? 'Yana mahsulot qo‘shish' : 'Mahsulot qo‘shish'}</SectionLabel>
           <SearchBox value={term} onChange={setTerm} placeholder="Mahsulot nomi yoki kodi" testId="input-sale-product-search" />
           <div className="mt-2">
             {catalog.isPending ? <ListSkeleton rows={5} /> : catalog.isError ? <InlineError onRetry={() => catalog.refetch()} retrying={catalog.isFetching} /> :
@@ -326,6 +326,12 @@ function Basket({ customer, onChangeCustomer, onNew }: { customer: OmborAppSaleC
 
       {review && (
         <>
+          {!locked && (
+            <button type="button" onClick={() => { haptic(); setReview(false); }} data-testid="button-sale-add-more"
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-primary/50 px-3.5 py-3 text-[14px] font-semibold text-primary active:bg-primary/5">
+              <Plus className="h-4 w-4" /> Yana mahsulot qo‘shish
+            </button>
+          )}
           <SectionLabel>To‘lov</SectionLabel>
           {tm ? (
             <div className="rounded-xl border border-primary/40 bg-primary/5 px-3.5 py-3 text-[13.5px]" data-testid="note-topmart-sale">

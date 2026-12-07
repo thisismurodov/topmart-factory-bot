@@ -15,6 +15,7 @@ import Sales from "@/pages/sales";
 import Inventory from "@/pages/inventory";
 import IshJarayoni from "@/pages/ish-jarayoni";
 import FlowMapPage from "@/pages/flow-map";
+import YardPage from "@/pages/yard";
 import ProductionOrdersPage from "@/pages/production-orders";
 import Debts from "@/pages/debts";
 import Reports from "@/pages/reports";
@@ -81,6 +82,7 @@ function Router() {
             <Route path="/customers" component={Customers} />
             <Route path="/sales" component={Sales} />
             <Route path="/inventory" component={Inventory} />
+            <Route path="/hovli" component={YardPage} />
             <Route path="/ish-jarayoni" component={IshJarayoni} />
             <Route path="/flow-map" component={FlowMapPage} />
             <Route path="/production-orders" component={ProductionOrdersPage} />

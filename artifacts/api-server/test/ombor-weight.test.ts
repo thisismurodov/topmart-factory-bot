@@ -81,6 +81,7 @@ beforeAll(async () => {
     CREATE TABLE user_roles (chat_id BIGINT PRIMARY KEY, worker_name TEXT, role TEXT);
     INSERT INTO user_roles VALUES (700001,'Test keeper','omborchi'),(700002,'Test worker','worker');
     CREATE TABLE products (
+      id SERIAL UNIQUE,
       cost_price NUMERIC(12,2) NOT NULL DEFAULT 0,
       name TEXT PRIMARY KEY,
       unit_type TEXT NOT NULL DEFAULT 'dona',
@@ -119,6 +120,12 @@ beforeAll(async () => {
       product_type TEXT NOT NULL DEFAULT 'finished',
       weight_kg NUMERIC,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE product_images (
+      product_id INTEGER PRIMARY KEY,
+      object_path TEXT NOT NULL,
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
 

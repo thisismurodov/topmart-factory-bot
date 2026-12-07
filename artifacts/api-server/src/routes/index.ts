@@ -3,6 +3,8 @@ import { requireAuth } from "../middleware/requireAuth";
 import { requireAuthOrInternalKey } from "../middleware/requireAuthOrInternalKey";
 import { requireAuthOrWarehouseBotKey } from "../middleware/requireAuthOrWarehouseBotKey";
 import healthRouter from "./health";
+import storagePublicRouter, { storageUploadRouter } from "./storage";
+import productImagesRouter from "./product-images";
 import authRouter from "./auth";
 import aiRouter from "./ai";
 import dashboardRouter from "./dashboard";
@@ -49,6 +51,7 @@ const router: IRouter = Router();
 
 // ── Public routes (no auth required) ─────────────────────────────────────────
 router.use(healthRouter);
+router.use(storagePublicRouter);
 router.use(authRouter);
 
 // ── Field Assistant (delivery agent Mini App) — Telegram initData auth ────────
@@ -105,6 +108,8 @@ router.use(requireAuthOrInternalKey, distributionSuggestionsRouter);
 // ── Auth wall: everything below requires a valid session ──────────────────────
 router.use(requireAuth);
 
+router.use(storageUploadRouter);
+router.use(productImagesRouter);
 router.use(dashboardRouter);
 router.use(batchesRouter);
 router.use(productionLabelsRouter);

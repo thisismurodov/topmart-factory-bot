@@ -410,3 +410,17 @@
   70% { box-shadow: 0 0 0 12px rgba(37, 99, 235, 0); }
   100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
 }
+
+/* ── Hovli sahnasi ─────────────────────────────────────────────── */
+@keyframes yard-cloud-drift {
+  0%   { transform: translateX(-40px); }
+  50%  { transform: translateX(60px); }
+  100% { transform: translateX(-40px); }
+}
+.yard-clouds { animation: yard-cloud-drift 60s ease-in-out infinite; }
+.yard-slot { transition: transform 220ms ease, opacity 400ms ease; transform-box: fill-box; transform-origin: 50% 100%; }
+.yard-slot:hover, .yard-slot:focus-visible { transform: translateY(-3px); }
+@media (prefers-reduced-motion: reduce) {
+  .yard-clouds { animation: none; }
+  .yard-slot:hover, .yard-slot:focus-visible { transform: none; }
+}

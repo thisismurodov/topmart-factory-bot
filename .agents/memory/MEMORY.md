@@ -90,3 +90,4 @@
 - [Strupa bo'limi](strupa-department.md) — individual 3000/kg; Dildora 1/2 must register one at a time, then --add-worker.
 - [Legacy BOM ghost rows](legacy-bom-ghost-rows.md) — API boot backfill added fake Babin OUT rows post-cutover; guarded 12-07; release branches must keep guard.
 - [C-25 Kurtka ip va tara](c25-kurtka-tara.md) — C-25 ip brutto (tara 0.2 kg) saqlanadi; chiqimda tara soni majburiy, sof yoziladi.
+- [Hovli yard page](yard-page.md) — owner's yard layout, green/daytime brief; product_images API-only + App Storage (Replit-only); ombor tests need it.

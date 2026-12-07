@@ -1,3 +1,4 @@
+import { productImageUrl } from "./product-images";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { pool } from "@workspace/db";
 import { getUsdToUzsRate } from "../lib/exchangeRate";
@@ -181,10 +182,12 @@ router.get("/ombor/containers/:id/items", async (req, res): Promise<void> => {
   const [itemsRes, wRes] = await Promise.all([
     pool.query(`
       SELECT i.id, i.product, i.quantity, i.product_type, i.updated_at,
-             p.unit_type, p.default_sale_price, p.currency_type,
+             p.id AS product_id, p.unit_type, p.default_sale_price, p.currency_type,
+             pi.object_path AS image_path,
              COALESCE(i.weight_kg, 0)::numeric AS weight_kg
       FROM ${inv} i
       LEFT JOIN products p ON p.name = i.product
+      LEFT JOIN product_images pi ON pi.product_id = p.id
       WHERE i.warehouse_id = $1 AND (i.quantity > 0 OR COALESCE(i.weight_kg, 0) > 0)
       ORDER BY i.product
     `, [id]),
@@ -215,6 +218,8 @@ router.get("/ombor/containers/:id/items", async (req, res): Promise<void> => {
       return {
         id:            r.id,
         product:       r.product,
+        productId:     r.product_id == null ? null : Number(r.product_id),
+        imageUrl:      productImageUrl(r.image_path),
         quantity:      qty,
         weightKg,
         productType:   r.product_type || "finished",
@@ -732,6 +737,7 @@ router.get("/ombor/movements", async (req, res): Promise<void> => {
 
   const { rows } = await pool.query(
     `SELECT sm.id, sm.product, sm.quantity, sm.movement_type, sm.product_type,
+            sm.weight_kg, sm.reason, sm.to_warehouse_id,
             sm.from_warehouse_id, fw.name AS from_warehouse, tw.name AS to_warehouse,
             sm.note, sm.created_by, sm.created_at
      FROM stock_movements sm
@@ -836,8 +842,12 @@ router.get("/ombor/movements", async (req, res): Promise<void> => {
     id:            r.id,
     product:       r.product,
     quantity:      Number(r.quantity),
+    weightKg:      r.weight_kg == null ? null : Number(r.weight_kg),
+    reason:        r.reason ?? null,
     movementType:  r.movement_type,
     productType:   r.product_type || "finished",
+    fromWarehouseId: r.from_warehouse_id ?? null,
+    toWarehouseId: r.to_warehouse_id ?? null,
     fromWarehouse: r.from_warehouse ?? null,
     toWarehouse:   r.to_warehouse ?? null,
     note:          r.note || "",

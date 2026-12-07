@@ -1102,6 +1102,17 @@ async function initDbOnClient(): Promise<void> {
     )
   `);
 
+  // ── Mahsulot rasmlari (dashboard «Hovli» va mahsulot profili) ─────────────
+  // Faqat API yozadi; fayl baytlari App Storage'da, bu yerda faqat ob'ekt yo'li.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS product_images (
+      product_id  INTEGER PRIMARY KEY,
+      object_path TEXT NOT NULL CHECK (object_path LIKE '/objects/%'),
+      updated_by  TEXT,
+      updated_at  TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+    )
+  `);
+
   // ── Etiketka brendlari ──────────────────────────────────────────────────
   // Kanonik DDL bot database.py init_db + Drizzle label_brands.ts bilan bir xil.
   // «Oddiy» etiketka brendsiz — ro'yxatda yozuv yo'q.

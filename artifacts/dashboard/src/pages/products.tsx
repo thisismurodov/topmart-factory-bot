@@ -1,3 +1,4 @@
+import { ProductImageField } from "@/components/ProductImageField";
 import { authFetch } from "@/App";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -929,6 +930,8 @@ function ProductDialog({
           <DialogTitle>{isEdit ? "Mahsulotni tahrirlash" : "Yangi mahsulot"}</DialogTitle>
           {isEdit && <DialogDescription>{product!.name}</DialogDescription>}
         </DialogHeader>
+
+        {isEdit && <ProductImageField productId={product!.id} />}
 
         {isEdit && (
           <div className="flex gap-1 border-b">

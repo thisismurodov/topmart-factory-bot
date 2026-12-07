@@ -92,8 +92,8 @@ export function YardGlassPanel({
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
       onClick={(e) => e.stopPropagation()}
       className={
-        "absolute z-20 flex flex-col overflow-hidden rounded-3xl border border-white/50 bg-white/45 text-slate-900 shadow-[0_20px_60px_-15px_rgba(10,40,20,0.45)] backdrop-blur-2xl backdrop-saturate-150 " +
-        (side === "right" ? "right-4 top-4 bottom-4 w-[min(400px,42%)]" : "inset-x-2 bottom-2 max-h-[62%]")
+        "z-20 flex flex-col overflow-hidden rounded-3xl border border-white/50 bg-white/45 text-slate-900 shadow-[0_20px_60px_-15px_rgba(10,40,20,0.45)] backdrop-blur-2xl backdrop-saturate-150 " +
+        (side === "right" ? "absolute right-4 top-4 bottom-4 w-[min(400px,42%)]" : "relative w-full max-h-[75vh] bg-gradient-to-b from-emerald-50/90 to-white/80")
       }
       data-testid="yard-glass-panel"
     >

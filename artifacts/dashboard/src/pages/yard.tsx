@@ -130,8 +130,12 @@ export default function YardPage() {
 
       <div
         ref={stageRef}
-        className="relative w-full overflow-hidden rounded-3xl bg-sky-400 shadow-[0_30px_60px_-30px_rgba(10,60,30,0.5)] ring-1 ring-black/5"
-        style={{ height: wide ? "min(72vh, 720px)" : "70vh" }}
+        className="relative w-full overflow-hidden rounded-3xl bg-[#2a2c40] shadow-[0_30px_60px_-30px_rgba(10,20,40,0.6)] ring-1 ring-black/5"
+        style={
+          wide
+            ? { aspectRatio: "2 / 1", maxHeight: "78vh" }
+            : { aspectRatio: "2 / 1" }
+        }
       >
         <YardScene view={view} stockByName={byName} selected={selected} onSelect={setSelected} />
 
@@ -152,17 +156,30 @@ export default function YardPage() {
         )}
 
         <AnimatePresence>
-          {selected && (
+          {selected && wide && (
             <YardGlassPanel
               key={selected}
               warehouseId={sel?.id ?? null}
               name={selected}
               onClose={() => setSelected(null)}
-              side={wide ? "right" : "bottom"}
+              side="right"
             />
           )}
         </AnimatePresence>
       </div>
+
+      {/* Telefonda panel sahna ostida — konteyner yopilib qolmasin */}
+      <AnimatePresence>
+        {selected && !wide && (
+          <YardGlassPanel
+            key={selected}
+            warehouseId={sel?.id ?? null}
+            name={selected}
+            onClose={() => setSelected(null)}
+            side="bottom"
+          />
+        )}
+      </AnimatePresence>
 
       {unplaced.length > 0 && (
         <div className="rounded-2xl border bg-card p-4">

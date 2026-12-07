@@ -1006,9 +1006,17 @@ async function initDbOnClient(): Promise<void> {
   const backfillTables = await pool.query(`
     SELECT to_regclass('public.batches')           AS b,
            to_regclass('public.product_materials') AS pm,
-           to_regclass('public.raw_materials')     AS rm
+           to_regclass('public.raw_materials')     AS rm,
+           to_regclass('public.migration_runs')    AS mr
   `);
-  if (backfillTables.rows[0].b && backfillTables.rows[0].pm && backfillTables.rows[0].rm) {
+  // Cutoverdan keyin (99_complete) eski BOM sarfi umuman yo'q: partiya sarfi
+  // faqat product_recipes orqali bo'lim joyidan. Bu backfill keyin ishlasa,
+  // yangi partiyalarga qoldiqqa ta'sirsiz soxta «Ishlab chiqarish:» OUT
+  // qatorlarini qo'shib, chiqimlar tarixini buzardi — shuning uchun o'tkaziladi.
+  const cutoverDone = backfillTables.rows[0].mr
+    ? (await pool.query(`SELECT 1 FROM migration_runs WHERE step = '99_complete'`)).rows.length > 0
+    : false;
+  if (!cutoverDone && backfillTables.rows[0].b && backfillTables.rows[0].pm && backfillTables.rows[0].rm) {
     // Init allaqachon bitta ajratilgan ulanishda — tranzaksiya shu ulanishda.
     const client = pool;
     try {

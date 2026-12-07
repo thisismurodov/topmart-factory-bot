@@ -88,3 +88,4 @@
 - [Vehicle loading-cart drafts](vehicle-handoff-drafts.md) — DM-001 cart = server draft per operator; create only with saved draft key, under draft row lock.
 - [Ishchi narxi 0 qoidasi](zero-worker-rate.md) — rate=0 bo'lsa maosh jim 0 bo'lardi; bot+API egizak SQL, bot ogohlantirib tasdiq so'raydi.
 - [Strupa bo'limi](strupa-department.md) — individual 3000/kg; Dildora 1/2 must register one at a time, then --add-worker.
+- [Legacy BOM ghost rows](legacy-bom-ghost-rows.md) — API boot backfill added fake Babin OUT rows post-cutover; guarded 12-07; release branches must keep guard.

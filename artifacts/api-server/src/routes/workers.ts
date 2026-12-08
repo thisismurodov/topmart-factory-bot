@@ -111,6 +111,18 @@ router.put("/workers/update", async (req, res): Promise<void> => {
         "UPDATE packer_product_assignments SET packer_name = $1 WHERE packer_name = $2",
         [newName, currentName]
       );
+      // Bo'lim a'zoligi va maosh tarixi ham ism bo'yicha — aks holda ishchi bo'limdan
+      // uziladi (pooled maosh unga bo'linmaydi) va eski maosh yozuvlari eski ismda qoladi.
+      // production_labels.worker_name ataylab o'zgarmaydi: bosilgan etiketka pasporti o'zgarmas.
+      await client.query("UPDATE production_line_workers SET worker_name = $1 WHERE worker_name = $2", [
+        newName,
+        currentName,
+      ]);
+      await client.query("UPDATE salary_entries SET worker = $1 WHERE worker = $2", [newName, currentName]);
+      await client.query("UPDATE kg_payroll_workers SET worker_name = $1 WHERE worker_name = $2", [
+        newName,
+        currentName,
+      ]);
       await client.query("UPDATE stock_movements SET created_by = $1 WHERE created_by = $2", [
         newName,
         currentName,

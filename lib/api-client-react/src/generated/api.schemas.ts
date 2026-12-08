@@ -60,6 +60,8 @@ export interface OmborAppSaleProduct {
   tiers: OmborAppSaleTier[];
   /** Sellable stock (pieces or kg) outside C-03, vehicles and department locations */
   available: number;
+  /** kg products only: sellable bag/tara count in the same locations (0 for dona) */
+  availableBags: number;
 }
 
 export interface OmborAppSaleCustomer {
@@ -85,6 +87,11 @@ export interface OmborAppSaleItemInput {
   productId: number;
   /** Pieces (integer) or kg (up to 3 decimals) */
   quantity: string;
+  /**
+     * kg products only: bag/tara count taken out together with the kg
+     * @minimum 0
+     */
+  bags?: number;
 }
 
 export type OmborAppSaleInputPaymentType = typeof OmborAppSaleInputPaymentType[keyof typeof OmborAppSaleInputPaymentType];

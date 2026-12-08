@@ -2745,6 +2745,24 @@ def get_sale_product_by_id(prod_id: int) -> dict | None:
         return cur.fetchone()
 
 
+def get_sellable_bags(product_id: int) -> int:
+    """kg mahsulotning sotsa bo'ladigan joylardagi qop/tara soni (API saleWriter ELIGIBLE_WH_SQL bilan bir xil
+    chegaralar: C-03, mashina va bo'lim joylari emas). 0 bo'lsa savdoda tara so'ralmaydi."""
+    with get_conn() as (conn, cur):
+        cur.execute(
+            """SELECT COALESCE(SUM(i.quantity), 0) AS q
+                 FROM inventory i JOIN warehouses w ON w.id = i.warehouse_id
+                WHERE i.product_id = %s AND i.weight_kg > 0
+                  AND w.active IS NOT FALSE
+                  AND COALESCE(w.location_type, 'general') NOT IN ('vehicle', 'department')
+                  AND COALESCE(w.kind, 'storage') <> 'department'
+                  AND UPPER(BTRIM(w.name)) <> 'C-03'""",
+            (product_id,),
+        )
+        row = cur.fetchone()
+        return int(float((row or {}).get("q") or 0))
+
+
 def get_price_for_qty(product_id: int, qty: float) -> tuple[float, str]:
     """V3: hajm bo'yicha mos bosqichni (product_price_tiers, min<=qty<=max) tanlaydi;
     mos bosqich bo'lmasa products.default_sale_price / currency_type qaytaradi."""

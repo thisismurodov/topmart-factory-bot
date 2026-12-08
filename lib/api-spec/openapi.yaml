@@ -2797,7 +2797,7 @@ components:
         currency: {type: string}
     OmborAppSaleProduct:
       type: object
-      required: [id, name, sku, unitType, price, currency, tiers, available]
+      required: [id, name, sku, unitType, price, currency, tiers, available, availableBags]
       properties:
         id: {type: integer}
         name: {type: string}
@@ -2807,6 +2807,7 @@ components:
         currency: {type: string}
         tiers: {type: array, items: {$ref: "#/components/schemas/OmborAppSaleTier"}}
         available: {type: number, description: "Sellable stock (pieces or kg) outside C-03, vehicles and department locations"}
+        availableBags: {type: number, description: "kg products only: sellable bag/tara count in the same locations (0 for dona)"}
     OmborAppSaleCustomer:
       type: object
       required: [id, name, phone, company, topmart]
@@ -2830,6 +2831,7 @@ components:
       properties:
         productId: {type: integer}
         quantity: {type: string, description: "Pieces (integer) or kg (up to 3 decimals)"}
+        bags: {type: integer, minimum: 0, description: "kg products only: bag/tara count taken out together with the kg"}
     OmborAppSaleInput:
       type: object
       required: [clientOpId, customerId, paymentType, items]

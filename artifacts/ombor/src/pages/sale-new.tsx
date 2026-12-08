@@ -17,7 +17,7 @@ import { money, priceFor, paymentLabel, loadPendingSale, savePendingSale, clearP
 import { haptic } from '@/lib/telegram';
 import { cn } from '@/lib/utils';
 
-type Line = { product: OmborAppSaleProduct; quantity: string };
+type Line = { product: OmborAppSaleProduct; quantity: string; bags: string };
 type Pay = 'naqd' | 'nasiya' | 'aralash';
 
 export default function SaleNewPage() {
@@ -162,6 +162,9 @@ const qtyValid = (p: OmborAppSaleProduct, q: string) => {
   const c = cleanDecimal(q, p.unitType === 'kg' ? 3 : 0);
   return c != null && c !== '' && Number(c) > 0 ? c : null;
 };
+/** kg mahsulotda qop/tara hisobi bo'lsa (C-25 ip kabi) — tara soni majburiy. */
+const needsBags = (p: OmborAppSaleProduct) => p.unitType === 'kg' && p.availableBags > 0;
+const bagsValid = (b: string) => (/^\d+$/.test(b.trim()) ? Number(b.trim()) : null);
 
 function Basket({ customer, onChangeCustomer, onNew }: { customer: OmborAppSaleCustomer; onChangeCustomer: () => void; onNew: () => void }) {
   const catalog = useGetOmborAppSalesCatalog({ query: { queryKey: getGetOmborAppSalesCatalogQueryKey(), staleTime: 30_000 } });
@@ -185,14 +188,17 @@ function Basket({ customer, onChangeCustomer, onNew }: { customer: OmborAppSaleC
     const q = qtyValid(l.product, l.quantity);
     const pr = priceFor(l.product, Number(q ?? 0));
     const over = q != null && Number(q) > l.product.available + 1e-9;
-    return { ...l, q, pr, total: q ? Math.round(Number(q) * pr.price * 100) / 100 : 0, over };
+    const nb = needsBags(l.product);
+    const b = nb ? bagsValid(l.bags) : null;
+    const bagsErr = nb && (b == null || b > l.product.availableBags);
+    return { ...l, q, pr, total: q ? Math.round(Number(q) * pr.price * 100) / 100 : 0, over, nb, b, bagsErr };
   });
   const mixed = new Set(priced.map((l) => l.pr.currency)).size > 1;
   const total = Math.round(priced.reduce((s, l) => s + l.total, 0) * 100) / 100;
   const paidClean = cleanDecimal(paid, 2);
   const paidNum = pay === 'naqd' ? total : pay === 'nasiya' ? 0 : Number(paidClean || 0);
   const debt = Math.max(0, Math.round((total - paidNum) * 100) / 100);
-  const lineErr = priced.some((l) => l.q == null || l.over || l.pr.price <= 0);
+  const lineErr = priced.some((l) => l.q == null || l.over || l.pr.price <= 0 || l.bagsErr);
   const payErr = pay === 'aralash' && (paidClean == null || paidClean === '' || paidNum > total);
   const canReview = lines.length > 0 && !lineErr && !mixed && !payErr;
 
@@ -212,7 +218,7 @@ function Basket({ customer, onChangeCustomer, onNew }: { customer: OmborAppSaleC
     const payload: OmborAppSaleInput = sent ?? {
       clientOpId: opId, customerId: customer.id, paymentType: pay,
       paidAmount: pay === 'aralash' ? paidClean || '0' : null, note: note.trim(),
-      items: priced.map((l) => ({ productId: l.product.id, quantity: l.q! })),
+      items: priced.map((l) => (l.nb ? { productId: l.product.id, quantity: l.q!, bags: l.b! } : { productId: l.product.id, quantity: l.q! })),
     };
     setSent(payload);
     savePendingSale({ clientOpId: payload.clientOpId, payload, customerName: customer.name, at: Date.now() });
@@ -260,12 +266,13 @@ function Basket({ customer, onChangeCustomer, onNew }: { customer: OmborAppSaleC
         <div className="space-y-2">
           {priced.map((l, i) => (
             <div key={l.product.id} data-testid={`row-sale-line-${i}`}
-              className={cn('rounded-xl border bg-card p-3', serverLine === i || l.over || l.q == null || l.pr.price <= 0 ? 'border-destructive/50' : 'border-card-border')}>
+              className={cn('rounded-xl border bg-card p-3', serverLine === i || l.over || l.q == null || l.pr.price <= 0 || l.bagsErr ? 'border-destructive/50' : 'border-card-border')}>
               <div className="mb-2 flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[15px] font-bold">{l.product.name}</div>
                   <div className="text-[12px] text-muted-foreground">
-                    Qoldiq: <span className="num">{fmtNum(l.product.available)}</span> {l.product.unitType} · {money(l.pr.price, l.pr.currency)}/{l.product.unitType}
+                    Qoldiq: <span className="num">{fmtNum(l.product.available)}</span> {l.product.unitType}
+                    {l.nb && <> · <span className="num">{fmtNum(l.product.availableBags)}</span> tara</>} · {money(l.pr.price, l.pr.currency)}/{l.product.unitType}
                   </div>
                 </div>
                 {!locked && (
@@ -283,6 +290,15 @@ function Basket({ customer, onChangeCustomer, onNew }: { customer: OmborAppSaleC
                   : l.over ? `Qoldiqdan ko‘p (bor: ${fmtNum(l.product.available)} ${l.product.unitType})`
                   : l.pr.price <= 0 ? `Bu miqdor uchun narx yo‘q (${l.product.tiers.filter((x) => x.price > 0).map((x) => `${fmtNum(x.minQuantity)}–${fmtNum(x.maxQuantity)}`).join(', ')} ${l.product.unitType})`
                   : <>Summa: <b className="num">{money(l.total, l.pr.currency)}</b></>} />
+              {l.nb && (
+                <div className="mt-2">
+                  <NumField label="Tara soni" unit="ta" value={l.bags} decimal={false} testId={`input-sale-bags-${i}`}
+                    onChange={(v) => change(() => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, bags: v } : x))))}
+                    invalid={l.bagsErr}
+                    hint={l.b == null ? 'Tara sonini kiriting (butun son, yo‘q bo‘lsa 0)'
+                      : l.bagsErr ? `Taradan ko‘p (bor: ${fmtNum(l.product.availableBags)})` : 'Ombordan kg va tara soni ayriladi'} />
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -303,7 +319,7 @@ function Basket({ customer, onChangeCustomer, onNew }: { customer: OmborAppSaleC
                     const disabled = p.available <= 0 || wrongCur || (p.price <= 0 && !p.tiers.some((x) => x.price > 0));
                     return (
                       <button key={p.id} type="button" disabled={disabled} data-testid={`row-sale-product-${p.id}`}
-                        onClick={() => { change(() => setLines((ls) => [...ls, { product: p, quantity: '' }])); setTerm(''); }}
+                        onClick={() => { change(() => setLines((ls) => [...ls, { product: p, quantity: '', bags: '' }])); setTerm(''); }}
                         className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-muted/70 disabled:opacity-45">
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[15px] font-semibold">{p.name}</span>

@@ -127,6 +127,7 @@ beforeAll(async () => {
               VALUES ($1,$2,$3,$3,TRUE,TRUE,TRUE,$4,$5) RETURNING id`, [name, `OS-${name.replace(/\W+/g, "")}`, unit, price, cur]))[0].id;
   ids.arqon = await prod("OS Arqon", "dona", 12000, "UZS");
   ids.ip = await prod("OS Ip", "kg", 2.5, "USD");
+  ids.kip = await prod("OS Kurtka ip", "kg", 20000, "UZS");
   ids.lenta = await prod("OS Lenta", "dona", 1.2, "USD");
   ids.noprice = await prod("OS Narxsiz", "dona", 0, "UZS");
   ids.nosale = await prod("OS Sotilmaydi", "dona", 5000, "UZS");
@@ -142,7 +143,7 @@ beforeAll(async () => {
            ($1,'OS Arqon',4,0,'finished'), ($2,'OS Arqon',6,0,'finished'),
            ($3,'OS Arqon',50,0,'finished'), ($4,'OS Arqon',70,0,'finished'),
            ($1,'OS Ip',3,30.5,'finished'), ($2,'OS Ip',0,0.4,'finished'),
-           ($1,'OS Lenta',100,0,'finished'), ($1,'OS Narxsiz',10,0,'finished'), ($1,'OS Sotilmaydi',10,0,'finished')`,
+           ($1,'OS Lenta',100,0,'finished'), ($1,'OS Kurtka ip',10,70,'finished'), ($1,'OS Narxsiz',10,0,'finished'), ($1,'OS Sotilmaydi',10,0,'finished')`,
     [wh.c01, wh.c02, wh.c03, wh.dm]);
 
   const m = spawnSync("python3", [MIGRATE, "run", "--no-backup", "--report-dir", `/tmp/${TMP_DB}`, "--dsn", tmpUrl],
@@ -229,7 +230,9 @@ describe("Ombor Mini App savdo — yagona savdo yozuvchisi (#299)", () => {
     const by = new Map(r.json.map((p: any) => [p.id, p]));
     expect(by.get(ids.arqon)).toMatchObject({ unitType: "dona", price: 12000, currency: "UZS", available: 10 });
     expect((by.get(ids.arqon) as any).tiers).toEqual([{ minQuantity: 5, maxQuantity: 1000, price: 10000, currency: "UZS" }]);
-    expect(by.get(ids.ip)).toMatchObject({ unitType: "kg", currency: "USD", available: 30.9 });
+    expect(by.get(ids.ip)).toMatchObject({ unitType: "kg", currency: "USD", available: 30.9, availableBags: 3 });
+    expect(by.get(ids.kip)).toMatchObject({ unitType: "kg", available: 70, availableBags: 10 });
+    expect(by.get(ids.arqon)).toMatchObject({ availableBags: 0 });
     expect(by.has(ids.nosale)).toBe(false);
     const c = await mini(ADMIN, "GET", "/ombor-app/sales/customers?q=OS");
     expect(c.json.map((x: any) => x.id)).toContain(custId);
@@ -328,6 +331,22 @@ describe("Ombor Mini App savdo — yagona savdo yozuvchisi (#299)", () => {
     expect(await q(`SELECT amount::float8 a, currency FROM sale_payments WHERE sale_id=$1`, [r.json.sale.id]))
       .toEqual([{ a: 50.1, currency: "USD" }]);
     ids.partialSale = r.json.sale.id;
+  });
+
+  it("kg + tara: kg dan kg, taradan tara ayriladi; tara ortiqcha yoki dona mahsulotda — rad", async () => {
+    const over = await mini(ADMIN, "POST", "/ombor-app/sales", sale({ items: [{ productId: ids.kip, quantity: "20", bags: 11 }] }));
+    expect(over.status).toBe(409);
+    expect(over.json.error).toMatch(/tara yetarli emas/);
+    const dona = await mini(ADMIN, "POST", "/ombor-app/sales", sale({ items: [{ productId: ids.arqon, quantity: "1", bags: 2 }] }));
+    expect(dona.status).toBe(422);
+    const neg = await mini(ADMIN, "POST", "/ombor-app/sales", sale({ items: [{ productId: ids.kip, quantity: "20", bags: -1 }] }));
+    expect(neg.status).toBe(400);
+    expect(await stockOf(ids.kip)).toEqual([{ name: "OS-C01", q: 10, kg: 70 }]);
+    const r = await mini(ADMIN, "POST", "/ombor-app/sales", sale({ items: [{ productId: ids.kip, quantity: "20.5", bags: 3 }] }));
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    expect(r.json.sale).toMatchObject({ totalAmount: 410000 });
+    expect(r.json.sale.items[0]).toMatchObject({ saleType: "kg", quantity: 20.5 });
+    expect(await stockOf(ids.kip)).toEqual([{ name: "OS-C01", q: 7, kg: 49.5 }]);
   });
 
   it("nasiya: ro'yxat, to'lov qoidalari (ortiqcha rad), idempotent to'lov, to'liq yopilish", async () => {

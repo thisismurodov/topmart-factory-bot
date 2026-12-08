@@ -3051,7 +3051,8 @@ export const GetOmborAppSalesCatalogResponseItem = zod.object({
   "price": zod.number(),
   "currency": zod.string()
 })),
-  "available": zod.number().describe('Sellable stock (pieces or kg) outside C-03, vehicles and department locations')
+  "available": zod.number().describe('Sellable stock (pieces or kg) outside C-03, vehicles and department locations'),
+  "availableBags": zod.number().describe('kg products only: sellable bag\/tara count in the same locations (0 for dona)')
 })
 export const GetOmborAppSalesCatalogResponse = zod.array(GetOmborAppSalesCatalogResponseItem)
 
@@ -3129,6 +3130,8 @@ export const createOmborAppSaleBodyClientOpIdMax = 80;
 
 export const createOmborAppSaleBodyNoteMax = 300;
 
+export const createOmborAppSaleBodyItemsItemBagsMin = 0;
+
 export const createOmborAppSaleBodyItemsMax = 100;
 
 
@@ -3141,7 +3144,8 @@ export const CreateOmborAppSaleBody = zod.object({
   "note": zod.string().max(createOmborAppSaleBodyNoteMax).optional(),
   "items": zod.array(zod.object({
   "productId": zod.number(),
-  "quantity": zod.string().describe('Pieces (integer) or kg (up to 3 decimals)')
+  "quantity": zod.string().describe('Pieces (integer) or kg (up to 3 decimals)'),
+  "bags": zod.number().min(createOmborAppSaleBodyItemsItemBagsMin).optional().describe('kg products only: bag\/tara count taken out together with the kg')
 })).min(1).max(createOmborAppSaleBodyItemsMax)
 })
 

@@ -71,6 +71,8 @@ router.get("/ombor-app/sales/catalog", ...mini, async (_req, res) => {
       id: Number(p.id), name: String(p.name), sku: String(p.sku), unitType,
       price: num(p.price), currency: String(p.currency), tiers: byProd.get(Number(p.id)) ?? [],
       available: s ? (unitType === "kg" ? s.weightKg : s.quantity) : 0,
+      // kg mahsulotdagi qop/tara soni (C-25 ip kabi): savdoda kg bilan birga tara soni ham so'raladi.
+      availableBags: s && unitType === "kg" ? s.quantity : 0,
     };
   }));
 });

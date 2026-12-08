@@ -10,4 +10,9 @@ export interface OmborAppSaleItemInput {
   productId: number;
   /** Pieces (integer) or kg (up to 3 decimals) */
   quantity: string;
+  /**
+     * kg products only: bag/tara count taken out together with the kg
+     * @minimum 0
+     */
+  bags?: number;
 }

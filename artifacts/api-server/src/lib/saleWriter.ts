@@ -26,7 +26,7 @@ export const PAYMENT_TYPES: PaymentType[] = ["naqd", "nasiya", "aralash"];
 
 export type SaleInput = {
   customerId: number;
-  items: Array<{ productId: number; quantity: string }>;
+  items: Array<{ productId: number; quantity: string; bags?: number }>;
   paymentType: PaymentType;
   paidAmount: string | null;
   note: string;
@@ -138,7 +138,8 @@ async function priceFor(c: PoolClient, productId: number, qty: number, fallback:
 export function saleFingerprint(s: Omit<SaleInput, "operationKey" | "createdBy">): string {
   return createHash("sha256").update(JSON.stringify({
     customerId: s.customerId,
-    items: s.items.map((i) => ({ productId: i.productId, quantity: canonicalDecimal(i.quantity, SALE_QTY_SCALE) })),
+    // bags faqat berilganda kiradi — eski (tarasiz) so'rovlarning izi o'zgarmaydi.
+    items: s.items.map((i) => ({ productId: i.productId, quantity: canonicalDecimal(i.quantity, SALE_QTY_SCALE), bags: i.bags })),
     paymentType: s.paymentType,
     paidAmount: s.paymentType === "aralash" ? canonicalDecimal(s.paidAmount ?? "0", MONEY_SCALE) : null,
     note: s.note,
@@ -182,7 +183,15 @@ export function parseSaleBody(b: Record<string, unknown>): Omit<SaleInput, "oper
     if (!Number.isSafeInteger(productId) || productId <= 0 || quantity == null || !(Number(quantity) > 0)) {
       throw Object.assign(bad(`${i + 1}-qator: miqdor noto‘g‘ri (musbat, ko‘pi bilan 3 kasr xona)`), { lineIndex: i });
     }
-    return { productId, quantity };
+    // kg mahsulot: qop/tara soni (ixtiyoriy, butun son ≥ 0) — kg dan kg, taradan tara ayriladi.
+    let bags: number | undefined;
+    if (it?.bags != null && it.bags !== "") {
+      bags = Number(it.bags);
+      if (!Number.isSafeInteger(bags) || bags < 0) {
+        throw Object.assign(bad(`${i + 1}-qator: tara soni butun son bo‘lishi kerak (0 yoki musbat)`), { lineIndex: i });
+      }
+    }
+    return bags === undefined ? { productId, quantity } : { productId, quantity, bags };
   });
   const seen = new Set<number>();
   for (const [i, it] of items.entries()) {
@@ -229,7 +238,7 @@ export async function createSale(input: SaleInput): Promise<{ sale: SaleOut; rep
          FROM products WHERE id = ANY($1::int[])`, [ids]);
     const byId = new Map(prods.rows.map((p) => [Number(p.id), p]));
 
-    type Line = { productId: number; name: string; unit: string; qtyMilli: number; priceCents: number; currency: string; lineCents: number };
+    type Line = { productId: number; name: string; unit: string; qtyMilli: number; bags: number | null; priceCents: number; currency: string; lineCents: number };
     const lines: Line[] = [];
     for (const [i, it] of input.items.entries()) {
       const p = byId.get(it.productId);
@@ -238,12 +247,13 @@ export async function createSale(input: SaleInput): Promise<{ sale: SaleOut; rep
       if (p.can_be_sold !== true) throw lineErr("NOT_SELLABLE", `«${p.name}» sotuvga ruxsat etilmagan`);
       const unit = String(p.unit) === "kg" ? "kg" : "dona";
       if (unit === "dona" && !/^\d+$/.test(it.quantity)) throw lineErr("UNIT_MISMATCH", `«${p.name}» donada sotiladi — butun son kiriting`);
+      if (unit === "dona" && it.bags) throw lineErr("UNIT_MISMATCH", `«${p.name}» donada sotiladi — tara soni kerak emas`);
       const pr = await priceFor(c, it.productId, Number(it.quantity), { price: String(p.price), currency: String(p.currency) });
       const priceCents = toCents(pr.price);
       if (!(priceCents > 0)) throw lineErr("NO_PRICE", `«${p.name}» uchun sotuv narxi belgilanmagan`);
       const qtyMilli = toMilli(it.quantity);
       lines.push({
-        productId: it.productId, name: String(p.name), unit, qtyMilli, priceCents,
+        productId: it.productId, name: String(p.name), unit, qtyMilli, bags: unit === "kg" && it.bags != null ? it.bags : null, priceCents,
         currency: String(pr.currency).toUpperCase(),
         lineCents: Math.round((qtyMilli * priceCents) / 1000),
       });
@@ -295,17 +305,32 @@ export async function createSale(input: SaleInput): Promise<{ sale: SaleOut; rep
           `${i + 1}-qator: «${l.name}» yetarli emas (bor: ${milliStr(available)} ${l.unit}, so‘ralgan: ${milliStr(l.qtyMilli)} ${l.unit})`, 409),
           { lineIndex: i });
       }
+      const rowBags = (r: { bags: string }) => (/^\d+(\.0+)?$/.test(r.bags) ? Number(r.bags) : 0);
+      if (l.bags != null) {
+        const bagsHave = rows.reduce((s, r) => s + rowBags(r), 0);
+        if (l.bags > bagsHave) {
+          throw Object.assign(err("INSUFFICIENT",
+            `${i + 1}-qator: «${l.name}» tara yetarli emas (bor: ${bagsHave}, so‘ralgan: ${l.bags})`, 409), { lineIndex: i });
+        }
+      }
       let left = l.qtyMilli;
+      let bagsLeft = l.bags ?? 0;
       for (const [k, r] of rows.entries()) {
         if (left <= 0) break;
         const take = Math.min(left, r.have);
         left -= take;
+        // kg mahsulot: joydagi butun vazn sotilsa qop soni ham nolga tushadi (bo'sh qop qolmaydi);
+        // aks holda kiritilgan tara soni (berilmagan bo'lsa 0) shu joydan ayriladi.
+        let bagsTake = 0;
+        if (l.unit === "kg") {
+          bagsTake = take === r.have ? rowBags(r) : Math.min(bagsLeft, rowBags(r));
+          bagsLeft = Math.max(0, bagsLeft - bagsTake);
+        }
         await ledgerMove(c, {
           productId: l.productId,
           movementType: topmartWh != null ? "TRANSFER" : "OUT", fromWh: r.wh, toWh: topmartWh,
           topmartSaleId: topmartWh != null ? saleId : null,
-          // kg mahsulot: joydagi butun vazn sotilsa qop soni ham nolga tushadi (bo'sh qop qolmaydi).
-          quantity: l.unit === "kg" ? (take === r.have && /^\d+(\.0+)?$/.test(r.bags) ? String(Number(r.bags)) : "0") : milliStr(take),
+          quantity: l.unit === "kg" ? String(bagsTake) : milliStr(take),
           weightKg: l.unit === "kg" ? milliStr(take) : null,
           idempotencyKey: `sale:${saleId}:${i}:${k}`,
           createdBy: input.createdBy,

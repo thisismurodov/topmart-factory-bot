@@ -11,7 +11,7 @@ from ..database import (
     get_sale_products, get_sale_product_by_id,
     add_sale_product, delete_sale_product,
     get_recent_sales,
-    get_price_for_qty,
+    get_price_for_qty, get_sellable_bags,
 )
 from ..api_client import create_sale as api_create_sale, is_definite_reject
 from ..receipt import build_receipt_text, render_receipt_png
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 # ── States ────────────────────────────────────────────────────────────────────
 SALE_CUSTOMER, SALE_NEW_NAME, SALE_NEW_PHONE, \
-    SALE_PRODUCT, SALE_QTY, SALE_ITEMS, SALE_CONFIRM = range(7)
+    SALE_PRODUCT, SALE_QTY, SALE_ITEMS, SALE_CONFIRM, SALE_BAGS = range(8)
 
 AP_NAME, AP_CODE, AP_UNIT, AP_CURRENCY = range(10, 14)
 
@@ -118,9 +118,10 @@ def _items_summary(items: list) -> str:
         sym = _currency_sym(it["currency"])
         price_str = _fmt_price(it["unit_price"], it["currency"])
         total_str = _fmt_price(it["line_total"], it["currency"])
+        bags = f" · 🧺 {it['bags']} tara" if it.get("bags") is not None else ""
         lines.append(
             f"{i}. *{it['product_name']}*\n"
-            f"   📦 {it['quantity']} {it['sale_type']} × {price_str}\n"
+            f"   📦 {it['quantity']} {it['sale_type']} × {price_str}{bags}\n"
             f"   💰 Jami: *{total_str}*"
         )
     return "\n\n".join(lines)
@@ -305,7 +306,6 @@ async def qty_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         return SALE_ITEMS
     # Miqdorga qarab tier narxini topamiz
     price, currency = get_price_for_qty(cur_prod["id"], qty)
-    line_total = qty * price
 
     # Qo'shilgan mahsulotlar ro'yxatiga qo'shamiz
     existing = {(it.get("currency") or "UZS").upper() for it in sale["items"]}
@@ -314,6 +314,44 @@ async def qty_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
             "⚠️ Bitta savdoda UZS va USD aralashmaydi. Bu mahsulotni alohida savdoda soting.",
             reply_markup=_items_action_kb())
         return SALE_ITEMS
+    # kg mahsulotda qop/tara hisobi bo'lsa (C-25 ip kabi) — tara soni majburiy so'raladi:
+    # ombordan kg dan kg, taradan tara ayriladi.
+    if (unit or "dona").lower() == "kg":
+        avail_bags = get_sellable_bags(cur_prod["id"])
+        if avail_bags > 0:
+            sale["pending_qty"] = {"qty": qty, "price": price, "currency": currency, "avail_bags": avail_bags}
+            await update.message.reply_text(
+                f"🧺 Necha tara? (bor: {avail_bags}; yo'q bo'lsa 0)", reply_markup=_cancel_kb())
+            return SALE_BAGS
+    return await _add_item(update, context, qty, price, currency, None)
+
+
+async def bags_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    sale = context.user_data["sale"]
+    pq = sale.get("pending_qty")
+    if not pq:
+        await update.message.reply_text("⚠️ Mahsulotni qaytadan tanlang.", reply_markup=_items_action_kb())
+        return SALE_ITEMS
+    text = (update.message.text or "").strip()
+    if not text.isdigit():
+        await update.message.reply_text("⚠️ Tara sonini butun son bilan kiriting (0 yoki musbat):",
+                                        reply_markup=_cancel_kb())
+        return SALE_BAGS
+    bags = int(text)
+    if bags > pq["avail_bags"]:
+        await update.message.reply_text(f"⚠️ Omborda faqat {pq['avail_bags']} tara bor. Qaytadan kiriting:",
+                                        reply_markup=_cancel_kb())
+        return SALE_BAGS
+    sale.pop("pending_qty", None)
+    return await _add_item(update, context, pq["qty"], pq["price"], pq["currency"], bags)
+
+
+async def _add_item(update: Update, context: ContextTypes.DEFAULT_TYPE, qty: float, price: float,
+                    currency: str, bags: int | None) -> int:
+    sale     = context.user_data["sale"]
+    cur_prod = sale["cur_prod"]
+    unit     = cur_prod["unit"]
+    line_total = qty * price
     sale.pop("op_key", None)  # tarkib o'zgardi — yangi savdo kaliti kerak
     sale["items"].append({
         "product_id":   cur_prod["id"],
@@ -323,6 +361,7 @@ async def qty_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         "unit_price":   price,
         "currency":     currency,
         "line_total":   line_total,
+        "bags":         bags,
     })
 
     # Qisqa miqdor ko'rsatish
@@ -336,7 +375,8 @@ async def qty_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
     text_msg = (
         f"✅ *Qo'shildi!*\n\n"
-        f"📦 {cur_prod['name']}: {qty_str} {unit} × {price_str} = *{total_str}*\n\n"
+        f"📦 {cur_prod['name']}: {qty_str} {unit} × {price_str} = *{total_str}*"
+        + (f" · 🧺 {bags} tara" if bags is not None else "") + "\n\n"
         f"📋 Jami {items_count} ta mahsulot | Umumiy: {overall_totals}\n\n"
         f"Nima qilamiz?"
     )
@@ -448,7 +488,10 @@ async def confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         payload = {
             "operationKey": sale["op_key"],
             "customerId": sale["customer_id"],
-            "items": [{"productId": it["product_id"], "quantity": _qty_str(it["quantity"])} for it in sale["items"]],
+            "items": [
+                {"productId": it["product_id"], "quantity": _qty_str(it["quantity"]),
+                 **({"bags": int(it["bags"])} if it.get("bags") is not None else {})}
+                for it in sale["items"]],
             "paymentType": "nasiya" if query.data == "sv_confirm_nasiya" else "naqd",
             "note": "",
         }
@@ -688,6 +731,10 @@ def build_sales_handler() -> ConversationHandler:
             ],
             SALE_QTY: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, qty_input),
+                CallbackQueryHandler(product_callback, pattern=r"^sv_cancel$"),
+            ],
+            SALE_BAGS: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, bags_input),
                 CallbackQueryHandler(product_callback, pattern=r"^sv_cancel$"),
             ],
             SALE_ITEMS: [

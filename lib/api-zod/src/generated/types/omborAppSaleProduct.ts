@@ -18,4 +18,6 @@ export interface OmborAppSaleProduct {
   tiers: OmborAppSaleTier[];
   /** Sellable stock (pieces or kg) outside C-03, vehicles and department locations */
   available: number;
+  /** kg products only: sellable bag/tara count in the same locations (0 for dona) */
+  availableBags: number;
 }

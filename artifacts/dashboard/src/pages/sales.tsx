@@ -236,8 +236,9 @@ function printReceipt(sale: Sale) {
       body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #171717; background: #f3f4f6; padding: 16px; }
       .receipt { max-width: 360px; margin: 0 auto; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,.08); }
       .head { background: #ea580c; color: #fff; text-align: center; padding: 22px 16px; }
-      .head h1 { font-size: 30px; font-weight: 800; letter-spacing: .5px; }
+      .head h1 { font-size: 26px; font-weight: 800; letter-spacing: .5px; }
       .head p { font-size: 13px; letter-spacing: 2px; color: #ffedd5; margin-top: 2px; }
+      .head .ph { font-size: 13px; letter-spacing: 0; color: #fff; margin-top: 6px; }
       .body { padding: 18px 20px 22px; }
       .meta { font-size: 13px; }
       .meta .row { display: flex; justify-content: space-between; padding: 3px 0; }
@@ -266,7 +267,7 @@ function printReceipt(sale: Sale) {
     </style></head>
     <body onload="window.print()">
       <div class="receipt">
-        <div class="head"><h1>TopMart</h1><p>SAVDO CHEKI</p></div>
+        <div class="head"><h1>Diyor Mahsulotlari</h1><p class="ph">+998 90 109 55 44 · +998 88 557 71 17</p><p>SAVDO CHEKI</p></div>
         <div class="body">
           <div class="meta">
             <div class="row"><span>Chek</span><span>#${sale.id}</span></div>

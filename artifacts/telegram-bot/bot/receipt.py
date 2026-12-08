@@ -25,7 +25,8 @@ def _font(bold: bool, size: int):
         except TypeError:
             return ImageFont.load_default()
 
-BRAND = "TopMart"
+BRAND = "Diyor Mahsulotlari"
+PHONES = ("+998 90 109 55 44", "+998 88 557 71 17")
 
 # Ranglar
 ORANGE = (234, 88, 12)
@@ -69,6 +70,8 @@ def build_receipt_text(sale_id: int, customer_name: str, items: list, created_st
     lines: list[str] = []
     lines.append(sep)
     lines.append(f"{BRAND:^{W}}")
+    for ph in PHONES:
+        lines.append(f"{ph:^{W}}")
     lines.append(f"{'Savdo cheki':^{W}}")
     lines.append(sep)
     lines.append(f"Chek:  #{sale_id}")
@@ -107,7 +110,8 @@ def _text_center(d: ImageDraw.ImageDraw, cx: float, y: int, text: str, font, fil
 def render_receipt_png(sale_id: int, customer_name: str, items: list, created_str: str | None = None) -> io.BytesIO:
     created_str = created_str or _now_str()
 
-    f_brand = _font(True, 46)
+    f_brand = _font(True, 40)
+    f_phone = _font(False, 21)
     f_sub = _font(False, 22)
     f_label = _font(False, 22)
     f_val = _font(True, 22)
@@ -122,15 +126,16 @@ def render_receipt_png(sale_id: int, customer_name: str, items: list, created_st
     totals = _group_totals(items)
 
     # Yetarli balandlikdagi tuvalga chizamiz, so'ng kontent bo'yicha kesamiz.
-    canvas_h = 400 + len(items) * 92 + len(totals) * 56 + 200
+    canvas_h = 440 + len(items) * 100 + len(totals) * 56 + 200
     img = Image.new("RGB", (W, canvas_h), BG)
     d = ImageDraw.Draw(img)
 
     # Sarlavha bandi
-    header_h = 132
+    header_h = 168
     d.rectangle([0, 0, W, header_h], fill=ORANGE)
-    _text_center(d, W / 2, 30, BRAND, f_brand, (255, 255, 255))
-    _text_center(d, W / 2, 88, "SAVDO CHEKI", f_sub, ORANGE_LIGHT)
+    _text_center(d, W / 2, 26, BRAND, f_brand, (255, 255, 255))
+    _text_center(d, W / 2, 80, " · ".join(PHONES), f_phone, (255, 255, 255))
+    _text_center(d, W / 2, 122, "SAVDO CHEKI", f_sub, ORANGE_LIGHT)
 
     y = header_h + 28
     for label, val in (("Chek", f"#{sale_id}"), ("Sana", created_str), ("Mijoz", customer_name)):
@@ -147,11 +152,14 @@ def render_receipt_png(sale_id: int, customer_name: str, items: list, created_st
         unit = it.get("sale_type", "")
         price = _fmt(float(it["unit_price"]), it["currency"])
         total = _fmt(float(it["line_total"]), it["currency"])
-        d.text((pad, y), f"{i}. {it['product_name']}", font=f_item, fill=DARK)
-        _text_right(d, W - pad, y, total, f_item, ORANGE)
+        name = f"{i}. {it['product_name']}"
+        while len(name) > 4 and d.textlength(name, font=f_item) > W - 2 * pad:
+            name = name[:-2] + "…"
+        d.text((pad, y), name, font=f_item, fill=DARK)
         y += 34
-        d.text((pad + 18, y), f"{qty} {unit} × {price}", font=f_item_sub, fill=GRAY)
-        y += 38
+        d.text((pad + 18, y + 2), f"{qty} {unit} × {price}", font=f_item_sub, fill=GRAY)
+        _text_right(d, W - pad, y, total, f_item, ORANGE)
+        y += 44
 
     y += 4
     d.line([pad, y, W - pad, y], fill=LINE, width=2)

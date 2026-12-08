@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import { pool } from "@workspace/db";
 import { LedgerError, canonicalDecimal, ledgerMove, runLedgerTransaction } from "./warehouseLedger";
+import { RECEIPT_BRAND, RECEIPT_PHONES, receiptDate, receiptMoney, renderReceiptPng } from "./receiptPng";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Yagona savdo yozuvchisi (cutoverdan keyin) — Ombor Mini App va Telegram bot
@@ -381,16 +382,8 @@ export async function addSalePayment(p: {
 }
 
 // ── Chek matni (bot receipt.build_receipt_text bilan bir xil format) ──────────
-const sym = (cur: string) => (["USD", "$"].includes(cur.toUpperCase()) ? "$" : "so'm");
-function money(amount: number, cur: string): string {
-  if (sym(cur) === "$") return `${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
-  return `${Math.round(amount).toLocaleString("en-US").replace(/,/g, " ")} so'm`;
-}
-function tashkentStr(iso: string): string {
-  const d = new Date(new Date(iso).getTime() + 5 * 3600 * 1000);
-  const p = (x: number) => String(x).padStart(2, "0");
-  return `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}  ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
-}
+const money = receiptMoney;
+const tashkentStr = receiptDate;
 const center = (s: string, w: number) => {
   const pad = Math.max(0, w - s.length);
   const l = Math.floor(pad / 2);
@@ -401,7 +394,7 @@ export function buildReceiptText(sale: SaleOut): string {
   const W = 30;
   const sep = "=".repeat(W);
   const sub = "-".repeat(W);
-  const out = [sep, center("TopMart", W), center("Savdo cheki", W), sep,
+  const out = [sep, center(RECEIPT_BRAND, W), ...RECEIPT_PHONES.map((p) => center(p, W)), center("Savdo cheki", W), sep,
     `Chek:  #${sale.id}`, `Sana:  ${tashkentStr(sale.createdAt)}`, `Mijoz: ${sale.customerName}`, sub];
   sale.items.forEach((it, i) => {
     out.push(`${i + 1}. ${it.productName}`);
@@ -416,12 +409,26 @@ export function buildReceiptText(sale: SaleOut): string {
   return "```\n" + out.join("\n").replace(/```/g, "'''") + "\n```";
 }
 
-/** Chekni Telegram chatga yuboradi (bot bilan bir xil token). Best-effort: false = yuborilmadi. */
+/** Chekni Telegram chatga PNG rasm qilib yuboradi (bot bilan bir xil token). Rasm chiqmasa — matn chek.
+ *  Best-effort: false = umuman yuborilmadi (savdo baribir saqlangan). */
 export async function sendReceipt(chatId: number, sale: SaleOut): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return false;
+  const base = process.env.TELEGRAM_API_BASE || "https://api.telegram.org";
   try {
-    const base = process.env.TELEGRAM_API_BASE || "https://api.telegram.org";
+    const png = renderReceiptPng(sale);
+    const form = new FormData();
+    form.append("chat_id", String(chatId));
+    form.append("caption", `🧾 Chek #${sale.id}`);
+    form.append("photo", new Blob([new Uint8Array(png)], { type: "image/png" }), `chek_${sale.id}.png`);
+    const r = await fetch(`${base}/bot${token}/sendPhoto`, {
+      method: "POST", body: form, signal: AbortSignal.timeout(15000),
+    });
+    if (r.ok) return true;
+  } catch {
+    // rasm chiqmadi — matn chekka tushamiz
+  }
+  try {
     const r = await fetch(`${base}/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },

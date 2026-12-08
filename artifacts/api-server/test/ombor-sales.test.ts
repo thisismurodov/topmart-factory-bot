@@ -39,7 +39,7 @@ let pool: pg.Pool;
 let server: Server;
 let tgStub: Server;
 let apiUrl: string;
-const receipts: Array<{ chat_id: number; text: string }> = [];
+const receipts: Array<{ method: string; chat_id: number; caption: string; png: boolean }> = [];
 const ids: Record<string, number> = {};
 const wh: Record<string, number> = {};
 let custId = 0;
@@ -159,11 +159,20 @@ beforeAll(async () => {
            ON CONFLICT (chat_id) DO UPDATE SET role=EXCLUDED.role`, [Number(ADMIN), Number(OMBORCHI)]);
 
   // Telegram sendMessage o'rnini bosuvchi stub — chek nechta yuborilganini sanaymiz.
+  // Chek endi PNG rasm (sendPhoto, multipart) bo'lib boradi.
   tgStub = http.createServer((req, res) => {
-    let b = "";
-    req.on("data", (d) => { b += d; });
+    const chunks: Buffer[] = [];
+    req.on("data", (d: Buffer) => { chunks.push(d); });
     req.on("end", () => {
-      try { receipts.push(JSON.parse(b)); } catch { /* ignore */ }
+      const raw = Buffer.concat(chunks);
+      const txt = raw.toString("latin1");
+      const field = (n: string) => (txt.match(new RegExp(`name="${n}"\\r\\n\\r\\n([^\\r]*)`)) ?? [])[1] ?? "";
+      receipts.push({
+        method: (req.url ?? "").split("/").pop() ?? "",
+        chat_id: Number(field("chat_id")),
+        caption: Buffer.from(field("caption"), "latin1").toString("utf8"),
+        png: raw.includes(Buffer.from([0x89, 0x50, 0x4e, 0x47])),
+      });
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ ok: true }));
     });
@@ -283,9 +292,8 @@ describe("Ombor Mini App savdo — yagona savdo yozuvchisi (#299)", () => {
                          WHERE idempotency_key LIKE $1 ORDER BY id`, [`sale:${r1.json.sale.id}:%`]);
     expect(mv).toEqual([{ from_warehouse_id: wh.c02, q: 6, reason: "sale" }, { from_warehouse_id: wh.c01, q: 2, reason: "sale" }]);
     expect(receipts).toHaveLength(1);
-    expect(receipts[0].chat_id).toBe(Number(ADMIN));
-    expect(receipts[0].text).toContain(`#${r1.json.sale.id}`);
-    expect(receipts[0].text).toContain("80 000 so'm");
+    expect(receipts[0]).toMatchObject({ method: "sendPhoto", chat_id: Number(ADMIN), png: true });
+    expect(receipts[0].caption).toContain(`#${r1.json.sale.id}`);
 
     const before = await snapshot();
     const r2 = await mini(ADMIN, "POST", "/ombor-app/sales", body);

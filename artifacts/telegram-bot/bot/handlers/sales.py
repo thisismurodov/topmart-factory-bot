@@ -489,7 +489,10 @@ async def confirm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         if body.get("replayed"):
             return ConversationHandler.END
 
-        # ── Savdo cheki: matn + chiroyli PNG rasm (savdo saqlangan, chek ikkinchi darajali) ──
+        # ── Savdo cheki: API chek rasmini o'zi yuboradi (Mini App bilan bir xil dizayn). ──
+        # Yuborilmagan bo'lsa — zaxira: bot o'zi matn + PNG chek chiqaradi.
+        if body.get("receiptSent"):
+            return ConversationHandler.END
         try:
             receipt_text = build_receipt_text(sale_id, sold["customerName"], r_items)
             await context.bot.send_message(chat_id, receipt_text, parse_mode="Markdown")

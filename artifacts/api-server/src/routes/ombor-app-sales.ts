@@ -271,7 +271,9 @@ router.post("/ombor-bot/sales", requireWarehouseBotKey, async (req, res) => {
     const { sale, replayed } = await createSale({
       ...parsed, operationKey: `bot-sale:${who.chat}:${b.operationKey}`, createdBy: who.name,
     });
-    res.status(replayed ? 200 : 201).json({ replayed, sale });
+    // Chek rasmi API'dan yuboriladi (Mini App bilan bir xil dizayn); bot faqat yuborilmasa o'zi zaxira chek chiqaradi.
+    const receiptSent = replayed ? false : await sendReceipt(Number(who.chat), sale);
+    res.status(replayed ? 200 : 201).json({ replayed, receiptSent, sale });
   } catch (e) {
     if (sendErr(res, e)) return;
     throw e;

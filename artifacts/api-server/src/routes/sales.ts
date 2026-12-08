@@ -8,6 +8,8 @@ import { resolveProductPrice } from "../lib/pricing";
 import { guardGenericInventoryWarehouses } from "../lib/genericInventoryWarehouseGuard";
 import { creditTopmartSale } from "../lib/topmartSaleCredit";
 import { createHash } from "node:crypto";
+import { loadSale } from "../lib/saleWriter";
+import { renderReceiptPng } from "../lib/receiptPng";
 
 const router: IRouter = Router();
 
@@ -756,6 +758,18 @@ router.post("/sales/:id/payments", async (req, res): Promise<void> => {
   } finally {
     client.release();
   }
+});
+
+// ── GET /sales/:id/receipt.png — savdo cheki rasmi (Mini App/bot bilan bir xil dizayn) ──
+router.get("/sales/:id/receipt.png", async (req, res): Promise<void> => {
+  const saleId = parseInt(req.params.id, 10);
+  if (isNaN(saleId)) { res.status(400).json({ error: "Invalid id" }); return; }
+  const sale = await loadSale(pool, saleId);
+  if (!sale) { res.status(404).json({ error: "Savdo topilmadi" }); return; }
+  const png = renderReceiptPng(sale);
+  res.setHeader("content-type", "image/png");
+  res.setHeader("cache-control", "no-store");
+  res.end(png);
 });
 
 // ── GET /sales/:id/payments ───────────────────────────────────────────────────

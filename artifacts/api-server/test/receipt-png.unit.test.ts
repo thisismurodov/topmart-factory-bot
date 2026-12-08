@@ -12,13 +12,14 @@ const sale = {
 describe("savdo cheki", () => {
   it("Diyor Mahsulotlari nomi va ikkala telefon raqami bor, TopMart yo'q", () => {
     for (const out of [buildReceiptSvg(sale).svg, buildReceiptText(sale)]) {
-      expect(out).toContain("Diyor Mahsulotlari");
+      expect(out.toUpperCase()).toContain("DIYOR MAHSULOTLARI");
       expect(out).toContain("+998 90 109 55 44");
       expect(out).toContain("+998 88 557 71 17");
       expect(out).not.toContain("TopMart");
     }
     expect(buildReceiptSvg(sale).svg).toContain("Mijoz &lt;&amp;&gt;");
     expect(buildReceiptSvg(sale).svg).toContain("Nasiya (qarz)");
+    expect(buildReceiptSvg(sale).svg).toContain("QOLGAN TO‘LOV: 100 000 so&#39;m");
   });
 
   it("PNG rasm chiqadi", () => {

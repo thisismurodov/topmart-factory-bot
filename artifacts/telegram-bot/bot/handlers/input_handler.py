@@ -14,7 +14,7 @@ from ..keyboards import (
 from ..production_ledger import LedgerError
 from ..database import (
     create_batch_session, get_worker_chat_id, get_workers,
-    get_conn, get_active_label_brands, get_label_brand,
+    get_conn, get_active_label_brands, get_departments_with_members, get_label_brand,
     get_products, get_product_weight, get_user_role, get_worker_monthly,
     get_product_method, get_containers, get_product_pieces_per_box,
     get_product_label_info,
@@ -50,13 +50,59 @@ async def start_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         kb = workers_inline_keyboard()
     # Yangi sessiya — savatni tozalaymiz
     context.user_data["items"] = []
-    for key in ("credit_quote", "pending_credit_quote", "credit_operation_key", "batch_operation_key",
+    for key in ("line_id", "line_name", "credit_quote", "pending_credit_quote", "credit_operation_key", "batch_operation_key",
                 "allow_negative_stock", "warehouse_id", "warehouse_name"):
         context.user_data.pop(key, None)
+    # Admin/omborchi: avval bo'lim (xomashyo o'sha bo'limdan yechiladi, maosh o'sha bo'limga).
+    if not context.user_data.get("_packer_name"):
+        depts = get_departments_with_members()
+        if depts:
+            context.user_data["_depts"] = {d["id"]: d for d in depts}
+            rows = [[InlineKeyboardButton(f"🏭 {d['name']}", callback_data=f"dept:{d['id']}")] for d in depts]
+            rows.append([InlineKeyboardButton("👷 Ishchi ismi bo‘yicha", callback_data="dept:all")])
+            await update.message.reply_text(
+                "🏭 *Qaysi bo‘lim ishlab chiqardi?*",
+                parse_mode="Markdown",
+                reply_markup=InlineKeyboardMarkup(rows),
+            )
+            return CHOOSE_WORKER
     await update.message.reply_text(
         "👷 *Kim ishlab chiqardi?*",
         parse_mode="Markdown",
         reply_markup=kb,
+    )
+    return CHOOSE_WORKER
+
+
+async def choose_department(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    query = update.callback_query
+    await query.answer()
+    key = query.data.split(":", 1)[1]
+    if key == "all":
+        context.user_data.pop("line_id", None)
+        context.user_data.pop("line_name", None)
+        await query.edit_message_text("👷 *Kim ishlab chiqardi?*", parse_mode="Markdown",
+                                      reply_markup=workers_inline_keyboard())
+        return CHOOSE_WORKER
+    dept = (context.user_data.get("_depts") or {}).get(int(key)) if key.isdigit() else None
+    if not dept:
+        await query.edit_message_text("⚠️ Bo‘lim topilmadi. «🏭 Tovar kiritish» ni qaytadan bosing.")
+        return ConversationHandler.END
+    context.user_data["line_id"] = dept["id"]
+    context.user_data["line_name"] = dept["name"]
+    members = dept["members"]
+    if len(members) == 1:
+        context.user_data["worker"] = members[0]
+        await query.edit_message_text(
+            f"🏭 *{dept['name']}* · 👷 {members[0]}\n\n📦 *Mahsulotni tanlang:*",
+            parse_mode="Markdown", reply_markup=products_inline_keyboard(),
+        )
+        return CHOOSE_PRODUCT
+    rows = [[InlineKeyboardButton(m, callback_data=f"worker:{m}")] for m in members]
+    rows.append([InlineKeyboardButton("❌ Bekor qilish", callback_data="cancel")])
+    await query.edit_message_text(
+        f"🏭 *{dept['name']}*\n\n👷 *Partiya kimning nomiga yozilsin?*",
+        parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows),
     )
     return CHOOSE_WORKER
 
@@ -71,8 +117,9 @@ async def choose_worker(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         kb = products_inline_keyboard(packer_name=packer_name)
     else:
         kb = products_inline_keyboard()
+    dept = context.user_data.get("line_name")
     await query.edit_message_text(
-        f"👷 *{worker}*\n\n📦 *Mahsulotni tanlang:*",
+        (f"🏭 *{dept}* · 👷 {worker}" if dept else f"👷 *{worker}*") + "\n\n📦 *Mahsulotni tanlang:*",
         parse_mode="Markdown",
         reply_markup=kb,
     )
@@ -536,6 +583,7 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
             # Bitta suhbat = bitta partiya: qayta urinishda ham shu kalit (#283).
             operation_key=context.user_data.setdefault("batch_operation_key", str(uuid.uuid4())),
             label_brand=context.user_data.get("label_brand"),
+            line_id=context.user_data.get("line_id"),
         )
     except ClosedPayrollDayError as e:
         line_names = ", ".join(e.line_names)
@@ -833,6 +881,7 @@ def build_conversation_handler() -> ConversationHandler:
         states={
             CHOOSE_WORKER: [
                 CallbackQueryHandler(choose_worker, pattern=r"^worker:"),
+                CallbackQueryHandler(choose_department, pattern=r"^dept:(\d+|all)$"),
                 CallbackQueryHandler(cancel_callback, pattern=r"^cancel$"),
             ],
             CHOOSE_PRODUCT: [

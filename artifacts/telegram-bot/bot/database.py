@@ -1005,6 +1005,32 @@ def get_workers() -> dict[str, str]:
     return {r["name"]: r["prefix"] for r in rows}
 
 
+def get_departments_with_members() -> list[dict]:
+    """Partiya kiritishda tanlanadigan bo'limlar: bo'lim joyi bor va kamida bitta a'zosi
+    bor liniyalar. Har biri: {id, name, members:[ism,...]} (a'zolar workers jadvalida bor)."""
+    with get_conn() as (conn, cur):
+        # Bo'lim joylari faqat cutover migratsiyasidan keyin bor.
+        cur.execute("""SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = current_schema() AND table_name = 'warehouses'
+                          AND column_name = 'production_line_id'""")
+        if not cur.fetchone():
+            return []
+        cur.execute(
+            """SELECT l.id, l.name,
+                      ARRAY(SELECT DISTINCT lw.worker_name FROM production_line_workers lw
+                              JOIN workers wk ON wk.name = lw.worker_name
+                             WHERE lw.line_id = l.id ORDER BY lw.worker_name) AS members
+                 FROM production_lines l
+                WHERE EXISTS (SELECT 1 FROM warehouses w
+                               WHERE w.production_line_id = l.id AND w.location_type = 'department'
+                                 AND w.active = TRUE)
+                ORDER BY l.name"""
+        )
+        rows = cur.fetchall()
+    return [{"id": int(r["id"]), "name": str(r["name"]), "members": list(r["members"] or [])}
+            for r in rows if r["members"]]
+
+
 def get_all_workers_config() -> list[dict]:
     with get_conn() as (conn, cur):
         cur.execute("SELECT * FROM workers ORDER BY role, name")
@@ -1943,6 +1969,7 @@ def create_batch_session(
     credit_quote: dict | None = None, credit_operation_key: str | None = None,
     operation_key: str | None = None,
     label_brand: dict | None = None,
+    line_id: int | None = None,
 ) -> dict:
     """Bitta sessiya = bitta batch_code ostida bir nechta mahsulot (batch items).
 
@@ -2020,7 +2047,15 @@ def create_batch_session(
         credit_sale_id = None
 
         # Ishlab chiqaruvchining liniyasi — mahsulotda line_id bo'lmasa fallback.
-        producer_line_id = _producer_line_id(cur, worker)
+        # Operator bo'limni o'zi tanlagan bo'lsa (line_id) — o'sha bo'lim; ishchi uning a'zosi bo'lishi shart.
+        if line_id is not None:
+            cur.execute("SELECT 1 FROM production_line_workers WHERE line_id=%s AND worker_name=%s LIMIT 1",
+                        (line_id, worker))
+            if not cur.fetchone():
+                raise ValueError(f"{worker} tanlangan bo‘limning a’zosi emas.")
+            producer_line_id = int(line_id)
+        else:
+            producer_line_id = _producer_line_id(cur, worker)
 
         # ROLE_BASED_KG batch va kun-yopish BITTA liniya/sana lockini ishlatadi.
         # Batch lockni birinchi olsa close_day uni kutadi va yangi batchni snapshotga

@@ -245,5 +245,24 @@ class BomDeductionTest(unittest.TestCase):
         self.assertEqual(res["low_materials"], [])
 
 
+    # ── Operator tanlagan bo'lim (line_id): ishchi a'zo bo'lishi shart ────
+    def test_chosen_department_requires_member_and_is_recorded(self):
+        self.cur.execute("INSERT INTO production_line_workers (worker_name, role, line_id) VALUES ('Ali','eshish',77)")
+        self.conn.commit()
+        with self.assertRaises(ValueError):
+            db.create_batch_session(
+                "Ali", "AL",
+                [{"product": "NoBomProduct", "quantity": 5, "weight_kg": 0, "earnings": 0}],
+                warehouse_id=self.wh, line_id=78,
+            )
+        res = db.create_batch_session(
+            "Ali", "AL",
+            [{"product": "NoBomProduct", "quantity": 5, "weight_kg": 0, "earnings": 0}],
+            warehouse_id=self.wh, line_id=77,
+        )
+        self.cur.execute("SELECT production_line_id FROM batches WHERE batch_code=%s", (res["batch_code"],))
+        self.assertEqual(self.cur.fetchone()["production_line_id"], 77)
+
+
 if __name__ == "__main__":
     unittest.main()

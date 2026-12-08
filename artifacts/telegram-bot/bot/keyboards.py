@@ -90,6 +90,7 @@ def workers_inline_keyboard(packer_chat_id: int | None = None) -> InlineKeyboard
 
 def products_inline_keyboard(
     packer_name: str | None = None,
+    line_id: int | None = None,
 ) -> InlineKeyboardMarkup:
     from .database import get_product_names, get_products_for_packer
     if packer_name:
@@ -100,6 +101,10 @@ def products_inline_keyboard(
         products = get_products_for_packer(packer_name)
     else:
         products = get_product_names()
+        if line_id is not None:
+            # Bo'lim tanlangan: faqat shu bo'limga biriktirilgan mahsulotlar.
+            # Hech biri biriktirilmagan bo'lsa — hammasi (bo'lim to'xtab qolmasin).
+            products = get_product_names(line_id) or products
     # Har bir mahsulot alohida qatorda — uzun nomlar to'liq ko'rinadi.
     buttons = [
         [InlineKeyboardButton(p, callback_data=f"product:{p}")]

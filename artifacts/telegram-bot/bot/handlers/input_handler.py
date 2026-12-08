@@ -17,7 +17,7 @@ from ..database import (
     get_conn, get_active_label_brands, get_departments_with_members, get_label_brand,
     get_products, get_product_weight, get_user_role, get_worker_monthly,
     get_product_method, get_containers, get_product_pieces_per_box,
-    get_product_label_info,
+    get_product_label_info, get_product_names,
     mark_batch_labels_printed,
     get_worker_production_role, RawStockError, ClosedPayrollDayError,
     product_worker_rate_missing,
@@ -50,7 +50,7 @@ async def start_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         kb = workers_inline_keyboard()
     # Yangi sessiya — savatni tozalaymiz
     context.user_data["items"] = []
-    for key in ("line_id", "line_name", "credit_quote", "pending_credit_quote", "credit_operation_key", "batch_operation_key",
+    for key in ("line_id", "line_name", "dept_members", "credit_quote", "pending_credit_quote", "credit_operation_key", "batch_operation_key",
                 "allow_negative_stock", "warehouse_id", "warehouse_name"):
         context.user_data.pop(key, None)
     # Admin/omborchi: avval bo'lim (xomashyo o'sha bo'limdan yechiladi, maosh o'sha bo'limga).
@@ -81,6 +81,7 @@ async def choose_department(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if key == "all":
         context.user_data.pop("line_id", None)
         context.user_data.pop("line_name", None)
+        context.user_data.pop("dept_members", None)
         await query.edit_message_text("👷 *Kim ishlab chiqardi?*", parse_mode="Markdown",
                                       reply_markup=workers_inline_keyboard())
         return CHOOSE_WORKER
@@ -91,11 +92,18 @@ async def choose_department(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     context.user_data["line_id"] = dept["id"]
     context.user_data["line_name"] = dept["name"]
     members = dept["members"]
-    if len(members) == 1:
+    if len(members) == 1 or dept.get("shared"):
+        # Bitta a'zo yoki maosh bo'linadigan bo'lim — ishchi so'ralmaydi. Partiya bo'lim
+        # nomidan yoziladi (texnik egasi — birinchi a'zo), maosh bo'lim a'zolariga bo'linadi.
         context.user_data["worker"] = members[0]
+        if len(members) > 1:
+            context.user_data["dept_members"] = members
+            who = f"👥 {', '.join(members)}\n_Maosh a’zolarga teng bo‘linadi._"
+        else:
+            who = f"👷 {members[0]}"
         await query.edit_message_text(
-            f"🏭 *{dept['name']}* · 👷 {members[0]}\n\n📦 *Mahsulotni tanlang:*",
-            parse_mode="Markdown", reply_markup=products_inline_keyboard(),
+            f"🏭 *{dept['name']}* · {who}{_line_products_note(dept['id'])}\n\n📦 *Mahsulotni tanlang:*",
+            parse_mode="Markdown", reply_markup=products_inline_keyboard(line_id=dept["id"]),
         )
         return CHOOSE_PRODUCT
     rows = [[InlineKeyboardButton(m, callback_data=f"worker:{m}")] for m in members]
@@ -107,6 +115,19 @@ async def choose_department(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     return CHOOSE_WORKER
 
 
+def _line_products_note(line_id: int) -> str:
+    if get_product_names(line_id):
+        return ""
+    return "\n⚠️ _Bu bo‘limga mahsulot biriktirilmagan — barcha mahsulotlar ko‘rsatildi._"
+
+
+def _who_label(context: ContextTypes.DEFAULT_TYPE) -> str:
+    members = context.user_data.get("dept_members")
+    if members:
+        return f"{context.user_data.get('line_name', '')} ({', '.join(members)})"
+    return context.user_data.get("worker", "")
+
+
 async def choose_worker(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
@@ -116,10 +137,11 @@ async def choose_worker(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     if packer_name:
         kb = products_inline_keyboard(packer_name=packer_name)
     else:
-        kb = products_inline_keyboard()
+        kb = products_inline_keyboard(line_id=context.user_data.get("line_id"))
     dept = context.user_data.get("line_name")
+    note = _line_products_note(context.user_data["line_id"]) if context.user_data.get("line_id") else ""
     await query.edit_message_text(
-        (f"🏭 *{dept}* · 👷 {worker}" if dept else f"👷 *{worker}*") + "\n\n📦 *Mahsulotni tanlang:*",
+        (f"🏭 *{dept}* · 👷 {worker}" if dept else f"👷 *{worker}*") + note + "\n\n📦 *Mahsulotni tanlang:*",
         parse_mode="Markdown",
         reply_markup=kb,
     )
@@ -138,7 +160,7 @@ def _product_keyboard(context: ContextTypes.DEFAULT_TYPE) -> InlineKeyboardMarku
     packer_name = context.user_data.get("_packer_name")
     if packer_name:
         return products_inline_keyboard(packer_name=packer_name)
-    return products_inline_keyboard()
+    return products_inline_keyboard(line_id=context.user_data.get("line_id"))
 
 
 async def choose_product(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -178,7 +200,7 @@ async def confirm_zero_rate(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         context.user_data.pop("product", None)
         context.user_data.pop("zero_rate_ack", None)
         await query.edit_message_text(
-            f"👷 *{context.user_data.get('worker', '')}*\n\n📦 *Mahsulotni tanlang:*",
+            f"👷 *{_who_label(context)}*\n\n📦 *Mahsulotni tanlang:*",
             parse_mode="Markdown",
             reply_markup=_product_keyboard(context),
         )
@@ -359,18 +381,13 @@ async def add_more_product(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     """[➕ Yana mahsulot] — mahsulot tanlashga qaytadi (ishchi o'zgarmaydi)."""
     query = update.callback_query
     await query.answer()
-    worker = context.user_data["worker"]
-    packer_name = context.user_data.get("_packer_name")
-    if packer_name:
-        kb = products_inline_keyboard(packer_name=packer_name)
-    else:
-        kb = products_inline_keyboard()
+    kb = _product_keyboard(context)
     try:
         await query.edit_message_reply_markup(reply_markup=None)
     except Exception:
         pass
     await query.message.reply_text(
-        f"👷 *{worker}*\n\n📦 *Keyingi mahsulotni tanlang:*",
+        f"👷 *{_who_label(context)}*\n\n📦 *Keyingi mahsulotni tanlang:*",
         parse_mode="Markdown",
         reply_markup=kb,
     )
@@ -682,7 +699,7 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     await message.reply_text(
         f"✅ *Partiya yaratildi!*\n\n"
         f"📌 Partiya: `{batch_code}`\n"
-        f"👷 Ishchi: {worker}\n"
+        f"👷 Ishchi: {_who_label(context)}\n"
         f"📅 Sana: {today_str}"
         + container_line
         + f"\n📦 Mahsulotlar: *{len(items)} ta*\n\n"
@@ -721,7 +738,7 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     await gen_msg.delete()
 
     await _notify_worker(context, worker, batch_code, items, total)
-    await _notify_admin(context, worker, batch_code, items, total, wh_name)
+    await _notify_admin(context, _who_label(context), batch_code, items, total, wh_name)
     # ROLE_BASED_KG: boshqa roldagi ishchilarga ham xabarnoma
     line_entries = result.get("line_entries", [])
     if line_entries:

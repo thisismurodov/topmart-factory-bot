@@ -1007,7 +1007,9 @@ def get_workers() -> dict[str, str]:
 
 def get_departments_with_members() -> list[dict]:
     """Partiya kiritishda tanlanadigan bo'limlar: bo'lim joyi bor va kamida bitta a'zosi
-    bor liniyalar. Har biri: {id, name, members:[ism,...]} (a'zolar workers jadvalida bor)."""
+    bor liniyalar. Har biri: {id, name, members:[ism,...], shared:bool} (a'zolar workers jadvalida bor).
+    shared=True — liniyada kamida bitta rol bor va hech biri 'individual' emas: maosh a'zolarga
+    bo'linadi, shuning uchun partiyada ishchi tanlash shart emas."""
     with get_conn() as (conn, cur):
         # Bo'lim joylari faqat cutover migratsiyasidan keyin bor.
         cur.execute("""SELECT 1 FROM information_schema.columns
@@ -1019,7 +1021,10 @@ def get_departments_with_members() -> list[dict]:
             """SELECT l.id, l.name,
                       ARRAY(SELECT DISTINCT lw.worker_name FROM production_line_workers lw
                               JOIN workers wk ON wk.name = lw.worker_name
-                             WHERE lw.line_id = l.id ORDER BY lw.worker_name) AS members
+                             WHERE lw.line_id = l.id ORDER BY lw.worker_name) AS members,
+                      (EXISTS (SELECT 1 FROM line_role_config c WHERE c.line_id = l.id)
+                       AND NOT EXISTS (SELECT 1 FROM line_role_config c
+                                        WHERE c.line_id = l.id AND c.pay_mode = 'individual')) AS shared
                  FROM production_lines l
                 WHERE EXISTS (SELECT 1 FROM warehouses w
                                WHERE w.production_line_id = l.id AND w.location_type = 'department'
@@ -1027,7 +1032,8 @@ def get_departments_with_members() -> list[dict]:
                 ORDER BY l.name"""
         )
         rows = cur.fetchall()
-    return [{"id": int(r["id"]), "name": str(r["name"]), "members": list(r["members"] or [])}
+    return [{"id": int(r["id"]), "name": str(r["name"]), "members": list(r["members"] or []),
+             "shared": bool(r["shared"])}
             for r in rows if r["members"]]
 
 
@@ -1044,9 +1050,15 @@ def get_products() -> list[tuple[str, str, float]]:
     return [(r["name"], r["rate_type"], float(r["rate"])) for r in rows]
 
 
-def get_product_names() -> list[str]:
+def get_product_names(line_id: int | None = None) -> list[str]:
+    """Ishlab chiqariladigan faol mahsulotlar. line_id berilsa — faqat shu bo'limga
+    biriktirilganlari (products.line_id)."""
     with get_conn() as (conn, cur):
-        cur.execute("SELECT name FROM products WHERE active=TRUE AND in_production=TRUE ORDER BY name")
+        if line_id is None:
+            cur.execute("SELECT name FROM products WHERE active=TRUE AND in_production=TRUE ORDER BY name")
+        else:
+            cur.execute("SELECT name FROM products WHERE active=TRUE AND in_production=TRUE AND line_id=%s "
+                        "ORDER BY name", (line_id,))
         return [r["name"] for r in cur.fetchall()]
 
 

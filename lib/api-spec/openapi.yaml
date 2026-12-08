@@ -3011,13 +3011,14 @@ components:
         nextBeforeId: {type: ["integer", "null"]}
     OmborAppCatalogProduct:
       type: object
-      required: [id, name, sku, unitType, productKind]
+      required: [id, name, sku, unitType, productKind, producedInDepartment]
       properties:
         id: {type: integer}
         name: {type: string}
         sku: {type: string}
         unitType: {type: string, description: "kg or dona"}
         productKind: {type: ["string", "null"], description: "RAW_MATERIAL | SEMI_FINISHED | FINISHED_GOOD"}
+        producedInDepartment: {type: boolean, description: "Zavod bo'limida ishlab chiqariladi (retsepti bor yoki in_production) — omborga botdagi partiya orqali kirishi kerak, Mini App kirimi emas"}
     OmborAppCatalog:
       type: object
       required: [products]

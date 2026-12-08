@@ -17,4 +17,6 @@ export interface OmborAppCatalogProduct {
      * @nullable
      */
   productKind: string | null;
+  /** Zavod bo'limida ishlab chiqariladi (retsepti bor yoki in_production) — omborga botdagi partiya orqali kirishi kerak, Mini App kirimi emas */
+  producedInDepartment: boolean;
 }

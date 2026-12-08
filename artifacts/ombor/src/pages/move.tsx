@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
 
-type Prod = { id: number; name: string; sku: string; unitType: string; productType: string };
+type Prod = { id: number; name: string; sku: string; unitType: string; productType: string; produced?: boolean };
 type Line = { product: Prod; quantity: string; weightKg: string | null };
 type Avail = { quantity: number; weightKg: number };
 
@@ -113,7 +113,7 @@ function MoveFlow({ type }: { type: MoveType }) {
   const candidates: Prod[] = useMemo(() => {
     if (type === 'IN') {
       return (catalog.data?.products ?? []).map((p) => ({ id: p.id, name: p.name, sku: p.sku, unitType: p.unitType,
-        productType: kindToType[p.productKind ?? ''] ?? 'finished' }));
+        productType: kindToType[p.productKind ?? ''] ?? 'finished', produced: p.producedInDepartment }));
     }
     const seen = new Map<number, Prod>();
     for (const r of stock.data?.rows ?? []) if (r.warehouseId === fromId) seen.set(r.productId, { id: r.productId, name: r.productName, sku: r.sku, unitType: r.unitType, productType: r.productType });
@@ -127,6 +127,7 @@ function MoveFlow({ type }: { type: MoveType }) {
     return [...list].sort((a, b) => (type === 'IN' ? Number(dstAvail.has(b.id)) - Number(dstAvail.has(a.id)) : 0) || a.name.localeCompare(b.name)).slice(0, 60);
   }, [candidates, t, type, dstAvail]);
 
+  const producedLines = lines.filter((l) => l.product.produced);
   const reset = () => { setLines([]); setOpId(newOpId()); setResult(null); setReview(false); setNote(''); setSent(null); mut.reset(); };
 
   // «Chiqim → Transfer» dan tanlangan mahsulot: savat ochilganda miqdor oynasi darrov chiqadi.
@@ -247,6 +248,12 @@ function MoveFlow({ type }: { type: MoveType }) {
                 {needFrom && from?.name}{needFrom && needTo && ' \u2192 '}{needTo && to?.name} · {lines.length} qator. Saqlangach qoldiq o'zgaradi.
               </AlertDialogDescription>
             </AlertDialogHeader>
+            {type === 'IN' && producedLines.length > 0 && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-[13px] leading-snug text-amber-900" data-testid="warn-produced">
+                <div className="font-bold">Bu mahsulot zavod bo‘limida ishlab chiqariladi</div>
+                <div className="mt-1">{producedLines.map((l) => l.product.name).join(', ')} — omborga botda <b>partiya</b> orqali kirishi kerak. Kirim qilinsa bo‘limdan xomashyo yechilmaydi va ishchilarga maosh yozilmaydi. Faqat tashqaridan kelgan bo‘lsa davom eting.</div>
+              </div>
+            )}
             <div className="max-h-[45vh] overflow-y-auto rounded-xl border border-border divide-y divide-border">
               {lines.map((l) => (
                 <div key={l.product.id} className="flex items-center gap-3 px-3 py-2 text-[14px]">
@@ -329,6 +336,7 @@ function MoveFlow({ type }: { type: MoveType }) {
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[14.5px] font-semibold">{p.name}</span>
                           <span className="mt-0.5 flex items-center gap-1.5"><span className="num text-[12px] text-muted-foreground">{p.sku}</span><TypeTag t={p.productType} />
+                            {type === 'IN' && p.produced && <span className="rounded bg-amber-100 px-1.5 text-[10.5px] font-bold text-amber-800">partiya</span>}
                             {inBasket && <span className="rounded bg-primary px-1.5 text-[10.5px] font-bold text-primary-foreground">savatda</span>}</span>
                         </span>
                         <span className="num shrink-0 text-right text-[12.5px] text-muted-foreground">
@@ -434,6 +442,11 @@ function LineEditor({ type, product, initial, avail, atDest, onSave, onCancel }:
     <div className="rise rounded-xl border border-card-border bg-card p-3.5" data-testid="panel-line-editor">
       <div className="mb-3">
         <div className="text-[16px] font-bold leading-tight">{product.name}</div>
+        {type === 'IN' && product.produced && (
+          <div className="mt-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[12.5px] leading-snug text-amber-900" data-testid="warn-produced-line">
+            Zavodda ishlab chiqariladi — odatda botda <b>partiya</b> orqali kiritiladi (xomashyo bo‘limdan yechiladi, maosh yoziladi). Bu kirim faqat tashqaridan kelgan tovar uchun.
+          </div>
+        )}
         <div className="mt-0.5 text-[12.5px] text-muted-foreground" data-testid="text-available">
           {avail ? <>Mavjud: <span className="num font-semibold text-foreground">{qtyText(product.unitType, avail.quantity, avail.weightKg)}</span></>
             : atDest ? <>Joyda hozir: <span className="num">{qtyText(product.unitType, atDest.quantity, atDest.weightKg)}</span></>

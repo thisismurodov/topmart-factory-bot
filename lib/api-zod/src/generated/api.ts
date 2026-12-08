@@ -2949,7 +2949,8 @@ export const GetOmborAppCatalogResponse = zod.object({
   "name": zod.string(),
   "sku": zod.string(),
   "unitType": zod.string().describe('kg or dona'),
-  "productKind": zod.string().nullable().describe('RAW_MATERIAL | SEMI_FINISHED | FINISHED_GOOD')
+  "productKind": zod.string().nullable().describe('RAW_MATERIAL | SEMI_FINISHED | FINISHED_GOOD'),
+  "producedInDepartment": zod.boolean().describe('Zavod bo\'limida ishlab chiqariladi (retsepti bor yoki in_production) — omborga botdagi partiya orqali kirishi kerak, Mini App kirimi emas')
 }))
 })
 

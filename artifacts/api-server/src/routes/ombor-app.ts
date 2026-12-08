@@ -7,6 +7,7 @@ import {
   GetOmborAppMovementsResponse,
   GetOmborAppCatalogResponse,
 } from "@workspace/api-zod";
+import { isCatalogReady } from "../lib/catalog-schema";
 import { omborAppAuth, type OmborAppRequest } from "../middleware/telegramInitData";
 
 // ── Ombor Mini App API (FAQAT O'QISH) ─────────────────────────────────────────
@@ -116,9 +117,15 @@ router.get("/ombor-app/stock", async (_req: Request, res: Response) => {
 // Kirim uchun katalog (joyda hali yo'q mahsulotlar ham). Bot «➕ Boshqa mahsulot
 // (katalogdan)» bilan bir xil manba: faol products qatorlari.
 router.get("/ombor-app/catalog", async (_req: Request, res: Response) => {
+  // Retseptlar jadvali faqat cutover migratsiyasidan keyin bor.
+  const recipeSql = (await isCatalogReady())
+    ? "OR EXISTS (SELECT 1 FROM product_recipes r WHERE r.product_id = p.id)" : "";
   const { rows } = await pool.query(
     `SELECT id, name, COALESCE(sku, '') AS sku, LOWER(COALESCE(unit_type, 'dona')) AS unit_type,
-            to_jsonb(p) ->> 'product_kind' AS product_kind
+            to_jsonb(p) ->> 'product_kind' AS product_kind,
+            (COALESCE(to_jsonb(p) ->> 'product_kind', '') <> 'RAW_MATERIAL'
+             AND ((to_jsonb(p) ->> 'in_production') = 'true'
+                  ${recipeSql})) AS produced
        FROM products p
       WHERE active IS NOT FALSE
       ORDER BY name, id`,
@@ -131,6 +138,7 @@ router.get("/ombor-app/catalog", async (_req: Request, res: Response) => {
         sku: String(r.sku),
         unitType: String(r.unit_type),
         productKind: r.product_kind == null ? null : String(r.product_kind),
+        producedInDepartment: r.produced === true,
       })),
     }),
   );

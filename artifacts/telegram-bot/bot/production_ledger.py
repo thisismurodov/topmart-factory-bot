@@ -427,16 +427,22 @@ def issue_to_production(*, component_id: int, output_id: int, source_wh: int, li
 
 # ── partiya: komponentlar bo'lim joyidan ─────────────────────────────────────
 def batch_consumption_plan(cur, items: list[dict], line_for_item: list[int | None]) -> list[dict]:
-    """Retsept × (kg mahsulot → kiritilgan kg; dona → dona soni). Bo'lim yetmasa DepartmentStockError."""
+    """Retsept × (kg mahsulot yoki maoshi kg dagi dona mahsulot → kiritilgan kg; qolgan dona → dona soni).
+
+    Shlanka CF kabi dona sotiladigan, lekin kg bilan kiritiladigan (rate_type='kg') mahsulotda retsept
+    1 kg mahsulotga yoziladi — sarf partiyada kiritilgan umumiy kg dan hisoblanadi.
+    Bo'lim yetmasa DepartmentStockError."""
     need: dict[tuple[int, int], dict] = {}
     for idx, it in enumerate(items):
         # #290: alias nom ham katalog ID ga (asosiy nom bilan bir xil retsept/sarf).
         pid = resolve_product_id(cur, it["product"])
-        cur.execute("SELECT id, lower(COALESCE(unit_type,'dona')) u FROM products WHERE id=%s", (pid,))
+        cur.execute("""SELECT id, lower(COALESCE(unit_type,'dona')) u, lower(COALESCE(rate_type,'')) rt
+                         FROM products WHERE id=%s""", (pid,))
         p = cur.fetchone() if pid is not None else None
         if not p:
             raise LedgerError("PRODUCT", f"{it['product']} katalogda yo‘q")
-        base = _d(it.get("weight_kg")) if p["u"] == "kg" else _d(it.get("quantity"))
+        by_kg = p["u"] == "kg" or p["rt"] == "kg"
+        base = _d(it.get("weight_kg")) if by_kg else _d(it.get("quantity"))
         cur.execute("""SELECT r.component_product_id, c.name, r.qty_per_unit, r.unit
                          FROM product_recipes r JOIN products c ON c.id=r.component_product_id
                         WHERE r.product_id=%s ORDER BY r.component_product_id""", (p["id"],))

@@ -91,3 +91,4 @@
 - [Legacy BOM ghost rows](legacy-bom-ghost-rows.md) — API boot backfill added fake Babin OUT rows post-cutover; guarded 12-07; release branches must keep guard.
 - [C-25 Kurtka ip va tara](c25-kurtka-tara.md) — C-25 ip brutto (tara 0.2 kg) saqlanadi; chiqimda tara soni majburiy, sof yoziladi.
 - [Hovli yard page](yard-page.md) — owner's yard layout, green/daytime brief; product_images API-only + App Storage (Replit-only); ombor tests need it.
+- [Shlanka bo'limlari](shlanka-departments.md) — CF sold per dona, paid/recipe per kg (rate_type≠unit_type); Top Mart CF Oq untouched; recipes wait for raw count.

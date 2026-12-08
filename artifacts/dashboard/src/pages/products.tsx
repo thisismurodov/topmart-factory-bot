@@ -106,6 +106,8 @@ const productSchema = z.object({
   weight: z.coerce.number().min(0).default(1),
   rollLengthM: z.coerce.number().min(0).default(0),
   rate: z.coerce.number().min(0),
+  // Maosh birligi sotuv birligidan alohida: Shlanka CF dona sotiladi, lekin maosh kg dan.
+  rateType: z.enum(["dona", "kg"]),
   electricityCost: z.coerce.number().min(0),
   otherCost: z.coerce.number().min(0),
   costPrice: z.coerce.number().min(0).default(0),
@@ -162,7 +164,7 @@ function useRoleRates() {
 }
 
 function useLineRoleConfig(lineId: number | null | undefined) {
-  return useQuery<Array<{ roleKey: string; label: string; rate: number; maxWorkers: number }>>({
+  return useQuery<Array<{ roleKey: string; label: string; rate: number; maxWorkers: number; payMode?: string }>>({
     queryKey: ["line-role-config", lineId],
     queryFn: async () => {
       if (!lineId) return [];
@@ -220,7 +222,7 @@ function useCreateProduct() {
       const res = await authFetch("/api/products", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, rateType: data.unitType }),
+        body: JSON.stringify(data),
       });
       if (!res.ok) throw new Error("Saqlashda xato");
       return res.json();
@@ -244,7 +246,7 @@ function useUpdateProduct() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
-      let res = await doPatch({ ...data, rateType: data.unitType });
+      let res = await doPatch({ ...data });
       if (res.status === 409) {
         const err = await res.json().catch(() => ({} as any));
         if (err?.code === "WEIGHT_LEDGER_CONFLICT") {
@@ -255,7 +257,7 @@ function useUpdateProduct() {
             `Eslatma: mavjud ${err.ledgerRows ?? ""} ta ledger yozuvi eski og'irlikda qoladi.`,
           );
           if (!ok) throw new Error("Og'irlik o'zgarishi bekor qilindi");
-          res = await doPatch({ ...data, rateType: data.unitType, confirmWeightChange: true });
+          res = await doPatch({ ...data, confirmWeightChange: true });
         }
       }
       if (!res.ok) throw new Error("Saqlashda xato");
@@ -390,7 +392,8 @@ function CostSummary({
   const effSale   = salePrice * saleRate * (isKg ? w : 1);
   // ROLE_BASED_KG: lineSalaryRate = line_role_config SUM(rate) (API dan keladi yoki formda lineRoleCfg dan).
   // dona: 1 dona uchun SUM(rate); kg: SUM(rate) × og'irlik.
-  const effSalary = isRolePay
+  // lineSalaryRate yo'q bo'lsa (mahsulot stavkali bo'lim) — mahsulotning o'z stavkasi.
+  const effSalary = isRolePay && lineSalaryRate !== undefined
     ? (isKg ? (lineSalaryRate ?? 0) * w : (lineSalaryRate ?? 0))
     : (rateType === "kg" ? rate * w : rate);
   const effElec   = isKg ? electricityCost * w : electricityCost;
@@ -831,6 +834,7 @@ function ProductDialog({
       weight: product?.weight ?? 1,
       rollLengthM: product?.rollLengthM ?? 0,
       rate: product?.rate ?? 0,
+      rateType: ((product?.rateType === "kg" || product?.rateType === "dona") ? product.rateType : (product?.unitType as "dona" | "kg")) ?? "dona",
       payrollMethod: (product?.payrollMethod as "PRODUCT_RATE" | "ROLE_BASED_KG") ?? "PRODUCT_RATE",
       lineId: product?.lineId ?? null,
       electricityCost: product?.electricityCost ?? 0,
@@ -901,6 +905,16 @@ function ProductDialog({
   const { data: lines = [] } = useProductionLines();
   const { data: roleRates = [] } = useRoleRates();
   const { data: lineRoleCfg = [] } = useLineRoleConfig(watchedLineId ?? null);
+  const watchedRateType = form.watch("rateType");
+  // Yangi mahsulotda maosh birligi sotuv birligiga ergashadi, foydalanuvchi o'zi tanlamaguncha.
+  useEffect(() => {
+    if (isEdit || form.formState.dirtyFields.rateType) return;
+    form.setValue("rateType", watchedUnitType);
+  }, [watchedUnitType, isEdit]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Liniya bo'yicha maosh, lekin stavka mahsulotning o'zida: bo'lim tanlanmagan (ishchining bo'limi)
+  // yoki bo'lim «mahsulot stavkasi × birlik, teng bo'linadi» rejimida (Reja ip, Kurtka, Shlanka).
+  const productRateOnLine = watchedPayrollMethod === "ROLE_BASED_KG"
+    && (!watchedLineId || lineRoleCfg.some(c => c.payMode === "product_rate_pooled"));
 
   function onSubmit(values: ProductForm) {
     if (isEdit) {
@@ -1289,7 +1303,7 @@ function ProductDialog({
                       name="lineId"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Ishlab chiqarish liniyasi</FormLabel>
+                          <FormLabel>Bo‘lim (liniya)</FormLabel>
                           <Select
                             onValueChange={v => field.onChange(v === "none" ? null : Number(v))}
                             value={field.value != null ? String(field.value) : "none"}
@@ -1300,7 +1314,7 @@ function ProductDialog({
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              <SelectItem value="none">— Tanlanmagan —</SelectItem>
+                              <SelectItem value="none">Ishchining bo‘limi bo‘yicha (bir nechta bo‘lim)</SelectItem>
                               {lines.map(l => (
                                 <SelectItem key={l.id} value={String(l.id)}>{l.name}</SelectItem>
                               ))}
@@ -1316,12 +1330,10 @@ function ProductDialog({
                     />
                   )}
 
-                  {watchedPayrollMethod === "ROLE_BASED_KG" ? (
+                  {watchedPayrollMethod === "ROLE_BASED_KG" && !productRateOnLine ? (
                     <div className="space-y-1.5">
                       <p className="text-sm font-medium">Liniya stavkalari</p>
-                      {!watchedLineId ? (
-                        <p className="text-xs text-muted-foreground italic">Avval ishlab chiqarish liniyasini tanlang</p>
-                      ) : lineRoleCfg.length === 0 ? (
+                      {lineRoleCfg.length === 0 ? (
                         <p className="text-xs text-amber-500">Bu liniya uchun rol konfiguratsiyasi yo'q</p>
                       ) : (
                         <div className={`rounded-md border bg-muted/30 p-2.5 grid gap-2 text-xs`}
@@ -1337,23 +1349,57 @@ function ProductDialog({
                       <p className="text-xs text-muted-foreground">Stavkalarni o'zgartirish uchun → Bo‘limlar</p>
                     </div>
                   ) : (
-                    <FormField
-                      control={form.control}
-                      name="rate"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>
-                            Maosh stavkasi
-                            <span className="text-muted-foreground font-normal ml-1 text-xs">
-                              ({watchedUnitType === "kg" ? "so'm/kg" : "so'm/dona"})
-                            </span>
-                          </FormLabel>
-                          <FormControl>
-                            <Input type="number" step="0.01" min={0} {...field} />
-                          </FormControl>
-                        </FormItem>
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-3">
+                        <FormField
+                          control={form.control}
+                          name="rate"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>
+                                Maosh stavkasi
+                                <span className="text-muted-foreground font-normal ml-1 text-xs">
+                                  ({watchedRateType === "kg" ? "so'm/kg" : "so'm/dona"})
+                                </span>
+                              </FormLabel>
+                              <FormControl>
+                                <Input type="number" step="0.01" min={0} {...field} data-testid="input-product-rate" />
+                              </FormControl>
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name="rateType"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Maosh birligi</FormLabel>
+                              <Select onValueChange={field.onChange} value={field.value}>
+                                <FormControl>
+                                  <SelectTrigger data-testid="select-product-rate-type"><SelectValue /></SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  <SelectItem value="kg">kg dan</SelectItem>
+                                  <SelectItem value="dona">donadan</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                      {watchedRateType !== watchedUnitType && (
+                        <p className="text-xs text-muted-foreground">
+                          Sotuv {watchedUnitType === "kg" ? "kg" : "dona"} hisobida, maosh esa {watchedRateType === "kg" ? "partiyada kiritilgan umumiy kg" : "dona soni"} dan hisoblanadi.
+                        </p>
                       )}
-                    />
+                      {productRateOnLine && (
+                        <p className="text-xs text-muted-foreground">
+                          {watchedLineId
+                            ? "Bo‘limning kunlik jami (birlik × shu stavka) bo‘lim a’zolariga teng bo‘linadi."
+                            : "Partiya uni kiritgan ishchining bo‘limiga yoziladi; bo‘limning kunlik jami a’zolarga teng bo‘linadi."}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
@@ -1366,7 +1412,7 @@ function ProductDialog({
                 <CostSummary
                   rawMaterialCost={isEdit ? (product?.rawMaterialCost ?? 0) : 0}
                   rate={Number(watchedRate) || 0}
-                  rateType={watchedUnitType}
+                  rateType={watchedRateType}
                   electricityCost={Number(watchedElec) || 0}
                   otherCost={Number(watchedOther) || 0}
                   salePrice={Number(watchedSalePrice) || 0}
@@ -1375,7 +1421,7 @@ function ProductDialog({
                   usdRate={exRate?.rate ?? 0}
                   unitType={watchedUnitType}
                   payrollMethod={watchedPayrollMethod}
-                  lineSalaryRate={lineRoleCfg.length > 0 ? lineRoleCfg.reduce((s, r) => s + r.rate, 0) : undefined}
+                  lineSalaryRate={productRateOnLine ? undefined : (lineRoleCfg.length > 0 ? lineRoleCfg.reduce((s, r) => s + r.rate, 0) : undefined)}
                   costPrice={Number(watchedCostPrice) || 0}
                 />
               </div>

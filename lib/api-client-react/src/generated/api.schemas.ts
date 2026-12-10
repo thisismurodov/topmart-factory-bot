@@ -615,12 +615,25 @@ export const CatalogRecipeLineUnit = {
   metr: 'metr',
 } as const;
 
+/**
+ * outer = ustki (dona × miqdor), inner = ichki (umumiy kg − ustki), single = bir xil xomashyo
+ */
+export type CatalogRecipePart = typeof CatalogRecipePart[keyof typeof CatalogRecipePart];
+
+
+export const CatalogRecipePart = {
+  outer: 'outer',
+  inner: 'inner',
+  single: 'single',
+} as const;
+
 export interface CatalogRecipeLine {
   id: number;
   componentProductId: number;
   componentName: string;
   qtyPerUnit: number;
   unit: CatalogRecipeLineUnit;
+  part: CatalogRecipePart | null;
 }
 
 export interface CatalogProductProfile {
@@ -683,6 +696,7 @@ export type CatalogRecipeUpdateLinesItem = {
      */
   qtyPerUnit: number;
   unit: CatalogRecipeUpdateLinesItemUnit;
+  part?: CatalogRecipePart | null;
 };
 
 export interface CatalogRecipeUpdate {

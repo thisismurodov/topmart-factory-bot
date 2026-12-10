@@ -160,6 +160,8 @@ beforeAll(async () => {
   const { default: inventoryV2 } = await import("../src/routes/inventory-v2");
   const { default: omborWrites } = await import("../src/routes/ombor-app-writes");
   const { default: omborProduction } = await import("../src/routes/ombor-app-production");
+  const { default: departmentStock } = await import("../src/routes/department-stock");
+  const { default: catalog } = await import("../src/routes/catalog");
   process.env.WAREHOUSE_BOT_KEY = BOT_KEY;
   process.env.OMBOR_DEV_BYPASS = "1";
   const app = express();
@@ -169,7 +171,8 @@ beforeAll(async () => {
     (req as unknown as { log: Record<string, () => void> }).log = { error() {}, info() {}, warn() {} };
     next();
   });
-  app.use("/api", omborWrites, omborProduction, rawMaterials, productMaterials, productionOrders, ombor, inventoryV2);
+  app.use("/api", omborWrites, omborProduction, rawMaterials, productMaterials, productionOrders, ombor, inventoryV2,
+    departmentStock, catalog);
   server = app.listen(0);
   apiUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }, 180_000);
@@ -732,6 +735,62 @@ describe("yagona ishlab chiqarish ledgeri (#283)", () => {
     // Oddiy Mini App o'tkazishi bo'limga hali ham yopiq
     expect((await post("/ombor-app/movements/batch", { clientOpId: "test-op-dep-transfer", type: "TRANSFER", fromWarehouseId: c06,
       toWarehouseId: dep, lines: [{ productId: ids.ip, quantity: "1", weightKg: "1" }] })).json.code).toBe("DEPARTMENT_TARGET");
+  });
+
+  it("bo'lim boshlang'ich qoldig'i + ustki/ichki retsept: ustki qat'iy, ichki = umumiy kg − ustki", async () => {
+    const mk = async (name: string, kind: string, unit = "kg") =>
+      (await q(`INSERT INTO products (name, sku, unit_type, rate_type, in_sales, in_production, active, product_kind,
+                                      can_be_sold, can_be_used_in_production)
+                VALUES ($1,$2,$3,$3,FALSE,TRUE,TRUE,$4,FALSE,$5) RETURNING id`,
+        [name, `PL-${name.replace(/\W+/g, "")}`, unit, kind, kind !== "FINISHED_GOOD"]))[0].id;
+    const outer = await mk("PL Ip 2x1500", "RAW_MATERIAL");
+    const inner = await mk("PL Ip 2x3000", "RAW_MATERIAL");
+    const rope = await mk("PL Ikki qavat 4kg", "FINISHED_GOOD");
+    await q(`UPDATE products SET line_id=$2 WHERE id=$1`, [rope, line.l1]);
+    const put = (lines: unknown[]) => call("PUT", `/api/catalog/products/${rope}/recipe`, { lines });
+    // Qism qoidalari
+    expect((await put([{ componentProductId: outer, qtyPerUnit: 2.4, unit: "kg", part: "outer" }])).status).toBe(422);
+    expect((await put([{ componentProductId: outer, qtyPerUnit: 2.4, unit: "kg", part: "outer" },
+                       { componentProductId: inner, qtyPerUnit: 1.6, unit: "kg", part: null }])).status).toBe(422);
+    expect((await put([{ componentProductId: outer, qtyPerUnit: 2.4, unit: "kg", part: "single" },
+                       { componentProductId: inner, qtyPerUnit: 1.6, unit: "kg", part: "inner" }])).status).toBe(422);
+    const ok = await put([{ componentProductId: outer, qtyPerUnit: 2.4, unit: "kg", part: "outer" },
+                          { componentProductId: inner, qtyPerUnit: 1.6, unit: "kg", part: "inner" }]);
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+    expect(ok.json.recipe.map((r: any) => [r.componentProductId, r.part])).toEqual([[outer, "outer"], [inner, "inner"]]);
+
+    // Boshlang'ich qoldiq: mavjud qoldiq ustiga qo'shiladi, idempotent, faqat admin, faqat xomashyo/yarim tayyor
+    const open = (body: Record<string, unknown>, user = adminId) => fetch(`${apiUrl}/api/payroll/lines/${line.l1}/opening-stock`, {
+      method: "POST", headers: { "content-type": "application/json", "x-test-user": String(user) }, body: JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, json: await r.json() }));
+    expect((await open({ productId: outer, amount: "30", bags: "3", clientOpId: "open-outer-1" })).status).toBe(201);
+    expect((await open({ productId: outer, amount: "30", bags: "3", clientOpId: "open-outer-1" })).status).toBe(200);
+    expect((await open({ productId: inner, amount: "10", clientOpId: "open-inner-1" })).status).toBe(201);
+    expect((await open({ productId: inner, amount: "15", clientOpId: "open-inner-2" })).status).toBe(201);
+    expect((await open({ productId: rope, amount: "5", clientOpId: "open-rope-1" })).status).toBe(422);
+    expect((await open({ productId: inner, amount: "0", clientOpId: "open-inner-3" })).status).toBe(400);
+    expect((await open({ productId: inner, amount: "5", clientOpId: "open-inner-4" }, 0)).status).toBe(403);
+    expect(await inv(wh.dep1, outer)).toEqual({ q: 3, kg: 30 });
+    expect(await inv(wh.dep1, inner)).toEqual({ q: 0, kg: 25 });
+    expect(await count(`SELECT count(*)::int n FROM stock_movements WHERE reason='department_opening'`)).toBe(3);
+    const st = await call("GET", `/api/payroll/lines/${line.l1}/department-stock`);
+    expect(st.json.items.find((i: any) => i.productId === outer)).toMatchObject({ unit: "kg", kg: 30, qty: 3 });
+
+    // Partiya: 10 dona 42 kg → ustki 24, ichki 18
+    const batch = (qty: number, kg: number) => bot("create_batch_session", { worker: "PL Ali", prefix: "PLA", warehouse_id: wh.c02,
+      operation_key: `op:${Math.random()}`, items: [{ product: "PL Ikki qavat 4kg", quantity: qty, weight_kg: kg, earnings: 0 }] });
+    const b1 = batch(10, 42);
+    expect(b1.ok, JSON.stringify(b1)).toBe(true);
+    expect(await inv(wh.dep1, outer)).toEqual({ q: 3, kg: 6 });
+    expect(await inv(wh.dep1, inner)).toEqual({ q: 0, kg: 7 });
+    // Umumiy kg ustkidan kam → rad, hech narsa yozilmaydi
+    const before = await count(`SELECT count(*)::int n FROM batches`);
+    expect(batch(2, 4).ok).toBe(false);
+    expect(await count(`SELECT count(*)::int n FROM batches`)).toBe(before);
+    // 2 dona 6.2 kg → ustki 4.8, ichki 1.4
+    expect(batch(2, 6.2).ok).toBe(true);
+    expect(await inv(wh.dep1, outer)).toEqual({ q: 3, kg: 1.2 });
+    expect(await inv(wh.dep1, inner)).toEqual({ q: 0, kg: 5.6 });
   });
 
   it("migratsiyadan keyin bot/API init qayta ishlaydi va triggerlarni buzmaydi", async () => {

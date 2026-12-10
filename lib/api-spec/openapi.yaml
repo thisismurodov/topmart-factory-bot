@@ -3293,7 +3293,7 @@ components:
             - $ref: "#/components/schemas/CatalogProductKind"
     CatalogRecipeLine:
       type: object
-      required: [id, componentProductId, componentName, qtyPerUnit, unit]
+      required: [id, componentProductId, componentName, qtyPerUnit, unit, part]
       properties:
         id: {type: integer}
         componentProductId: {type: integer}
@@ -3302,6 +3302,14 @@ components:
         unit:
           type: string
           enum: [kg, dona, metr]
+        part:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/CatalogRecipePart"
+    CatalogRecipePart:
+      type: string
+      description: "outer = ustki (dona × miqdor), inner = ichki (umumiy kg − ustki), single = bir xil xomashyo"
+      enum: [outer, inner, single]
     CatalogProductProfile:
       type: object
       required: [id, name, unitType, productKind, canBeSold, canBeUsedInProduction, canBeUsedAsSemiFinished,
@@ -3360,6 +3368,10 @@ components:
               unit:
                 type: string
                 enum: [kg, dona, metr]
+              part:
+                nullable: true
+                allOf:
+                  - $ref: "#/components/schemas/CatalogRecipePart"
     BotVisibilityInput:
       type: object
       required: [visible, expectedVisible]

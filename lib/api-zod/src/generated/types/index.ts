@@ -19,6 +19,7 @@ export * from './catalogProductProfile';
 export * from './catalogProfileUpdate';
 export * from './catalogRecipeLine';
 export * from './catalogRecipeLineUnit';
+export * from './catalogRecipePart';
 export * from './catalogRecipeUpdate';
 export * from './catalogRecipeUpdateLinesItem';
 export * from './catalogRecipeUpdateLinesItemUnit';

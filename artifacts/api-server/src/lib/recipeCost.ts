@@ -11,6 +11,9 @@ import { isCatalogReady } from "./catalog-schema";
  * Dona sotilib, kg bilan kiritiladigan mahsulotda (unit_type≠kg, rate_type=kg — Shlanka CF)
  * retsept 1 kg ga yoziladi; 1 dona narxi = 1 kg narxi × profil og'irligi (products.weight, kg/dona).
  *
+ * Ustki/ichki retsept (part outer/inner) 1 DONA uchun yoziladi; kg mahsulotda 1 kg narxi =
+ * 1 dona narxi ÷ nominal dona vazni (ustki+ichki miqdorlar yig'indisi).
+ *
  * Cutovergacha (test sxemalari): eski BOM (product_materials × raw_materials.default_cost).
  *
  * @param rateParam  USD→UZS kursi parametri, masalan "$1"
@@ -21,6 +24,9 @@ export async function materialCostSql(rateParam: string, alias = "p"): Promise<s
     return `COALESCE((
       SELECT SUM(r.qty_per_unit * c.cost_price
                  * CASE WHEN UPPER(c.currency_type)='USD' THEN ${rateParam}::numeric ELSE 1 END)
+             / CASE WHEN LOWER(COALESCE(${alias}.unit_type,'')) = 'kg'
+                         AND bool_or(to_jsonb(r)->>'part' IN ('outer','inner'))
+                    THEN NULLIF(SUM(r.qty_per_unit), 0) ELSE 1 END
         FROM product_recipes r JOIN products c ON c.id = r.component_product_id
        WHERE r.product_id = ${alias}.id), 0)
       * CASE WHEN LOWER(COALESCE(${alias}.unit_type,'')) <> 'kg' AND LOWER(COALESCE(${alias}.rate_type,'')) = 'kg'

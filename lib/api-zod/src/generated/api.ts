@@ -572,7 +572,8 @@ export const GetCatalogProductProfileResponse = zod.object({
   "componentProductId": zod.number(),
   "componentName": zod.string(),
   "qtyPerUnit": zod.number(),
-  "unit": zod.enum(['kg', 'dona', 'metr'])
+  "unit": zod.enum(['kg', 'dona', 'metr']),
+  "part": zod.enum(['outer', 'inner', 'single']).describe('outer = ustki (dona × miqdor), inner = ichki (umumiy kg − ustki), single = bir xil xomashyo').nullable()
 }))
 })
 
@@ -624,7 +625,8 @@ export const UpdateCatalogProductProfileResponse = zod.object({
   "componentProductId": zod.number(),
   "componentName": zod.string(),
   "qtyPerUnit": zod.number(),
-  "unit": zod.enum(['kg', 'dona', 'metr'])
+  "unit": zod.enum(['kg', 'dona', 'metr']),
+  "part": zod.enum(['outer', 'inner', 'single']).describe('outer = ustki (dona × miqdor), inner = ichki (umumiy kg − ustki), single = bir xil xomashyo').nullable()
 }))
 })
 
@@ -644,7 +646,8 @@ export const ReplaceCatalogProductRecipeBody = zod.object({
   "lines": zod.array(zod.object({
   "componentProductId": zod.number().min(1),
   "qtyPerUnit": zod.number().gt(replaceCatalogProductRecipeBodyLinesItemQtyPerUnitExclusiveMin),
-  "unit": zod.enum(['kg', 'dona', 'metr'])
+  "unit": zod.enum(['kg', 'dona', 'metr']),
+  "part": zod.enum(['outer', 'inner', 'single']).describe('outer = ustki (dona × miqdor), inner = ichki (umumiy kg − ustki), single = bir xil xomashyo').nullish()
 })).max(replaceCatalogProductRecipeBodyLinesMax)
 })
 
@@ -666,7 +669,8 @@ export const ReplaceCatalogProductRecipeResponse = zod.object({
   "componentProductId": zod.number(),
   "componentName": zod.string(),
   "qtyPerUnit": zod.number(),
-  "unit": zod.enum(['kg', 'dona', 'metr'])
+  "unit": zod.enum(['kg', 'dona', 'metr']),
+  "part": zod.enum(['outer', 'inner', 'single']).describe('outer = ustki (dona × miqdor), inner = ichki (umumiy kg − ustki), single = bir xil xomashyo').nullable()
 }))
 })
 

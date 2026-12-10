@@ -35,9 +35,12 @@ async function loadProfile(db: PoolClient | typeof pool, id: number) {
   if (!rows.length) return null;
   const p = rows[0];
   const recipe = await db.query(
-    `SELECT r.id, r.component_product_id, c.name AS component_name, r.qty_per_unit, r.unit
+    // to_jsonb(r)->>'part': ustun migratsiyadan oldin ham o'qish buzilmaydi (NULL = eski retsept).
+    `SELECT r.id, r.component_product_id, c.name AS component_name, r.qty_per_unit, r.unit,
+            to_jsonb(r)->>'part' AS part
        FROM product_recipes r JOIN products c ON c.id = r.component_product_id
-      WHERE r.product_id = $1 ORDER BY c.name`, [id]);
+      WHERE r.product_id = $1
+      ORDER BY CASE to_jsonb(r)->>'part' WHEN 'outer' THEN 0 WHEN 'inner' THEN 1 ELSE 2 END, c.name`, [id]);
   return {
     id: p.id, name: p.name, unitType: p.unit_type, productKind: p.product_kind,
     canBeSold: p.can_be_sold, canBeUsedInProduction: p.can_be_used_in_production,
@@ -46,7 +49,7 @@ async function loadProfile(db: PoolClient | typeof pool, id: number) {
     unitWeightKg: num(p.unit_weight_kg), normOutputPerInput: num(p.norm_output_per_input), wastePct: num(p.waste_pct),
     recipe: recipe.rows.map((r) => ({
       id: r.id, componentProductId: r.component_product_id, componentName: r.component_name,
-      qtyPerUnit: Number(r.qty_per_unit), unit: r.unit,
+      qtyPerUnit: Number(r.qty_per_unit), unit: r.unit, part: r.part ?? null,
     })),
   };
 }
@@ -54,6 +57,29 @@ async function loadProfile(db: PoolClient | typeof pool, id: number) {
 async function requireAdmin(userId: unknown): Promise<boolean> {
   const { rows } = await pool.query("SELECT role FROM admin_users WHERE id=$1", [userId]);
   return rows[0]?.role === "admin";
+}
+
+type RecipeLineIn = { componentProductId: number; qtyPerUnit: number; unit: string; part?: string | null };
+
+/**
+ * Retsept qismlari qoidasi (owner, 2026-12-10):
+ *  - hammasi bo'sh → eski retsept (miqdor × kiritilgan kg/dona);
+ *  - «Bir xil xomashyo» (single) → retseptda yagona qator;
+ *  - aks holda kamida bitta «Ustki» (outer) va bitta «Ichki» (inner), hammasi kg:
+ *    ustki = dona × miqdor, ichki = partiya umumiy kg − ustki.
+ */
+export function recipePartError(lines: RecipeLineIn[]): string | null {
+  const parts = lines.map((l) => l.part ?? null);
+  if (parts.every((p) => p == null)) return null;
+  if (parts.some((p) => p == null)) return "Har bir qatorga qism tanlang (Ustki / Ichki / Bir xil xomashyo)";
+  if (parts.includes("single")) {
+    return lines.length === 1 ? null : "«Bir xil xomashyo» retseptda yagona qator bo‘lishi kerak";
+  }
+  if (!parts.includes("outer") || !parts.includes("inner")) {
+    return "Retseptda kamida bitta «Ustki qism» va bitta «Ichki qism» bo‘lishi kerak";
+  }
+  if (lines.some((l) => l.unit !== "kg")) return "Ustki va ichki qism komponentlari kg da bo‘lishi kerak";
+  return null;
 }
 
 function parseId(raw: string): number | null {
@@ -142,6 +168,9 @@ router.put("/catalog/products/:id/recipe", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Komponent ID butun son va takrorlanmas bo‘lishi kerak" }); return;
   }
   if (ids.includes(id)) { res.status(422).json({ error: "Mahsulot o‘zini o‘zi sarflay olmaydi" }); return; }
+  const partErr = recipePartError(lines);
+  if (partErr) { res.status(422).json({ error: partErr }); return; }
+  const withParts = lines.some((l) => l.part != null);
   if (!(await requireAdmin(req.userId))) { res.status(403).json({ error: "Faqat administrator o‘zgartira oladi." }); return; }
 
   const client = await pool.connect();
@@ -169,7 +198,7 @@ router.put("/catalog/products/:id/recipe", async (req, res): Promise<void> => {
     }
 
     const existing = await client.query(
-      "SELECT id, component_product_id, qty_per_unit, unit FROM product_recipes WHERE product_id=$1", [id]);
+      "SELECT id, component_product_id, qty_per_unit, unit, to_jsonb(product_recipes)->>'part' AS part FROM product_recipes WHERE product_id=$1", [id]);
     const keep = new Set(ids);
     for (const r of existing.rows) {
       if (!keep.has(r.component_product_id)) await client.query("DELETE FROM product_recipes WHERE id=$1", [r.id]);
@@ -177,13 +206,26 @@ router.put("/catalog/products/:id/recipe", async (req, res): Promise<void> => {
     const old = new Map(existing.rows.map((r) => [r.component_product_id, r]));
     for (const l of lines) {
       const prev = old.get(l.componentProductId);
+      const part = l.part ?? null;
       if (!prev) {
-        await client.query(
-          `INSERT INTO product_recipes (product_id, component_product_id, qty_per_unit, unit, source)
-           VALUES ($1,$2,$3,$4,'manual')`, [id, l.componentProductId, l.qtyPerUnit, l.unit]);
-      } else if (Number(prev.qty_per_unit) !== l.qtyPerUnit || prev.unit !== l.unit) {
-        await client.query("UPDATE product_recipes SET qty_per_unit=$2, unit=$3 WHERE id=$1",
-          [prev.id, l.qtyPerUnit, l.unit]);
+        // part ustuni faqat qism tanlanganda yoziladi — eski retseptlar migratsiyasiz ham saqlanadi.
+        if (withParts) {
+          await client.query(
+            `INSERT INTO product_recipes (product_id, component_product_id, qty_per_unit, unit, source, part)
+             VALUES ($1,$2,$3,$4,'manual',$5)`, [id, l.componentProductId, l.qtyPerUnit, l.unit, part]);
+        } else {
+          await client.query(
+            `INSERT INTO product_recipes (product_id, component_product_id, qty_per_unit, unit, source)
+             VALUES ($1,$2,$3,$4,'manual')`, [id, l.componentProductId, l.qtyPerUnit, l.unit]);
+        }
+      } else if (Number(prev.qty_per_unit) !== l.qtyPerUnit || prev.unit !== l.unit || (prev.part ?? null) !== part) {
+        if (withParts || prev.part != null) {
+          await client.query("UPDATE product_recipes SET qty_per_unit=$2, unit=$3, part=$4 WHERE id=$1",
+            [prev.id, l.qtyPerUnit, l.unit, part]);
+        } else {
+          await client.query("UPDATE product_recipes SET qty_per_unit=$2, unit=$3 WHERE id=$1",
+            [prev.id, l.qtyPerUnit, l.unit]);
+        }
       }
     }
     const p = await loadProfile(client, id);

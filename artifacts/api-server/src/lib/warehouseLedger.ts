@@ -60,6 +60,8 @@ export type LedgerMoveInput = {
   productionOrderId?: number | null;
   /** Top Mart savdosi (manba → C-03 TRANSFER) — faqat saleWriter, savdo bilan bitta tranzaksiyada. */
   topmartSaleId?: number | null;
+  /** Bo'limga boshlang'ich qoldiq (admin, qo'lda IN) — faqat routes/department-stock. */
+  departmentOpening?: boolean;
 };
 
 export type LedgerMoveResult = {
@@ -126,7 +128,11 @@ export async function ledgerMove(c: PoolClient, m: LedgerMoveInput): Promise<Led
   if (!topmartCredit && [...whs.values()].some(restricted)) {
     throw ledgerErr("RESTRICTED_LOCATION", "C-03 va mashina joylari bu amal orqali o‘zgarmaydi");
   }
-  if (dst != null && whs.get(dst).location_type === "department" && m.productionOrderId == null) {
+  if (m.departmentOpening && !(t === "IN" && dst != null && whs.get(dst).location_type === "department")) {
+    throw ledgerErr("DEPARTMENT_OPENING", "Boshlang‘ich qoldiq faqat bo‘lim joyiga kirim sifatida yoziladi");
+  }
+  if (dst != null && whs.get(dst).location_type === "department" && m.productionOrderId == null
+      && !m.departmentOpening) {
     throw ledgerErr("DEPARTMENT_TARGET", "Bo‘lim joyiga faqat ishlab chiqarish topshirig‘i orqali kiritiladi");
   }
 

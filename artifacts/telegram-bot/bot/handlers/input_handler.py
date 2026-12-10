@@ -633,11 +633,9 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     except LedgerError as e:
         # Yagona ledger (#283): bo'limda komponent yetmasa yoki bo'lim topilmasa —
         # partiya yozilmadi, minusga tushirish yo'q (omborchi avval chiqim qiladi).
-        await message.reply_text(
-            f"❌ Partiya saqlanmadi.\n\n{e}\n\n"
-            "Avval omborchi «➖ Chiqim → Ishlab chiqarish» orqali bo‘limga xomashyo bersin.",
-            reply_markup=kb,
-        )
+        hint = ("" if getattr(e, "code", "") == "AMOUNT" else
+                "\n\nAvval omborchi «➖ Chiqim → Ishlab chiqarish» orqali bo‘limga xomashyo bersin.")
+        await message.reply_text(f"❌ Partiya saqlanmadi.\n\n{e}{hint}", reply_markup=kb)
         context.user_data.clear()
         return ConversationHandler.END
     except ValueError as exc:

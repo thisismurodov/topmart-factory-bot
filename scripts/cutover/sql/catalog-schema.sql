@@ -81,6 +81,16 @@ CREATE TABLE IF NOT EXISTS product_recipes (
   UNIQUE (product_id, component_product_id)
 );
 
+-- Retsept qismi (2026-12): outer = ustki (dona × miqdor), inner = ichki (umumiy kg − ustki),
+-- single = bir xil xomashyo (miqdor × kiritilgan kg/dona). NULL = eski retsept (miqdor × asos).
+ALTER TABLE product_recipes ADD COLUMN IF NOT EXISTS part text;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'product_recipes_part_chk') THEN
+    ALTER TABLE product_recipes ADD CONSTRAINT product_recipes_part_chk
+      CHECK (part IS NULL OR part IN ('outer', 'inner', 'single'));
+  END IF;
+END $$;
+
 -- Birlik komponentning ombor birligiga teng bo'lishi shart (aralash birlik yo'q).
 CREATE OR REPLACE FUNCTION product_recipes_unit_guard() RETURNS trigger
 LANGUAGE plpgsql AS $fn$
@@ -157,9 +167,9 @@ BEGIN
   VALUES ('product_recipes', 'RECIPE_' || TG_OP,
           COALESCE(NEW.product_id, OLD.product_id)::text, actor,
           CASE WHEN TG_OP <> 'INSERT' THEN jsonb_build_object('id', OLD.id, 'component_product_id', OLD.component_product_id,
-               'qty_per_unit', OLD.qty_per_unit, 'unit', OLD.unit) END,
+               'qty_per_unit', OLD.qty_per_unit, 'unit', OLD.unit, 'part', OLD.part) END,
           CASE WHEN TG_OP <> 'DELETE' THEN jsonb_build_object('id', NEW.id, 'component_product_id', NEW.component_product_id,
-               'qty_per_unit', NEW.qty_per_unit, 'unit', NEW.unit) END);
+               'qty_per_unit', NEW.qty_per_unit, 'unit', NEW.unit, 'part', NEW.part) END);
   RETURN NULL;
 END
 $fn$;

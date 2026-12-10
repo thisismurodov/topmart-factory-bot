@@ -426,6 +426,38 @@ def issue_to_production(*, component_id: int, output_id: int, source_wh: int, li
 
 
 # ── partiya: komponentlar bo'lim joyidan ─────────────────────────────────────
+def recipe_amounts(product: str, recipe: list, quantity, weight_kg, base: Decimal, unit: str) -> list[Decimal]:
+    """Har retsept qatori uchun sarf (recipe tartibida).
+
+    Qismsiz (eski) yoki «Bir xil xomashyo» (single): miqdor × asos (kg yoki dona).
+    Ustki (outer) + Ichki (inner) — owner qoidasi, 2026-12-10:
+      ustki = 1 dona uchun miqdor × dona soni (qat'iy);
+      ichki = partiya umumiy kg − ustki jami (vazn farqi faqat ichki qismga tushadi).
+    Ichki bir nechta bo'lsa qoldiq ularning miqdoriga proporsional bo'linadi.
+    Umumiy kg ustkidan kam bo'lsa partiya rad etiladi (minus sarf yo'q)."""
+    parts = [r.get("part") for r in recipe]
+    if not any(pt in ("outer", "inner") for pt in parts):
+        if base <= 0:
+            raise LedgerError("AMOUNT", f"{product}: retsept bo‘yicha sarf uchun {unit} kiritilmagan")
+        return [_d(r["qty_per_unit"]) * base for r in recipe]
+    qty, kg = _d(quantity), _d(weight_kg)
+    if qty <= 0 or kg <= 0:
+        raise LedgerError("AMOUNT", f"{product}: ustki/ichki retsept uchun dona soni va umumiy kg kiritilishi shart")
+    outer = [_d(r["qty_per_unit"]) * qty if pt == "outer" else Decimal(0) for r, pt in zip(recipe, parts)]
+    outer_total = sum(outer, Decimal(0))
+    rest = kg - outer_total
+    if rest < -EPS:
+        raise LedgerError("AMOUNT", f"{product}: umumiy {kg.normalize():f} kg ustki qismdan "
+                                    f"({outer_total.normalize():f} kg) kam — vaznni tekshiring")
+    rest = max(rest, Decimal(0))
+    inner_w = [_d(r["qty_per_unit"]) if pt == "inner" else Decimal(0) for r, pt in zip(recipe, parts)]
+    w_total = sum(inner_w, Decimal(0))
+    out = []
+    for o, w in zip(outer, inner_w):
+        out.append(o if w == 0 else (rest * w / w_total).quantize(Decimal("0.0001")))
+    return out
+
+
 def batch_consumption_plan(cur, items: list[dict], line_for_item: list[int | None]) -> list[dict]:
     """Retsept × (kg mahsulot yoki maoshi kg dagi dona mahsulot → kiritilgan kg; qolgan dona → dona soni).
 
@@ -443,24 +475,25 @@ def batch_consumption_plan(cur, items: list[dict], line_for_item: list[int | Non
             raise LedgerError("PRODUCT", f"{it['product']} katalogda yo‘q")
         by_kg = p["u"] == "kg" or p["rt"] == "kg"
         base = _d(it.get("weight_kg")) if by_kg else _d(it.get("quantity"))
-        cur.execute("""SELECT r.component_product_id, c.name, r.qty_per_unit, r.unit
+        cur.execute("""SELECT r.component_product_id, c.name, r.qty_per_unit, r.unit,
+                              to_jsonb(r)->>'part' AS part
                          FROM product_recipes r JOIN products c ON c.id=r.component_product_id
                         WHERE r.product_id=%s ORDER BY r.component_product_id""", (p["id"],))
         recipe = cur.fetchall()
         if not recipe:
             continue
-        if base <= 0:
-            raise LedgerError("AMOUNT", f"{it['product']}: retsept bo‘yicha sarf uchun {p['u']} kiritilmagan")
+        amounts = recipe_amounts(it["product"], recipe, it.get("quantity"), it.get("weight_kg"), base, p["u"])
         line_id = line_for_item[idx]
         cur.execute("SELECT id FROM warehouses WHERE kind='department' AND production_line_id=%s", (line_id,))
         dep = cur.fetchone() if line_id is not None else None
         if not dep:
             raise LedgerError("LINE", f"{it['product']}: ishlab chiqaruvchi bo‘lim joyi topilmadi")
-        for r in recipe:
+        for r, amt in zip(recipe, amounts):
+            if amt <= 0:
+                continue  # ichki qism aynan 0 chiqsa — sarf yozuvi yo'q
             key = (int(dep["id"]), int(r["component_product_id"]))
             e = need.setdefault(key, {"department": int(dep["id"]), "component_id": key[1], "name": r["name"],
                                       "unit": r["unit"], "amount": Decimal(0), "parts": []})
-            amt = _d(r["qty_per_unit"]) * base
             e["amount"] += amt
             e["parts"].append((idx, amt))
     shortages = []

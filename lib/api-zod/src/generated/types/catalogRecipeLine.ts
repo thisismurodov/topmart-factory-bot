@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CatalogRecipeLineUnit } from './catalogRecipeLineUnit';
+import type { CatalogRecipePart } from './catalogRecipePart';
 
 export interface CatalogRecipeLine {
   id: number;
@@ -13,4 +14,5 @@ export interface CatalogRecipeLine {
   componentName: string;
   qtyPerUnit: number;
   unit: CatalogRecipeLineUnit;
+  part: CatalogRecipePart | null;
 }

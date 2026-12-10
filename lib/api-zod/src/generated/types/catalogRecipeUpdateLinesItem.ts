@@ -5,6 +5,7 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+import type { CatalogRecipePart } from './catalogRecipePart';
 import type { CatalogRecipeUpdateLinesItemUnit } from './catalogRecipeUpdateLinesItemUnit';
 
 export type CatalogRecipeUpdateLinesItem = {
@@ -16,4 +17,5 @@ export type CatalogRecipeUpdateLinesItem = {
      */
   qtyPerUnit: number;
   unit: CatalogRecipeUpdateLinesItemUnit;
+  part?: CatalogRecipePart | null;
 };

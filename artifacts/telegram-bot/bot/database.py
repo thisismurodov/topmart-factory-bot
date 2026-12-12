@@ -364,6 +364,18 @@ def init_db() -> None:
                 created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
             )
         """)
+        cur.execute("""CREATE TABLE IF NOT EXISTS yard_zone_bindings (
+          zone TEXT PRIMARY KEY, line_id INTEGER NOT NULL UNIQUE REFERENCES production_lines(id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS production_machines (
+          id SERIAL PRIMARY KEY, line_id INTEGER NOT NULL REFERENCES production_lines(id),
+          kind TEXT NOT NULL, number INTEGER NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
+          token TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL DEFAULT 1, UNIQUE(line_id,number)
+        );
+        ALTER TABLE batches ADD COLUMN IF NOT EXISTS machine_id INTEGER REFERENCES production_machines(id),
+          ADD COLUMN IF NOT EXISTS machine_kind TEXT, ADD COLUMN IF NOT EXISTS machine_number INTEGER,
+          ADD COLUMN IF NOT EXISTS machine_operator TEXT, ADD COLUMN IF NOT EXISTS machine_operator_id TEXT;
+        """)
         # line_id — mahsulotni ishlab chiqarish liniyasiga bog'lash (ROLE_BASED_KG uchun)
         cur.execute("""
             ALTER TABLE products
@@ -1993,6 +2005,7 @@ def create_batch_session(
     operation_key: str | None = None,
     label_brand: dict | None = None,
     line_id: int | None = None,
+    scan: dict | None = None, operator_id: int | None = None,
 ) -> dict:
     """Bitta sessiya = bitta batch_code ostida bir nechta mahsulot (batch items).
 
@@ -2025,6 +2038,11 @@ def create_batch_session(
         raise LedgerError("IDEMPOTENCY_KEY", "Partiya uchun operation_key majburiy")
 
     with get_conn() as (conn, cur):
+        if scan is not None:
+            from .machines import validate_scan
+            if not ledger_ready:
+                raise ValueError("Stanok uchun yagona ombor hisobi talab qilinadi.")
+            machine = validate_scan(cur, operator_id, scan, line_id, worker, items)
         # Yagona ledger (#283): bitta operation_key — bitta partiya. Qayta yuborilsa
         # (Telegram qayta urinish, ikki marta bosish) avval saqlangan natija qaytadi.
         if ledger_ready:
@@ -2223,6 +2241,10 @@ def create_batch_session(
             )
             batch_row = cur.fetchone()
             batch_id = int(batch_row["id"])
+            if scan is not None:
+                cur.execute("""UPDATE batches SET machine_id=%s, machine_kind=%s, machine_number=%s,
+                               machine_operator=%s, machine_operator_id=%s WHERE id=%s""",
+                            (machine['id'], machine['kind'], machine['number'], machine['operator'], str(operator_id), batch_id))
             produced_at = batch_row["created_at"]
             if session_created_at is None:
                 session_created_at = produced_at

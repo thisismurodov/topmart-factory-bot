@@ -678,6 +678,35 @@ paths:
           description: Not found
         "409":
           description: Catalog migration has not run yet
+  /yard/zones/{zone}:
+    parameters:
+      - { name: zone, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getYardZone
+      responses:
+        '200':
+          description: Confirmed department and current Tashkent day
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/YardZone' }
+        '404': { description: Unknown zone }
+    put:
+      operationId: bindYardZone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/YardBinding' }
+      responses:
+        '200':
+          description: Updated binding
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/YardBinding' }
+        '400': { description: Invalid input }
+        '403': { description: Administrator only }
+        '404': { description: Unknown zone }
+        '409': { description: Stale or unavailable department }
   /catalog/components:
     get:
       operationId: getCatalogComponents
@@ -2752,6 +2781,69 @@ paths:
 
 components:
   schemas:
+    YardBinding:
+      type: object
+      required: [lineId, previous]
+      properties:
+        lineId: { type: [integer, "null"] }
+        previous: { type: [integer, "null"] }
+    YardLine:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+    YardEmployee:
+      type: object
+      required: [worker, role]
+      properties:
+        worker: { type: string }
+        role: { type: string }
+    YardProduct:
+      type: object
+      required: [name, unit]
+      properties:
+        name: { type: string }
+        unit: { type: string }
+    YardBatch:
+      type: object
+      required: [code, worker, product, kg, qty, clock]
+      properties:
+        code: { type: string }
+        worker: { type: string }
+        product: { type: string }
+        kg: { type: number }
+        qty: { type: number }
+        clock: { type: string }
+    YardBalance:
+      type: object
+      required: [name, kg, qty, unit]
+      properties:
+        name: { type: string }
+        kg: { type: number }
+        qty: { type: number }
+        unit: { type: string }
+    YardPay:
+      type: object
+      required: [worker, amount]
+      properties:
+        worker: { type: string }
+        amount: { type: number }
+    YardZone:
+      type: object
+      required: [admin, lines, lineId, name, day, employees, products, batches, hasWarehouse, balances, pay]
+      properties:
+        admin: { type: boolean }
+        lines: { type: array, items: { $ref: '#/components/schemas/YardLine' } }
+        lineId: { type: [integer, "null"] }
+        name: { type: [string, "null"] }
+        day: { type: string }
+        employees: { type: array, items: { $ref: '#/components/schemas/YardEmployee' } }
+        products: { type: array, items: { $ref: '#/components/schemas/YardProduct' } }
+        batches: { type: array, items: { $ref: '#/components/schemas/YardBatch' } }
+        hasWarehouse: { type: boolean }
+        balances: { type: array, items: { $ref: '#/components/schemas/YardBalance' } }
+        pay: { type: array, items: { $ref: '#/components/schemas/YardPay' } }
     UploadUrlRequest:
       type: object
       required: [name, size, contentType]

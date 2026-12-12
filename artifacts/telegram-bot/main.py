@@ -108,6 +108,13 @@ def main() -> None:
     try:
         init_db()
 
+        async def ready(application):
+            from bot.database import get_conn
+            with get_conn() as (_, cur):
+                cur.execute("""INSERT INTO db_meta(key,value) VALUES ('machine_bot',%s)
+                               ON CONFLICT(key) DO UPDATE SET value=excluded.value""", (application.bot.username,))
+            await start_auto_payroll(application)
+
         persistence = PicklePersistence(filepath="data/bot_state.pkl")
         app = (
             ApplicationBuilder()
@@ -115,7 +122,7 @@ def main() -> None:
             .persistence(persistence)
             .connect_timeout(30)
             .read_timeout(30)
-            .post_init(start_auto_payroll)
+            .post_init(ready)
             .build()
         )
 

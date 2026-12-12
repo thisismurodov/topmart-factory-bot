@@ -149,7 +149,9 @@ import type {
   WorkerDeleteInput,
   WorkerInput,
   WorkerStat,
-  WorkerUpdateInput
+  WorkerUpdateInput,
+  YardBinding,
+  YardZone
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -2344,6 +2346,143 @@ export function useGetProductionOrder<TData = Awaited<ReturnType<typeof getProdu
 
 
 
+
+export const getGetYardZoneUrl = (zone: string,) => {
+
+
+
+
+  return `/api/yard/zones/${zone}`
+}
+
+export const getYardZone = async (zone: string, options?: RequestInit): Promise<YardZone> => {
+
+  return customFetch<YardZone>(getGetYardZoneUrl(zone),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetYardZoneQueryKey = (zone: string,) => {
+    return [
+    `/api/yard/zones/${zone}`
+    ] as const;
+    }
+
+
+export const getGetYardZoneQueryOptions = <TData = Awaited<ReturnType<typeof getYardZone>>, TError = ErrorType<void>>(zone: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getYardZone>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetYardZoneQueryKey(zone);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getYardZone>>> = ({ signal }) => getYardZone(zone, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(zone), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getYardZone>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetYardZoneQueryResult = NonNullable<Awaited<ReturnType<typeof getYardZone>>>
+export type GetYardZoneQueryError = ErrorType<void>
+
+
+
+export function useGetYardZone<TData = Awaited<ReturnType<typeof getYardZone>>, TError = ErrorType<void>>(
+ zone: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getYardZone>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetYardZoneQueryOptions(zone,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getBindYardZoneUrl = (zone: string,) => {
+
+
+
+
+  return `/api/yard/zones/${zone}`
+}
+
+export const bindYardZone = async (zone: string,
+    yardBinding: YardBinding, options?: RequestInit): Promise<YardBinding> => {
+
+  return customFetch<YardBinding>(getBindYardZoneUrl(zone),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      yardBinding,)
+  }
+);}
+
+
+
+
+export const getBindYardZoneMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bindYardZone>>, TError,{zone: string;data: BodyType<YardBinding>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof bindYardZone>>, TError,{zone: string;data: BodyType<YardBinding>}, TContext> => {
+
+const mutationKey = ['bindYardZone'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof bindYardZone>>, {zone: string;data: BodyType<YardBinding>}> = (props) => {
+          const {zone,data} = props ?? {};
+
+          return  bindYardZone(zone,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BindYardZoneMutationResult = NonNullable<Awaited<ReturnType<typeof bindYardZone>>>
+    export type BindYardZoneMutationBody = BodyType<YardBinding>
+    export type BindYardZoneMutationError = ErrorType<void>
+
+    export const useBindYardZone = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bindYardZone>>, TError,{zone: string;data: BodyType<YardBinding>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof bindYardZone>>,
+        TError,
+        {zone: string;data: BodyType<YardBinding>},
+        TContext
+      > => {
+      return useMutation(getBindYardZoneMutationOptions(options));
+    }
 
 export const getGetCatalogComponentsUrl = () => {
 

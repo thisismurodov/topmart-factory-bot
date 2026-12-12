@@ -5,6 +5,65 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+export interface YardBinding {
+  /** @nullable */
+  lineId: number | null;
+  /** @nullable */
+  previous: number | null;
+}
+
+export interface YardLine {
+  id: number;
+  name: string;
+}
+
+export interface YardEmployee {
+  worker: string;
+  role: string;
+}
+
+export interface YardProduct {
+  name: string;
+  unit: string;
+}
+
+export interface YardBatch {
+  code: string;
+  worker: string;
+  product: string;
+  kg: number;
+  qty: number;
+  clock: string;
+}
+
+export interface YardBalance {
+  name: string;
+  kg: number;
+  qty: number;
+  unit: string;
+}
+
+export interface YardPay {
+  worker: string;
+  amount: number;
+}
+
+export interface YardZone {
+  admin: boolean;
+  lines: YardLine[];
+  /** @nullable */
+  lineId: number | null;
+  /** @nullable */
+  name: string | null;
+  day: string;
+  employees: YardEmployee[];
+  products: YardProduct[];
+  batches: YardBatch[];
+  hasWarehouse: boolean;
+  balances: YardBalance[];
+  pay: YardPay[];
+}
+
 export interface UploadUrlRequest {
   /**
      * Original file name.

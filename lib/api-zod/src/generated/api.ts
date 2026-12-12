@@ -538,6 +538,64 @@ export const GetProductionOrderResponse = zod.object({
 }))
 
 
+export const GetYardZoneParams = zod.object({
+  "zone": zod.coerce.string()
+})
+
+export const GetYardZoneResponse = zod.object({
+  "admin": zod.boolean(),
+  "lines": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+})),
+  "lineId": zod.number().nullable(),
+  "name": zod.string().nullable(),
+  "day": zod.string(),
+  "employees": zod.array(zod.object({
+  "worker": zod.string(),
+  "role": zod.string()
+})),
+  "products": zod.array(zod.object({
+  "name": zod.string(),
+  "unit": zod.string()
+})),
+  "batches": zod.array(zod.object({
+  "code": zod.string(),
+  "worker": zod.string(),
+  "product": zod.string(),
+  "kg": zod.number(),
+  "qty": zod.number(),
+  "clock": zod.string()
+})),
+  "hasWarehouse": zod.boolean(),
+  "balances": zod.array(zod.object({
+  "name": zod.string(),
+  "kg": zod.number(),
+  "qty": zod.number(),
+  "unit": zod.string()
+})),
+  "pay": zod.array(zod.object({
+  "worker": zod.string(),
+  "amount": zod.number()
+}))
+})
+
+
+export const BindYardZoneParams = zod.object({
+  "zone": zod.coerce.string()
+})
+
+export const BindYardZoneBody = zod.object({
+  "lineId": zod.number().nullable(),
+  "previous": zod.number().nullable()
+})
+
+export const BindYardZoneResponse = zod.object({
+  "lineId": zod.number().nullable(),
+  "previous": zod.number().nullable()
+})
+
+
 /**
  * @summary Products allowed as recipe components
  */

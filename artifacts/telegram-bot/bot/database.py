@@ -869,7 +869,7 @@ def init_db() -> None:
         # Idempotent: producer = individual o'zgarmas qoida (qayta ishga tushishda xavfsiz).
         cur.execute("""
             UPDATE line_role_config lrc SET pay_mode = 'individual'
-            WHERE lrc.pay_mode <> 'individual'
+            WHERE lrc.pay_mode = 'pooled'
               AND EXISTS (
                 SELECT 1 FROM production_line_workers w
                 WHERE w.line_id = lrc.line_id AND w.role = lrc.role_key
@@ -1003,10 +1003,15 @@ def get_departments_with_members() -> list[dict]:
             """SELECT l.id, l.name,
                       ARRAY(SELECT DISTINCT lw.worker_name FROM production_line_workers lw
                               JOIN workers wk ON wk.name = lw.worker_name
-                             WHERE lw.line_id = l.id ORDER BY lw.worker_name) AS members,
+                             WHERE lw.line_id = l.id AND (
+                               NOT EXISTS (SELECT 1 FROM line_role_config c WHERE c.line_id=l.id
+                                           AND c.pay_mode='product_rate_individual')
+                               OR EXISTS (SELECT 1 FROM line_role_config c WHERE c.line_id=l.id
+                                          AND c.role_key=lw.role AND c.pay_mode='product_rate_individual'))
+                             ORDER BY lw.worker_name) AS members,
                       (EXISTS (SELECT 1 FROM line_role_config c WHERE c.line_id = l.id)
                        AND NOT EXISTS (SELECT 1 FROM line_role_config c
-                                        WHERE c.line_id = l.id AND c.pay_mode = 'individual')) AS shared
+                                        WHERE c.line_id = l.id AND c.pay_mode IN ('individual', 'product_rate_individual'))) AS shared
                  FROM production_lines l
                 WHERE EXISTS (SELECT 1 FROM warehouses w
                                WHERE w.production_line_id = l.id AND w.location_type = 'department'
@@ -1160,7 +1165,7 @@ WORKER_RATE_MISSING_SQL = """(
     COALESCE(p.payroll_method, 'PRODUCT_RATE') <> 'ROLE_BASED_KG'
     OR NOT EXISTS (SELECT 1 FROM line_role_config c WHERE c.line_id = p.line_id)
     OR EXISTS (SELECT 1 FROM line_role_config c
-                WHERE c.line_id = p.line_id AND c.pay_mode = 'product_rate_pooled')
+                WHERE c.line_id = p.line_id AND c.pay_mode IN ('product_rate_pooled', 'product_rate_individual'))
   )
 )"""
 
@@ -1200,7 +1205,7 @@ def get_line_staffed_role_rate_sum(product_name: str) -> float:
     va kun yopilishi natijasiga mos keladi."""
     with get_conn() as (conn, cur):
         cur.execute(
-            """SELECT COALESCE(SUM(CASE WHEN lrc.pay_mode = 'product_rate_pooled'
+            """SELECT COALESCE(SUM(CASE WHEN lrc.pay_mode IN ('product_rate_pooled', 'product_rate_individual')
                                         THEN COALESCE(p.rate, 0) ELSE lrc.rate END), 0) AS s
                FROM products p
                JOIN line_role_config lrc ON lrc.line_id = p.line_id
@@ -1237,7 +1242,7 @@ def get_line_role_rate_strict(worker_name: str, product_name: str) -> tuple:
     with get_conn() as (conn, cur):
         cur.execute(
             """SELECT plw.role,
-                      CASE WHEN lrc.pay_mode = 'product_rate_pooled'
+                      CASE WHEN lrc.pay_mode IN ('product_rate_pooled', 'product_rate_individual')
                            THEN COALESCE(p.rate, 0) ELSE lrc.rate END AS rate
                FROM products p
                JOIN production_line_workers plw
@@ -1245,7 +1250,7 @@ def get_line_role_rate_strict(worker_name: str, product_name: str) -> tuple:
                JOIN line_role_config lrc
                  ON lrc.line_id = p.line_id AND lrc.role_key = plw.role
                WHERE p.name = %s
-               ORDER BY 2 DESC
+               ORDER BY (lrc.pay_mode = 'product_rate_individual') DESC, 2 DESC
                LIMIT 1""",
             (worker_name, product_name),
         )
@@ -1360,6 +1365,21 @@ def get_packer_line_preview(
         }
 
 
+def _check_personal_worker(cur, line_id, worker, selected_line=None):
+    cur.execute("""SELECT c.role_key, w.worker_name FROM line_role_config c
+                   LEFT JOIN production_line_workers w ON w.line_id=c.line_id
+                      AND w.role=c.role_key AND w.worker_name=%s
+                   WHERE c.line_id=%s AND c.pay_mode='product_rate_individual'""",
+                (worker, line_id))
+    roles = cur.fetchall()
+    if not roles:
+        return
+    cur.execute("SELECT 1 FROM workers WHERE name=%s", (worker,))
+    if (not worker or not cur.fetchone() or sum(bool(r["worker_name"]) for r in roles) != 1
+            or (selected_line is not None and int(selected_line) != line_id)):
+        raise ValueError("Shaxsiy maosh uchun mahsulot bo‘limidagi bitta mos rolga biriktirilgan ishchini tanlang.")
+
+
 def _producer_line_id(cur, worker: str) -> int | None:
     """Partiyani kiritgan ishchining bo'limi.
 
@@ -1383,7 +1403,7 @@ def _producer_line_id(cur, worker: str) -> int | None:
     cur.execute(
         """SELECT lw.line_id FROM production_line_workers lw
              JOIN line_role_config c ON c.line_id = lw.line_id AND c.role_key = lw.role
-            WHERE lw.worker_name=%s AND c.pay_mode='product_rate_pooled'
+            WHERE lw.worker_name=%s AND c.pay_mode IN ('product_rate_pooled', 'product_rate_individual')
             ORDER BY lw.line_id LIMIT 1""",
         (worker,),
     )
@@ -1415,6 +1435,7 @@ def _compute_line_day(cur, scope: str, line_id: int, work_date, rates: dict) -> 
            GROUP BY b.worker""",
         (line_id, work_date),
     )
+    own_pay: dict[str, float] = {}
     own_kg_by_worker: dict[str, float] = {}
     total_kg = 0.0
     product_rate_pool = 0.0
@@ -1422,6 +1443,7 @@ def _compute_line_day(cur, scope: str, line_id: int, work_date, rates: dict) -> 
         total_kg += float(r["units"])
         product_rate_pool += float(r["product_pool"])
         if r["worker"]:
+            own_pay[r["worker"]] = float(r["product_pool"])
             own_kg_by_worker[r["worker"]] = (
                 own_kg_by_worker.get(r["worker"], 0.0) + float(r["units"])
             )
@@ -1461,6 +1483,10 @@ def _compute_line_day(cur, scope: str, line_id: int, work_date, rates: dict) -> 
         if mode == "individual":
             kg = own_kg_by_worker.get(m["worker_name"], 0.0)
             amount = kg * rate
+        elif mode == "product_rate_individual":
+            kg = own_kg_by_worker.get(m["worker_name"], 0.0)
+            amount = own_pay.get(m["worker_name"], 0.0)
+            rate = amount / kg if kg > 0 else 0.0
         elif mode == "product_rate_pooled":
             kg = total_kg
             # o'rtacha stavka (fond ÷ birlik) — yozuvda kg × rate ≈ fond bo'lsin
@@ -1483,13 +1509,13 @@ def _today_tashkent(cur):
 
 def _frozen_entries(cur, scope: str, line_id: int, work_date) -> list[dict]:
     cur.execute(
-        """SELECT worker, role, rate, amount FROM salary_entries
+        """SELECT worker, role, kg, rate, amount FROM salary_entries
            WHERE scope=%s AND line_id=%s AND work_date=%s AND source_type='daily_shared'
            ORDER BY role, worker""",
         (scope, line_id, work_date),
     )
     return [
-        {"worker": r["worker"], "role": r["role"],
+        {"worker": r["worker"], "role": r["role"], "kg": float(r["kg"]),
          "rate": float(r["rate"]), "amount": float(r["amount"])}
         for r in cur.fetchall()
     ]
@@ -1698,7 +1724,7 @@ def get_line_day_preview(line_id: int, work_date=None, scope: str = "arqon") -> 
             """SELECT DISTINCT w.worker_name
                FROM production_line_workers w
                JOIN line_role_config c ON c.line_id = w.line_id AND c.role_key = w.role
-               WHERE w.line_id = %s AND c.pay_mode = 'individual'
+               WHERE w.line_id = %s AND c.pay_mode IN ('individual', 'product_rate_individual')
                ORDER BY w.worker_name""",
             (line_id,),
         )
@@ -1713,11 +1739,14 @@ def get_line_day_preview(line_id: int, work_date=None, scope: str = "arqon") -> 
         )
         entered = {r["worker"] for r in cur.fetchall()}
         cur.execute(
-            """SELECT closed_by FROM daily_payroll_runs
+            """SELECT closed_by, total_kg FROM daily_payroll_runs
                WHERE scope=%s AND line_id=%s AND work_date=%s""",
             (scope, line_id, work_date),
         )
         run = cur.fetchone()
+        if run:
+            total_kg = float(run["total_kg"])
+            entries = _frozen_entries(cur, scope, line_id, work_date)
     return {
         "line_id": int(line_id),
         "line_name": ln["name"],
@@ -2097,6 +2126,7 @@ def create_batch_session(
                     "SELECT pg_advisory_xact_lock(hashtext(%s))",
                     (f"close_day:arqon:{role_line_id}:{work_date}",),
                 )
+                _check_personal_worker(cur, role_line_id, worker, line_id)
             cur.execute(
                 """SELECT run.line_id
                    FROM daily_payroll_runs run

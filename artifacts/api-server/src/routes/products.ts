@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
 import { getUsdToUzsRate } from "../lib/exchangeRate";
 import { materialCostSql, recipeMissingCostSql } from "../lib/recipeCost";
+import { laborRateSql } from "../lib/laborCost";
 import { uniqueProductSku } from "../lib/sku";
 import { notifyPackersLeftWithoutProducts } from "../lib/packerAlerts";
 
@@ -178,7 +179,7 @@ export const WORKER_RATE_MISSING_SQL = `(
     COALESCE(p.payroll_method, 'PRODUCT_RATE') <> 'ROLE_BASED_KG'
     OR NOT EXISTS (SELECT 1 FROM line_role_config c WHERE c.line_id = p.line_id)
     OR EXISTS (SELECT 1 FROM line_role_config c
-                WHERE c.line_id = p.line_id AND c.pay_mode = 'product_rate_pooled')
+                WHERE c.line_id = p.line_id AND c.pay_mode IN ('product_rate_pooled', 'product_rate_individual'))
   )
 )`;
 
@@ -199,10 +200,7 @@ router.get("/products", async (_req, res): Promise<void> => {
       COALESCE(p.pieces_per_box, 1) AS pieces_per_box,
       ${matSql} AS raw_material_cost,
       ${missSql} AS recipe_missing_cost,
-      CASE WHEN p.payroll_method = 'ROLE_BASED_KG' AND p.line_id IS NOT NULL
-        THEN COALESCE((SELECT SUM(rate) FROM line_role_config WHERE line_id = p.line_id), 0)
-        ELSE 0
-      END AS line_salary_rate,
+      CASE WHEN p.payroll_method = 'ROLE_BASED_KG' THEN ${laborRateSql("p")} ELSE 0 END AS line_salary_rate,
       ${WORKER_RATE_MISSING_SQL} AS worker_rate_missing
     FROM products p
     LEFT JOIN production_lines pl ON pl.id = p.line_id
@@ -219,10 +217,10 @@ router.get("/products", async (_req, res): Promise<void> => {
     const isRoleBased     = String(row.payroll_method) === "ROLE_BASED_KG";
     const lineSalaryRate  = Number(row.line_salary_rate) || 0;
     // ROLE_BASED_KG: liniya rollarining umumiy stavkasi (SUM(rate)) ishlatiladi.
-    // dona: 1 dona uchun SUM(rate); kg: SUM(rate) × og'irlik.
-    // PRODUCT_RATE: mahsulot stavkasi: kg → rate×og'irlik, dona → rate.
+    // kg yoki maoshi kg da (dona sotilib kg bilan kiritiladigan — Shlanka CF): SUM(rate) × og'irlik;
+    // qolgan dona: 1 dona uchun SUM(rate). PRODUCT_RATE: kg → rate×og'irlik, dona → rate.
     const laborCost       = isRoleBased
-      ? (isKg ? lineSalaryRate * w : lineSalaryRate)
+      ? (isKg || String(row.rate_type) === "kg" ? lineSalaryRate * w : lineSalaryRate)
       : (String(row.rate_type) === "kg" ? Number(row.rate) * w : Number(row.rate));
     const elecBase        = Number(row.electricity_cost);
     const otherBase       = Number(row.other_cost);
@@ -507,10 +505,7 @@ router.get("/products/:name/profitability", async (req, res): Promise<void> => {
       `SELECT p.*,
         ${matSql} AS raw_material_cost,
         ${missSql} AS recipe_missing_cost,
-        CASE WHEN p.payroll_method = 'ROLE_BASED_KG' AND p.line_id IS NOT NULL
-          THEN COALESCE((SELECT SUM(rate) FROM line_role_config WHERE line_id = p.line_id), 0)
-          ELSE 0
-        END AS line_salary_rate
+        CASE WHEN p.payroll_method = 'ROLE_BASED_KG' THEN ${laborRateSql("p")} ELSE 0 END AS line_salary_rate
        FROM products p WHERE p.name=$1`, [productName, rate]
     ),
     pool.query(
@@ -533,7 +528,7 @@ router.get("/products/:name/profitability", async (req, res): Promise<void> => {
   const isRoleBased     = String(p.payroll_method) === "ROLE_BASED_KG";
   const lineSalaryRate  = Number(p.line_salary_rate) || 0;
   const laborCost       = isRoleBased
-    ? (isKg ? lineSalaryRate * w : lineSalaryRate)
+    ? (isKg || String(p.rate_type) === "kg" ? lineSalaryRate * w : lineSalaryRate)
     : (String(p.rate_type) === "kg" ? Number(p.rate) * w : Number(p.rate));
   const electricityCost = isKg ? Number(p.electricity_cost) * w : Number(p.electricity_cost);
   const otherCost       = isKg ? Number(p.other_cost) * w : Number(p.other_cost);

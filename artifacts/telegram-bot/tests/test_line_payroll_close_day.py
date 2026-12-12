@@ -39,6 +39,9 @@ class LinePayrollCloseDayTest(unittest.TestCase):
                 role TEXT NOT NULL,
                 rate NUMERIC NOT NULL
             );
+            CREATE TABLE workers(name TEXT PRIMARY KEY);
+            CREATE TABLE warehouses(production_line_id INT, location_type TEXT, active BOOLEAN);
+            CREATE TABLE salary_payments(worker TEXT, paid_at TIMESTAMPTZ, year INT, month INT);
             CREATE TABLE production_lines (
                 id SERIAL PRIMARY KEY,
                 name TEXT NOT NULL
@@ -81,6 +84,7 @@ class LinePayrollCloseDayTest(unittest.TestCase):
                 product TEXT NOT NULL,
                 quantity INTEGER NOT NULL,
                 weight_kg NUMERIC NOT NULL,
+                earnings NUMERIC DEFAULT 0,
                 payroll_method TEXT NOT NULL,
                 production_line_id INTEGER,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -325,6 +329,56 @@ class LinePayrollCloseDayTest(unittest.TestCase):
 
         self.cur.execute("SELECT COUNT(*) AS c FROM daily_payroll_runs")
         self.assertEqual(int(self.cur.fetchone()["c"]), 1)
+
+    def test_personal_product_pay_and_late_batch(self):
+        self.cur.execute("INSERT INTO production_lines(name) VALUES ('Kanob') RETURNING id")
+        line = self.cur.fetchone()['id']
+        self.cur.execute("""INSERT INTO line_role_config(line_id,role_key,label,rate,max_workers,pay_mode)
+                            VALUES (%s,'eshish','Eshish',0,2,'product_rate_individual')""", (line,))
+        self.cur.execute("INSERT INTO production_line_workers(line_id,role,worker_name) VALUES (%s,'eshish','A')", (line,))
+        self.cur.executemany("INSERT INTO products(name,rate_type,rate,line_id) VALUES (%s,%s,%s,%s)",
+                             [('4mm','kg',5000,line), ('8mm','kg',4000,line), ('12mm','kg',2000,line),
+                              ('piece','dona',200,line), ('zero','kg',0,line)])
+        insert = """INSERT INTO batches(worker,product,quantity,weight_kg,payroll_method,production_line_id)
+                    VALUES (%s,%s,%s,%s,'ROLE_BASED_KG',%s)"""
+        self.cur.executemany(insert, [('A','4mm',1,10,line), ('A','8mm',1,5,line)])
+        self.conn.commit()
+        with self.assertRaises(ValueError):
+            db._check_personal_worker(self.cur, line, 'A')  # stale assignment
+        self.cur.execute("INSERT INTO workers VALUES ('A'), ('B')")
+        self.cur.execute("INSERT INTO warehouses VALUES (%s, 'department', TRUE)", (line,))
+        self.conn.commit()
+        self.assertEqual(db._producer_line_id(self.cur, 'A'), line)
+        self.assertEqual(db.get_line_role_rate_strict('A', '4mm'), ('eshish', 5000))
+        db._check_personal_worker(self.cur, line, 'A')
+        with self.assertRaises(ValueError):
+            db._check_personal_worker(self.cur, line, 'B')
+        def amounts(result):
+            return {e['worker']: e['amount'] for e in result['entries']}
+        self.assertEqual(amounts(db.get_line_day_preview(line)), {'A': 70000})
+        self.cur.execute("INSERT INTO production_line_workers(line_id,role,worker_name) VALUES (%s,'eshish','B')", (line,))
+        self.conn.commit()
+        self.assertEqual(db.get_departments_with_members(), [
+            {'id':line, 'name':'Kanob', 'members':['A','B'], 'shared':False}])
+        self.assertEqual(db.get_line_day_preview(line)['missing'], ['B'])
+        self.cur.execute(insert, ('B','12mm',1,10,line))
+        self.conn.commit()
+        self.assertTrue(db.get_line_day_preview(line)['all_entered'])
+        def close():
+            return db.close_day('test', line_id=line, recompute=True)['lines'][0]
+        self.assertEqual(amounts(close()), {'A':70000, 'B':20000})
+        day = db.get_line_day_preview(line)['work_date']
+        report = {r['worker']: r['total_earnings'] for r in db.get_monthly_salary_report(day.year, day.month)}
+        self.assertEqual((report['A'], report['B']), (70000, 20000))
+        self.cur.executemany(insert, [('B','piece',3,99,line), ('A','zero',1,9,line)])
+        self.conn.commit()
+        self.assertEqual(amounts(close()), {'A':70000, 'B':20600})
+        self.cur.execute('UPDATE products SET rate=1 WHERE line_id=%s', (line,))
+        self.conn.commit()
+        self.assertEqual(amounts(close()), {'A':70000, 'B':20600})
+        self.assertEqual(amounts(db.get_line_day_preview(line)), {'A':70000, 'B':20600})
+        self.cur.execute('SELECT count(*) AS n FROM salary_entries WHERE line_id=%s', (line,))
+        self.assertEqual(self.cur.fetchone()['n'], 2)
 
     def test_reja_ip_product_rate_pool_is_split_equally(self):
         """Reja ip: Σ(dona × mahsulot stavkasi) ÷ 3; kirituvchi (Risolat) olmaydi;

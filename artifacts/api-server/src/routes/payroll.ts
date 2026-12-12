@@ -27,6 +27,36 @@ import {
 const router: IRouter = Router();
 
 const SCOPE = "arqon";
+const personalProduct = "product_rate_individual";
+const personal = (mode: string) => mode === "individual" || mode === personalProduct;
+const productMode = (mode?: string) => mode === personalProduct || mode === "product_rate_pooled";
+const validMode = (mode: string) => mode === "pooled" || personal(mode) || productMode(mode);
+
+// A batch identifies the producer but has no role key. Never credit the same
+// worker's output through two personal product roles on the same line.
+async function saveRole(lineId: number, sql: string, args: (string | number)[]) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT id FROM production_lines WHERE id=$1 FOR UPDATE", [lineId]);
+    const result = await client.query(sql, args);
+    const duplicate = await client.query(
+      `SELECT w.worker_name FROM production_line_workers w JOIN line_role_config c
+         ON c.line_id=w.line_id AND c.role_key=w.role
+       WHERE w.line_id=$1 AND c.pay_mode=$2 GROUP BY w.worker_name HAVING COUNT(*)>1`,
+      [lineId, personalProduct]);
+    if (duplicate.rowCount) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    await client.query("COMMIT");
+    return result.rows;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally { client.release(); }
+}
+const duplicateRoleError = "Bitta ishchiga mahsulot bo‘yicha ikkita shaxsiy rol berib bo‘lmaydi.";
 
 // Per-line maximum workers by role (minimums are surfaced as warnings, not enforced on add)
 const ROLE_MAX: Record<string, number> = {
@@ -327,7 +357,7 @@ router.post("/payroll/lines/:id/workers", async (req, res): Promise<void> => {
     ]);
 
     const { rows: lineRows } = await client.query(
-      "SELECT 1 FROM production_lines WHERE id = $1",
+      "SELECT 1 FROM production_lines WHERE id = $1 FOR UPDATE",
       [lineId]
     );
     if (lineRows.length === 0) {
@@ -338,13 +368,22 @@ router.post("/payroll/lines/:id/workers", async (req, res): Promise<void> => {
 
     // Only a saved role can receive a new assignment.
     const { rows: cfgRows } = await client.query(
-      `SELECT max_workers FROM line_role_config WHERE line_id = $1 AND role_key = $2`,
+      `SELECT max_workers, pay_mode FROM line_role_config WHERE line_id = $1 AND role_key = $2`,
       [lineId, role]
     );
     if (!cfgRows.length) {
       await client.query("ROLLBACK");
       res.status(400).json({ error: "Avval bo‘lim sozlamalarida ushbu rolni yarating." });
       return;
+    }
+    if (cfgRows[0].pay_mode === personalProduct) {
+      const existing = await client.query(`SELECT 1 FROM production_line_workers w
+         JOIN line_role_config c ON c.line_id=w.line_id AND c.role_key=w.role
+         WHERE w.line_id=$1 AND w.worker_name=$2 AND c.pay_mode=$3`, [lineId, workerName, personalProduct]);
+      if (existing.rowCount) {
+        await client.query("ROLLBACK");
+        res.status(409).json({ error: duplicateRoleError }); return;
+      }
     }
     const max = Number(cfgRows[0].max_workers);
 
@@ -427,8 +466,11 @@ router.get("/payroll/worker-earnings", async (_req, res): Promise<void> => {
               earnings::numeric  AS amt
        FROM batches
        UNION ALL
-       SELECT worker, work_date AS d, kg::numeric AS kg, amount::numeric AS amt
-       FROM salary_entries
+       SELECT worker, work_date AS d,
+              CASE WHEN EXISTS (SELECT 1 FROM line_role_config c WHERE c.line_id=s.line_id
+                AND c.role_key=s.role AND c.pay_mode='product_rate_individual')
+                THEN 0 ELSE kg::numeric END AS kg, amount::numeric AS amt
+       FROM salary_entries s
        WHERE source_type IN ('daily_shared', 'batch')
      )
      SELECT ev.worker,
@@ -507,7 +549,9 @@ router.get("/payroll/day-status", async (_req, res): Promise<void> => {
     pool.query(
       `SELECT COALESCE(b.production_line_id, p.line_id) AS production_line_id,
               b.worker AS worker,
-              COALESCE(SUM(CASE WHEN p.rate_type = 'kg' THEN b.weight_kg ELSE b.quantity END), 0) AS kg
+              COALESCE(SUM(CASE WHEN p.rate_type = 'kg' THEN b.weight_kg ELSE b.quantity END), 0) AS kg,
+                COALESCE(SUM(CASE WHEN p.rate_type = 'kg' THEN b.weight_kg ELSE b.quantity END
+                             * COALESCE(p.rate, 0)), 0) AS own_pay
        FROM batches b
        JOIN products p ON p.name = b.product
        WHERE b.payroll_method = 'ROLE_BASED_KG'
@@ -543,10 +587,12 @@ router.get("/payroll/day-status", async (_req, res): Promise<void> => {
 
   // Per-(line, worker) own production today — keyed `${lineId}::${worker}`
   const workerKgByLine = new Map<number, Map<string, number>>();
+  const workerPay = new Map<string, number>();
   for (const r of workerKgRes.rows) {
     if (r.production_line_id === null || !r.worker) continue;
     const lid = Number(r.production_line_id);
     if (!workerKgByLine.has(lid)) workerKgByLine.set(lid, new Map());
+    workerPay.set(`${lid}:${r.worker}`, Number(r.own_pay));
     workerKgByLine.get(lid)!.set(String(r.worker), Number(r.kg));
   }
 
@@ -623,12 +669,13 @@ router.get("/payroll/day-status", async (_req, res): Promise<void> => {
     if (lineCfg && lineCfg.size > 0) {
       roles = Array.from(lineCfg.entries()).map(([roleKey, cfg]) => {
         const rm = members.filter((m) => m.role === roleKey);
-        if (cfg.payMode === "individual") {
+        if (personal(cfg.payMode)) {
           // Each member paid by OWN production: own_kg × rate
           let sum = 0;
           const indMembers = rm.map((m) => {
             const kg = ownKg(m.workerName);
-            const amount = kg * cfg.rate;
+            const amount = cfg.payMode === personalProduct
+              ? workerPay.get(`${lineId}:${m.workerName}`) ?? 0 : kg * cfg.rate;
             sum += amount;
             return { ...m, kg, amount };
           });
@@ -694,7 +741,7 @@ router.get("/payroll/day-status", async (_req, res): Promise<void> => {
           });
         }
         role.pool = frozenSum;
-        role.perWorker = role.payMode === "individual"
+        role.perWorker = personal(role.payMode)
           ? null
           : (role.members.length > 0 ? frozenSum / role.members.length : 0);
       }
@@ -877,7 +924,9 @@ router.post("/payroll/close-day", async (_req, res): Promise<void> => {
       // Per-(worker) own production today for this line — for individual pay
       const { rows: ownKgRows } = await client.query(
         `SELECT b.worker AS worker,
-                COALESCE(SUM(CASE WHEN p.rate_type = 'kg' THEN b.weight_kg ELSE b.quantity END), 0) AS kg
+                COALESCE(SUM(CASE WHEN p.rate_type = 'kg' THEN b.weight_kg ELSE b.quantity END), 0) AS kg,
+                COALESCE(SUM(CASE WHEN p.rate_type = 'kg' THEN b.weight_kg ELSE b.quantity END
+                             * COALESCE(p.rate, 0)), 0) AS own_pay
          FROM batches b
          JOIN products p ON p.name = b.product
          WHERE b.payroll_method = 'ROLE_BASED_KG'
@@ -886,8 +935,7 @@ router.post("/payroll/close-day", async (_req, res): Promise<void> => {
          GROUP BY b.worker`,
         [lineId, workDate]
       );
-      const ownKgByWorker: Record<string, number> = {};
-      for (const r of ownKgRows) if (r.worker) ownKgByWorker[String(r.worker)] = Number(r.kg);
+      const own = new Map(ownKgRows.map(r => [String(r.worker), r]));
 
       const roleKeys = payRoles.map((r) => r.role);
       const { rows: members } = await client.query(
@@ -910,18 +958,14 @@ router.post("/payroll/close-day", async (_req, res): Promise<void> => {
       for (const m of members) {
         const role: string = m.role;
         const mode = payModeByRole[role];
-        const isIndividual = mode === "individual";
-        const isProductRate = mode === "product_rate_pooled";
-        const rate = isProductRate
-          ? (totalKg > 0 ? productRatePool / totalKg : 0)
+        const worker = own.get(m.worker_name);
+        const kg = personal(mode) ? Number(worker?.kg ?? 0) : totalKg;
+        const productPay = mode === personalProduct ? Number(worker?.own_pay ?? 0) : productRatePool;
+        // Store an indicative average only; never multiply a rounded rate back into pay.
+        const rate = productMode(mode) ? (kg > 0 ? productPay / kg : 0)
           : (rateByRole[role] ?? globalRates[role] ?? 0);
-        const kg = isIndividual ? (ownKgByWorker[m.worker_name] ?? 0) : totalKg;
-        const n = counts[role] ?? 0;
-        const amount = isIndividual
-          ? kg * rate
-          : isProductRate
-            ? (n > 0 ? productRatePool / n : 0)
-            : (n > 0 ? (totalKg * rate) / n : 0);
+        const fund = productMode(mode) ? productPay : kg * rate;
+        const amount = personal(mode) ? fund : fund / counts[role];
         const insertResult = await client.query(
           `INSERT INTO salary_entries
              (scope, line_id, worker, role, source_type, work_date, kg, rate, amount)
@@ -1005,25 +1049,28 @@ router.post("/payroll/lines/:id/roles", async (req, res): Promise<void> => {
   if (!roleKey || typeof roleKey !== "string" || !roleKey.trim()) {
     res.status(400).json({ error: "roleKey majburiy" }); return;
   }
-  if (typeof rate !== "number" || rate < 0) {
+  if (payMode !== undefined && !validMode(payMode)) { res.status(400).json({ error: "To‘lov turi noto‘g‘ri" }); return; }
+  const savedRate = productMode(payMode) ? 0 : rate;
+  if (typeof savedRate !== "number" || savedRate < 0) {
     res.status(400).json({ error: "rate musbat bo'lishi kerak" }); return;
   }
   const mw = typeof maxWorkers === "number" && maxWorkers > 0 ? maxWorkers : 5;
   const lbl = (label ?? roleKey).trim();
-  const pm = payMode === "individual" || payMode === "product_rate_pooled" ? payMode : "pooled";
+  const pm = payMode ?? "pooled";
 
   const { rows: lineRows } = await pool.query("SELECT 1 FROM production_lines WHERE id = $1", [lineId]);
   if (lineRows.length === 0) { res.status(404).json({ error: "Liniya topilmadi" }); return; }
 
   try {
-    const { rows } = await pool.query(
+    const rows = await saveRole(lineId,
       `INSERT INTO line_role_config (line_id, role_key, label, rate, max_workers, pay_mode)
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (line_id, role_key) DO UPDATE
          SET label = EXCLUDED.label, rate = EXCLUDED.rate, max_workers = EXCLUDED.max_workers, pay_mode = EXCLUDED.pay_mode
        RETURNING role_key, label, rate, max_workers, pay_mode`,
-      [lineId, roleKey.trim(), lbl, rate, mw, pm]
+      [lineId, roleKey.trim(), lbl, savedRate, mw, pm]
     );
+    if (!rows) { res.status(409).json({ error: duplicateRoleError }); return; }
     const r = rows[0];
     res.status(201).json({ roleKey: r.role_key, label: r.label, rate: Number(r.rate), maxWorkers: Number(r.max_workers), payMode: (r.pay_mode as string) ?? "pooled" });
   } catch (e) {
@@ -1043,19 +1090,22 @@ router.patch("/payroll/lines/:id/roles/:roleKey", async (req, res): Promise<void
 
   const setClauses: string[] = [];
   const vals: (string | number)[] = [lineId, roleKey];
-  if (typeof rate === "number" && rate >= 0) { vals.push(rate); setClauses.push(`rate = $${vals.length}`); }
+  if (payMode !== undefined && !validMode(payMode)) { res.status(400).json({ error: "To‘lov turi noto‘g‘ri" }); return; }
+  const savedRate = productMode(payMode) ? 0 : rate;
+  if (typeof savedRate === "number" && savedRate >= 0) { vals.push(savedRate); setClauses.push(`rate = $${vals.length}`); }
   if (typeof maxWorkers === "number" && maxWorkers > 0) { vals.push(maxWorkers); setClauses.push(`max_workers = $${vals.length}`); }
   if (typeof label === "string" && label.trim()) { vals.push(label.trim()); setClauses.push(`label = $${vals.length}`); }
-  if (payMode === "individual" || payMode === "pooled" || payMode === "product_rate_pooled") { vals.push(payMode); setClauses.push(`pay_mode = $${vals.length}`); }
+  if (payMode !== undefined) { vals.push(payMode); setClauses.push(`pay_mode = $${vals.length}`); }
 
   if (setClauses.length === 0) { res.status(400).json({ error: "Hech narsa o'zgartirilmadi" }); return; }
 
-  const { rows } = await pool.query(
+  const rows = await saveRole(lineId,
     `UPDATE line_role_config SET ${setClauses.join(", ")}
      WHERE line_id = $1 AND role_key = $2
      RETURNING role_key, label, rate, max_workers, pay_mode`,
     vals
   );
+  if (!rows) { res.status(409).json({ error: duplicateRoleError }); return; }
   if (rows.length === 0) { res.status(404).json({ error: "Rol konfiguratsiyasi topilmadi" }); return; }
   const r = rows[0];
   res.json({ roleKey: r.role_key, label: r.label, rate: Number(r.rate), maxWorkers: Number(r.max_workers), payMode: (r.pay_mode as string) ?? "pooled" });

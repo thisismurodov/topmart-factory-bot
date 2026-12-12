@@ -85,7 +85,7 @@ def calc_earnings(
     #    Boshqa rollar (pochkalash, ip o'rovchi…) o'z haqini alohida oladi.
     #  • Operator/admin (liniya ishchisi emas) kiritsa — 0 chiqib qolmasligi
     #    uchun butun liniyaning ishchili rollar stavkalari yig'indisini ko'rsatamiz.
-    # Har ikki holatda ham products.rate ishlatilmaydi; haqiqiy to'lov kun
+    # Mahsulot stavkali rol products.rate dan oladi; haqiqiy to'lov kun
     # yopilganda line_role_config bo'yicha hisoblanadi (bu faqat ko'rsatish uchun).
     if method == "ROLE_BASED_KG" and product_line_is_config(product):
         units = float(quantity)
@@ -95,7 +95,7 @@ def calc_earnings(
                 break
         if worker_name:
             _role, role_rate = get_line_role_rate_strict(worker_name, product)
-            if role_rate > 0:
+            if _role is not None:
                 return units * role_rate
         return units * get_line_staffed_role_rate_sum(product)
     # PRODUCT_RATE va config'siz ROLE_BASED_KG (legacy producer): products.rate dan.

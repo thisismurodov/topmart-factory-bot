@@ -204,7 +204,7 @@ async function initDbOnClient(): Promise<void> {
   // payroll is correct regardless of which service runs migrations first.
   await pool.query(`
     UPDATE line_role_config lrc SET pay_mode = 'individual'
-    WHERE lrc.pay_mode <> 'individual'
+    WHERE lrc.pay_mode = 'pooled'
       AND EXISTS (
         SELECT 1 FROM production_line_workers w
         WHERE w.line_id = lrc.line_id AND w.role = lrc.role_key

@@ -69,7 +69,8 @@ class RuleSqlTest(unittest.TestCase):
             cur.execute("""
                 INSERT INTO line_role_config VALUES
                   (1, 'producer', 1350, 'pooled'),
-                  (2, 'reja_ip', 0, 'product_rate_pooled')
+                  (2, 'reja_ip', 0, 'product_rate_pooled'),
+                  (3, 'eshish', 0, 'product_rate_individual')
             """)
             cur.execute("""
                 INSERT INTO products (name, rate, payroll_method, line_id, active, in_production) VALUES
@@ -79,6 +80,7 @@ class RuleSqlTest(unittest.TestCase):
                   ('liniyada product',    0,   'PRODUCT_RATE',  1,    TRUE,  TRUE),
                   ('legacy role',         0,   'ROLE_BASED_KG', 9,    TRUE,  TRUE),
                   ('reja narxsiz',        0,   'ROLE_BASED_KG', 2,    TRUE,  TRUE),
+                  ('personal zero', 0, 'ROLE_BASED_KG', 3, TRUE, TRUE),
                   ('reja narxli',         150, 'ROLE_BASED_KG', 2,    TRUE,  TRUE),
                   ('arxiv',               0,   'PRODUCT_RATE',  NULL, FALSE, TRUE),
                   ('faqat ombor',         0,   'PRODUCT_RATE',  NULL, TRUE,  FALSE)
@@ -103,6 +105,7 @@ class RuleSqlTest(unittest.TestCase):
             "liniyada product": True,   # PRODUCT_RATE — products.rate dan
             "legacy role": True,        # config'siz liniya — products.rate dan
             "reja narxsiz": True,       # product_rate_pooled — products.rate dan
+            "personal zero": True,
             "reja narxli": False,
             "arxiv": False,
             "faqat ombor": False,

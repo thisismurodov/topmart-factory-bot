@@ -86,6 +86,7 @@ beforeAll(async () => {
       product TEXT NOT NULL,
       quantity INTEGER NOT NULL,
       weight_kg NUMERIC NOT NULL,
+      earnings NUMERIC DEFAULT 0,
       payroll_method TEXT NOT NULL,
       production_line_id INTEGER,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -366,4 +367,37 @@ describe('Bo‘lim yaratish va o‘chirish', () => {
     expect((await remove(`${id}`)).status).toBe(409);
     expect((await pool.query('SELECT id FROM warehouses WHERE production_line_id=$1',[id])).rowCount).toBe(1);
   });
+});
+
+it('pays the actual producer at product rates and preserves closed totals', async () => {
+  const id = (await pool.query(`INSERT INTO production_lines(name) VALUES ('Kanob') RETURNING id`)).rows[0].id;
+  const request = (path: string, body: object, method = 'POST') => fetch(`${apiUrl}/api/payroll/lines/${id}/${path}`, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const payMode = 'product_rate_individual';
+  expect(await (await request('roles', { roleKey: 'eshish', payMode })).json()).toMatchObject({ payMode, rate: 0 });
+  for (const workerName of ['A','B']) {
+    expect((await request('workers', { workerName, role: 'eshish' })).status).toBe(200);
+  }
+  await request('roles', { roleKey: 'second', payMode });
+  expect((await request('workers', { workerName: 'A', role: 'second' })).status).toBe(409);
+  await pool.query(`INSERT INTO products VALUES ('4mm','kg',$1,5000),('8mm','kg',$1,4000),('12mm','kg',$1,2000)`, [id]);
+  await pool.query(`INSERT INTO batches(worker,product,quantity,weight_kg,payroll_method,production_line_id) VALUES
+    ('A','4mm',1,10,'ROLE_BASED_KG',$1), ('A','8mm',1,5,'ROLE_BASED_KG',$1), ('B','12mm',1,10,'ROLE_BASED_KG',$1)`, [id]);
+  const role = async () => (await (await fetch(`${apiUrl}/api/payroll/day-status`)).json()).lines
+    .find((l: any) => l.lineId === id).roles.find((r: any) => r.roleKey === 'eshish');
+  await request('roles/eshish', { payMode: 'product_rate_pooled' }, 'PATCH');
+  expect(await role()).toMatchObject({ pool: 90000, perWorker: 45000 });
+  await request('roles/eshish', { payMode, rate: 999 }, 'PATCH');
+  const personal = { pool: 90000, perWorker: null, rate: 0, members: [
+    { workerName: 'A', kg: 15, amount: 70000 }, { workerName: 'B', kg: 10, amount: 20000 },
+  ] };
+  expect(await role()).toMatchObject(personal);
+  expect((await closeDay()).status).toBe(200);
+  await pool.query('UPDATE products SET rate=0 WHERE line_id=$1', [id]);
+  expect((await closeDay()).status).toBe(200);
+  expect(await role()).toMatchObject(personal);
+  const totals = await (await fetch(`${apiUrl}/api/payroll/worker-earnings`)).json();
+  expect(totals.find((r: any) => r.worker === 'A')).toMatchObject({ todayEarnings: 70000, todayKg: 15 });
+  expect(totals.find((r: any) => r.worker === 'B')).toMatchObject({ todayEarnings: 20000, todayKg: 10 });
 });

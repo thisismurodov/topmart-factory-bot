@@ -45,12 +45,24 @@ beforeAll(async () => {
     );
     CREATE TABLE production_lines (
       id SERIAL PRIMARY KEY,
-      name TEXT NOT NULL
+      name TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW()
     );
+    CREATE TABLE warehouses (id SERIAL PRIMARY KEY, kind TEXT, production_line_id INT REFERENCES production_lines ON DELETE RESTRICT);
+    CREATE FUNCTION department_place() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      INSERT INTO warehouses(kind,production_line_id) VALUES ('department',NEW.id); RETURN NEW;
+    END $$;
+    CREATE TRIGGER new_place AFTER INSERT ON production_lines FOR EACH ROW EXECUTE FUNCTION department_place();
+    CREATE TABLE inventory (warehouse_id INT REFERENCES warehouses ON DELETE CASCADE);
+    CREATE TABLE stock_movements (from_warehouse_id INT, to_warehouse_id INT);
+    CREATE TABLE production_labels (warehouse_id INT REFERENCES warehouses ON DELETE SET NULL);
+    CREATE TABLE production_orders (line_id INT);
+    CREATE TABLE wip_movements (line_id INT);
+    CREATE TABLE wip_negative_alerts (line_id INT);
+    CREATE TABLE physical_baselines (warehouse_id INT REFERENCES warehouses);
     CREATE TABLE line_role_config (
       id SERIAL PRIMARY KEY,
-      line_id INTEGER NOT NULL,
-      role_key TEXT NOT NULL,
+      line_id INTEGER NOT NULL REFERENCES production_lines ON DELETE CASCADE,
+      role_key TEXT NOT NULL, UNIQUE(line_id,role_key),
       label TEXT NOT NULL,
       rate NUMERIC NOT NULL,
       max_workers INTEGER NOT NULL,
@@ -322,5 +334,36 @@ describe("POST /payroll/close-day — Reja ip product-rate pool", () => {
       `SELECT COUNT(*)::int AS c FROM salary_entries WHERE worker = 'Risolat'`,
     );
     expect(rows[0].c).toBe(0);
+  });
+});
+
+describe('Bo‘lim yaratish va o‘chirish', () => {
+  const post = (path: string, body: object) => fetch(`${apiUrl}/api/payroll/lines${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const remove = (path: string) => fetch(`${apiUrl}/api/payroll/lines/${path}`, { method: 'DELETE' });
+  it('starts empty, only shows saved roles and removes its unused warehouse', async () => {
+    const { id } = await (await post('', { name: 'Qop Ip' })).json();
+    const status = async () => (await (await fetch(`${apiUrl}/api/payroll/day-status`)).json()).lines.find((l: {lineId:number}) => l.lineId === id);
+    expect(await status()).toMatchObject({ roles: [], producerRate: 0, prepRate: 0, packagingRate: 0 });
+    expect((await post(`/${id}/workers`, { role: 'producer', workerName: 'Test' })).status).toBe(400);
+    expect((await post(`/${id}/roles`, { roleKey: 'orash', rate: 100 })).status).toBe(201);
+    expect((await status()).roles).toMatchObject([{ roleKey: 'orash', rate: 100 }]);
+    expect((await remove(`${id}/roles/orash`)).ok).toBe(true);
+    expect((await status()).roles).toEqual([]);
+    expect((await remove(`${id}`)).status).toBe(200);
+    expect(await status()).toBeUndefined();
+    expect((await pool.query('SELECT id FROM warehouses WHERE production_line_id=$1',[id])).rows).toEqual([]);
+    expect((await remove(`${id}`)).status).toBe(404);
+  });
+  it('protects payroll, cascading inventory, and warehouse history', async () => {
+    expect((await remove(`${lineId}`)).status).toBe(409);
+    const { id } = await (await post('', { name: 'Test stock' })).json();
+    await pool.query('INSERT INTO inventory SELECT id FROM warehouses WHERE production_line_id=$1',[id]);
+    expect((await remove(`${id}`)).status).toBe(409);
+    expect((await pool.query('DELETE FROM inventory')).rowCount).toBe(1);
+    await pool.query('INSERT INTO physical_baselines SELECT id FROM warehouses WHERE production_line_id=$1',[id]);
+    expect((await remove(`${id}`)).status).toBe(409);
+    expect((await pool.query('SELECT id FROM warehouses WHERE production_line_id=$1',[id])).rowCount).toBe(1);
   });
 });

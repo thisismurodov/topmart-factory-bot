@@ -241,25 +241,57 @@ router.delete("/payroll/lines/:id", async (req, res): Promise<void> => {
   }
   const lineId = parsed.data.id;
 
-  const { rows: refRows } = await pool.query(
-    `SELECT
-       (SELECT COUNT(*) FROM batches WHERE production_line_id = $1)::int AS batches,
-       (SELECT COUNT(*) FROM daily_payroll_runs WHERE line_id = $1)::int AS runs,
-       (SELECT COUNT(*) FROM salary_entries WHERE line_id = $1)::int AS entries`,
-    [lineId]
-  );
-  const ref = refRows[0];
-  if (ref.batches > 0 || ref.runs > 0 || ref.entries > 0) {
-    res.status(409).json({
-      error: "Bu liniyada partiyalar yoki hisoblangan maoshlar mavjud — o'chirib bo'lmaydi",
-    });
-    return;
-  }
-
-  const result = await pool.query("DELETE FROM production_lines WHERE id = $1", [lineId]);
-  if ((result.rowCount ?? 0) === 0) {
-    res.status(404).json({ error: "Liniya topilmadi" });
-    return;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const line = await client.query("SELECT id FROM production_lines WHERE id=$1 FOR UPDATE", [lineId]);
+    if (!line.rowCount) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Bo‘lim topilmadi" });
+      return;
+    }
+    // Lock the auto-created place before checking its children: inventory cascades
+    // and labels detach on DELETE. Neither is safe even for a zero balance.
+    const place = await client.query(
+      `SELECT id FROM warehouses WHERE production_line_id=$1 AND kind='department' FOR UPDATE`, [lineId]);
+    const warehouseId = place.rows[0]?.id ?? null;
+    const { rows } = await client.query(`SELECT CASE
+      WHEN EXISTS (SELECT 1 FROM batches WHERE production_line_id=$1)
+        OR EXISTS (SELECT 1 FROM daily_payroll_runs WHERE line_id=$1)
+        OR EXISTS (SELECT 1 FROM salary_entries WHERE line_id=$1)
+        THEN 'Bo‘limda partiya yoki maosh tarixi bor. Uni o‘chirib bo‘lmaydi.'
+      WHEN EXISTS (SELECT 1 FROM production_orders WHERE line_id=$1)
+        OR EXISTS (SELECT 1 FROM wip_movements WHERE line_id=$1)
+        OR EXISTS (SELECT 1 FROM wip_negative_alerts WHERE line_id=$1)
+        THEN 'Bo‘limda ishlab chiqarish tarixi bor. Uni o‘chirib bo‘lmaydi.'
+      WHEN EXISTS (SELECT 1 FROM inventory WHERE warehouse_id=$2)
+        OR EXISTS (SELECT 1 FROM stock_movements WHERE from_warehouse_id=$2 OR to_warehouse_id=$2)
+        OR EXISTS (SELECT 1 FROM production_labels WHERE warehouse_id=$2)
+        THEN 'Bo‘lim omborida qoldiq, harakat yoki etiketka bor. Uni o‘chirib bo‘lmaydi.'
+      WHEN EXISTS (SELECT 1 FROM products WHERE line_id=$1)
+        THEN 'Avval bo‘limga bog‘langan mahsulotlarni ajrating.'
+      WHEN EXISTS (SELECT 1 FROM production_line_workers WHERE line_id=$1)
+        THEN 'Avval ishchilarni bo‘limdan ajrating.'
+      END AS reason`, [lineId, warehouseId]);
+    if (rows[0].reason) {
+      await client.query("ROLLBACK");
+      res.status(409).json({ error: rows[0].reason });
+      return;
+    }
+    if (warehouseId != null) {
+      await client.query("DELETE FROM warehouses WHERE id=$1 AND production_line_id=$2 AND kind='department'", [warehouseId, lineId]);
+    }
+    await client.query("DELETE FROM production_lines WHERE id=$1", [lineId]);
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    if ((e as { code?: string }).code === "23503") {
+      res.status(409).json({ error: "Bo‘lim yoki uning omboriga bog‘langan yozuvlar bor. O‘chirish bekor qilindi." });
+      return;
+    }
+    throw e;
+  } finally {
+    client.release();
   }
   res.json(DeleteProductionLineResponse.parse({ status: "ok" }));
 });
@@ -304,21 +336,17 @@ router.post("/payroll/lines/:id/workers", async (req, res): Promise<void> => {
       return;
     }
 
-    // Per-line max_workers from line_role_config; fallback to hardcoded ROLE_MAX
+    // Only a saved role can receive a new assignment.
     const { rows: cfgRows } = await client.query(
       `SELECT max_workers FROM line_role_config WHERE line_id = $1 AND role_key = $2`,
       [lineId, role]
     );
-    let max: number;
-    if (cfgRows.length > 0) {
-      max = Number(cfgRows[0].max_workers);
-    } else if (ROLE_MAX[role] !== undefined) {
-      max = ROLE_MAX[role];
-    } else {
+    if (!cfgRows.length) {
       await client.query("ROLLBACK");
-      res.status(400).json({ error: `Noma'lum rol: ${role}` });
+      res.status(400).json({ error: "Avval bo‘lim sozlamalarida ushbu rolni yarating." });
       return;
     }
+    const max = Number(cfgRows[0].max_workers);
 
     const { rows: cntRows } = await client.query(
       "SELECT COUNT(*)::int AS c FROM production_line_workers WHERE line_id = $1 AND role = $2",
@@ -571,7 +599,7 @@ router.get("/payroll/day-status", async (_req, res): Promise<void> => {
 
     // Effective rates: per-line config wins over global fallback
     const effRate = (key: string) =>
-      lineCfg?.get(key)?.rate ?? globalRates[key] ?? 0;
+      lineCfg?.get(key)?.rate ?? (!lineCfg && members.some(m => m.role === key) ? globalRates[key] ?? 0 : 0);
 
     const producerRate = effRate("producer");
     const prepRate = effRate("preparation");
@@ -586,7 +614,7 @@ router.get("/payroll/day-status", async (_req, res): Promise<void> => {
     const prepPool = totalKg * prepRate;
     const packagingPool = totalKg * packagingRate;
 
-    // Build dynamic roles array from per-line config (or default 3 roles)
+    // Legacy roles are only for displaying existing assignments and frozen pay.
     type RoleStatus = {
       roleKey: string; label: string; rate: number; maxWorkers: number; payMode: string;
       members: Member[]; pool: number | null; perWorker: number | null;
@@ -688,7 +716,7 @@ router.get("/payroll/day-status", async (_req, res): Promise<void> => {
       prepPerWorker: preparation.length > 0 ? prepPool / preparation.length : 0,
       packagingPool,
       packagingPerWorker: packaging.length > 0 ? packagingPool / packaging.length : 0,
-      roles,
+      roles: lineCfg?.size ? roles : roles.filter(role => role.members.length > 0),
     };
   });
 

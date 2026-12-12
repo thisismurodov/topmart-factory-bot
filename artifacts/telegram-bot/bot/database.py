@@ -921,26 +921,8 @@ def init_db() -> None:
             )
         # Eski mahsulot-ruxsat tizimi olib tashlandi — qolgan jadvalni tozalaymiz
         cur.execute("DROP TABLE IF EXISTS worker_product_permissions")
-        # Standart liniya — "Arqon Bo'limi" (idempotent)
-        cur.execute("INSERT INTO production_lines (name) VALUES ('Arqon Bo''limi') ON CONFLICT (name) DO NOTHING")
-        # Birinchi sozlashda: mavjud kg_payroll_workers (tayyorlash/upakovka) ni
-        # birinchi liniyaga ko'chiramiz. Faqat liniya ishchilari bo'sh bo'lsa —
-        # admin keyin o'chirsa, qayta tiklamaymiz.
-        cur.execute("SELECT COUNT(*) AS cnt FROM production_line_workers")
-        if (cur.fetchone()["cnt"] or 0) == 0:
-            cur.execute("SELECT id FROM production_lines ORDER BY id LIMIT 1")
-            _line = cur.fetchone()
-            if _line:
-                cur.execute(
-                    """INSERT INTO production_line_workers (line_id, worker_name, role)
-                       SELECT %s, worker_name,
-                              CASE WHEN role = 'packer' THEN 'packaging' ELSE role END
-                       FROM kg_payroll_workers
-                       WHERE scope = 'arqon' AND active = TRUE
-                         AND role IN ('preparation', 'packer', 'packaging')
-                       ON CONFLICT (line_id, worker_name, role) DO NOTHING""",
-                    (_line["id"],),
-                )
+        # Bo‘limlar va ishchilar faqat admin tomonidan biriktiriladi. Eski
+        # Arqon migratsiyasini takrorlash o‘chirilgan bo‘limni qayta yaratardi.
         # ── Etiketka brendlari (Oddiy = brendsiz; ro'yxatda yo'q) ─────────────
         # Kanonik DDL API init-db.ts + Drizzle label_brands.ts bilan bir xil.
         cur.execute("""

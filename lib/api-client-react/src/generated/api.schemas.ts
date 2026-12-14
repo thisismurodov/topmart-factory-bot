@@ -5,6 +5,39 @@
  * TopMart ERP API
  * OpenAPI spec version: 0.1.0
  */
+export type YardMovementStage = typeof YardMovementStage[keyof typeof YardMovementStage];
+
+
+export const YardMovementStage = {
+  issue: 'issue',
+  output: 'output',
+  stop: 'stop',
+} as const;
+
+export interface YardMovement {
+  id: string;
+  stamp: string;
+  stage: YardMovementStage;
+  product: string;
+  /** @nullable */
+  kg: number | null;
+  /** @nullable */
+  bags: number | null;
+  /** @nullable */
+  person: string | null;
+  /** @nullable */
+  orderId: number | null;
+  /** @nullable */
+  batchId: number | null;
+  /** @nullable */
+  code: string | null;
+  status: string;
+  /** @nullable */
+  target: string | null;
+  /** @nullable */
+  zone: string | null;
+}
+
 export interface YardBinding {
   /** @nullable */
   lineId: number | null;
@@ -2117,6 +2150,12 @@ export const ListProductionOrdersStatus = {
   ISSUED: 'ISSUED',
   CLOSED: 'CLOSED',
 } as const;
+
+export type GetYardMaterialFlowParams = {
+start: string;
+end: string;
+after?: string;
+};
 
 export type GetSalaryReportParams = {
 year?: number;

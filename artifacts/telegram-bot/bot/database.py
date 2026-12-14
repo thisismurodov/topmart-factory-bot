@@ -365,14 +365,14 @@ def init_db() -> None:
             )
         """)
         cur.execute("""CREATE TABLE IF NOT EXISTS yard_zone_bindings (
-          zone TEXT PRIMARY KEY, line_id INTEGER NOT NULL UNIQUE REFERENCES production_lines(id) ON DELETE CASCADE
+          zone TEXT PRIMARY KEY, line_id INTEGER NOT NULL REFERENCES production_lines(id) ON DELETE CASCADE
         );
         CREATE TABLE IF NOT EXISTS production_machines (
           id SERIAL PRIMARY KEY, line_id INTEGER NOT NULL REFERENCES production_lines(id),
-          kind TEXT NOT NULL, number INTEGER NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
+          zone TEXT, kind TEXT NOT NULL, number INTEGER NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
           token TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL DEFAULT 1, UNIQUE(line_id,number)
         );
-        ALTER TABLE batches ADD COLUMN IF NOT EXISTS machine_id INTEGER REFERENCES production_machines(id),
+        ALTER TABLE batches ADD COLUMN IF NOT EXISTS machine_zone TEXT, ADD COLUMN IF NOT EXISTS machine_id INTEGER REFERENCES production_machines(id),
           ADD COLUMN IF NOT EXISTS machine_kind TEXT, ADD COLUMN IF NOT EXISTS machine_number INTEGER,
           ADD COLUMN IF NOT EXISTS machine_operator TEXT, ADD COLUMN IF NOT EXISTS machine_operator_id TEXT;
         """)
@@ -2243,8 +2243,8 @@ def create_batch_session(
             batch_id = int(batch_row["id"])
             if scan is not None:
                 cur.execute("""UPDATE batches SET machine_id=%s, machine_kind=%s, machine_number=%s,
-                               machine_operator=%s, machine_operator_id=%s WHERE id=%s""",
-                            (machine['id'], machine['kind'], machine['number'], machine['operator'], str(operator_id), batch_id))
+                               machine_operator=%s, machine_operator_id=%s, machine_zone=%s WHERE id=%s""",
+                            (machine['id'], machine['kind'], machine['number'], machine['operator'], str(operator_id), machine['zone'], batch_id))
             produced_at = batch_row["created_at"]
             if session_created_at is None:
                 session_created_at = produced_at

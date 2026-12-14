@@ -183,17 +183,17 @@ async function initDbOnClient(): Promise<void> {
 
   await pool.query(`CREATE TABLE IF NOT EXISTS production_machines (
           id SERIAL PRIMARY KEY, line_id INTEGER NOT NULL REFERENCES production_lines(id),
-          kind TEXT NOT NULL, number INTEGER NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
+          zone TEXT, kind TEXT NOT NULL, number INTEGER NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
           token TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL DEFAULT 1, UNIQUE(line_id,number)
         );
-        ALTER TABLE batches ADD COLUMN IF NOT EXISTS machine_id INTEGER REFERENCES production_machines(id),
+        ALTER TABLE batches ADD COLUMN IF NOT EXISTS machine_zone TEXT, ADD COLUMN IF NOT EXISTS machine_id INTEGER REFERENCES production_machines(id),
           ADD COLUMN IF NOT EXISTS machine_kind TEXT, ADD COLUMN IF NOT EXISTS machine_number INTEGER,
           ADD COLUMN IF NOT EXISTS machine_operator TEXT, ADD COLUMN IF NOT EXISTS machine_operator_id TEXT;
         `);
   // Dashboard-owned placement. No inferred bindings, even after a line rename.
   await pool.query(`CREATE TABLE IF NOT EXISTS yard_zone_bindings (
     zone TEXT PRIMARY KEY,
-    line_id INTEGER NOT NULL UNIQUE REFERENCES production_lines(id) ON DELETE CASCADE
+    line_id INTEGER NOT NULL REFERENCES production_lines(id) ON DELETE CASCADE
   )`);
 
   // line_role_config — har bir liniya uchun alohida rol konfiguratsiyasi

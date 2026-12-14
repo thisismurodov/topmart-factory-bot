@@ -6,11 +6,68 @@ import {
   GetYardZoneResponse,
   GetYardZoneParams,
 } from "@workspace/api-zod";
+import { binding, flowSql, validPeriod } from "../lib/yardFlow";
+import {
+  GetYardMaterialFlowQueryParams,
+  GetYardMaterialFlowResponse,
+} from "@workspace/api-zod";
 import { readYardZone } from "../lib/yardZone";
 
 const router: IRouter = Router();
+router.get("/yard/material-flow", async (req, res): Promise<void> => {
+  res.set("Cache-Control", "private, no-store");
+  if (!req.userId) {
+    res.status(401).json({ error: "Tizimga kiring." });
+    return;
+  }
+  const parsed = GetYardMaterialFlowQueryParams.safeParse(req.query);
+  if (
+    !parsed.success ||
+    !validPeriod(parsed.data.start, parsed.data.end) ||
+    (parsed.data.after &&
+      !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}:\d{20}[MO]$/.test(
+        parsed.data.after,
+      ))
+  ) {
+    res.status(400).json({ error: "Sana oralig‘i yoki sahifa noto‘g‘ri." });
+    return;
+  }
+  const { start, end, after } = parsed.data;
+  try {
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const line = await db.query(binding);
+      if (line.rowCount !== 1) {
+        res
+          .status(409)
+          .json({ error: "Shlanka 1 bo‘limining joylashuvini tekshiring." });
+        return;
+      }
+      const result = await db.query(flowSql, [
+        start,
+        end,
+        line.rows[0].id,
+        after ?? "",
+      ]);
+      res.json(GetYardMaterialFlowResponse.parse(result.rows));
+    } finally {
+      try {
+        await db.query("ROLLBACK");
+      } finally {
+        db.release();
+      }
+    }
+  } catch (err) {
+    req.log.error({ err }, "Yard material flow unavailable");
+    if (!res.headersSent)
+      res.status(503).json({ error: "Harakatlarni olib bo‘lmadi." });
+  }
+});
 // Stable physical bay addresses, independent of mutable department names. B8-1-1 is an awning.
 const zones = new Set([
+  "B1-1-0",
+  "B1-2-0",
   "B1-1-1",
   "B1-1-2",
   "B1-2-1",
@@ -83,6 +140,25 @@ router.put("/yard/zones/:zone", async (req, res): Promise<void> => {
         .json({ error: "Biriktirish o‘zgargan. Qayta tekshiring." });
       return;
     }
+    if (
+      previous !== null &&
+      previous !== lineId &&
+      (
+        await db.query(
+          "SELECT 1 FROM production_machines WHERE zone=$1 AND line_id=$2 LIMIT 1",
+          [zone, previous],
+        )
+      ).rowCount
+    ) {
+      await db.query("ROLLBACK");
+      res
+        .status(409)
+        .json({
+          error:
+            "Bu joyda stanok bor. Avval stanoklarni boshqa joyga ko‘chiring.",
+        });
+      return;
+    }
     if (lineId === null)
       await db.query("DELETE FROM yard_zone_bindings WHERE zone=$1", [zone]);
     else
@@ -97,7 +173,7 @@ router.put("/yard/zones/:zone", async (req, res): Promise<void> => {
     if (["23503", "23505"].includes((err as { code: string }).code)) {
       res
         .status(409)
-        .json({ error: "Bo‘lim topilmadi yoki boshqa joyga biriktirilgan." });
+        .json({ error: "Bo‘lim yoki joy o‘zgargan. Ro‘yxatni yangilang." });
       return;
     }
     throw err;

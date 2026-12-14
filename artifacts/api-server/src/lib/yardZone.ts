@@ -37,11 +37,7 @@ export async function readYardZone(
     };
     if (data.admin)
       data.lines = (
-        await db.query(
-          `SELECT id,name FROM production_lines WHERE NOT EXISTS
-    (SELECT 1 FROM yard_zone_bindings WHERE line_id=production_lines.id AND zone<>$1) ORDER BY name`,
-          [zone],
-        )
+        await db.query(`SELECT id,name FROM production_lines ORDER BY name`)
       ).rows;
     const id = data.lineId;
     if (id !== null) {

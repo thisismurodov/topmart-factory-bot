@@ -678,6 +678,25 @@ paths:
           description: Not found
         "409":
           description: Catalog migration has not run yet
+  /yard/material-flow:
+    get:
+      operationId: getYardMaterialFlow
+      parameters:
+        - { name: start, in: query, required: true, schema: { type: string } }
+        - { name: end, in: query, required: true, schema: { type: string } }
+        - { name: after, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Shlanka 1 pilot, chronological pages of 250, Tashkent local timestamps
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/YardMovement' }
+        '400': { description: Invalid date range or cursor }
+        '401': { description: Sign in required }
+        '409': { description: Department binding not confirmed }
+        '503': { description: Source unavailable }
   /yard/zones/{zone}:
     parameters:
       - { name: zone, in: path, required: true, schema: { type: string } }
@@ -2781,6 +2800,23 @@ paths:
 
 components:
   schemas:
+    YardMovement:
+      type: object
+      required: [id, stamp, stage, product, kg, bags, person, orderId, batchId, code, status, target, zone]
+      properties:
+        id: { type: string }
+        stamp: { type: string }
+        stage: { type: string, enum: [issue, output, stop] }
+        product: { type: string }
+        kg: { type: [number, 'null'] }
+        bags: { type: [integer, 'null'] }
+        person: { type: [string, 'null'] }
+        orderId: { type: [integer, 'null'] }
+        batchId: { type: [integer, 'null'] }
+        code: { type: [string, 'null'] }
+        status: { type: string }
+        target: { type: [string, 'null'] }
+        zone: { type: [string, 'null'] }
     YardBinding:
       type: object
       required: [lineId, previous]

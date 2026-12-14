@@ -538,6 +538,30 @@ export const GetProductionOrderResponse = zod.object({
 }))
 
 
+export const GetYardMaterialFlowQueryParams = zod.object({
+  "start": zod.coerce.string(),
+  "end": zod.coerce.string(),
+  "after": zod.coerce.string().optional()
+})
+
+export const GetYardMaterialFlowResponseItem = zod.object({
+  "id": zod.string(),
+  "stamp": zod.string(),
+  "stage": zod.enum(['issue', 'output', 'stop']),
+  "product": zod.string(),
+  "kg": zod.number().nullable(),
+  "bags": zod.number().nullable(),
+  "person": zod.string().nullable(),
+  "orderId": zod.number().nullable(),
+  "batchId": zod.number().nullable(),
+  "code": zod.string().nullable(),
+  "status": zod.string(),
+  "target": zod.string().nullable(),
+  "zone": zod.string().nullable()
+})
+export const GetYardMaterialFlowResponse = zod.array(GetYardMaterialFlowResponseItem)
+
+
 export const GetYardZoneParams = zod.object({
   "zone": zod.coerce.string()
 })

@@ -13,7 +13,7 @@ def options(cur, operator_id, token):
     if not machine:
         raise ValueError('Stanok topilmadi yoki faol emas.')
     line = machine['line_id']
-    cur.execute('SELECT zone FROM yard_zone_bindings WHERE line_id=%s FOR SHARE', (line,))
+    cur.execute('SELECT zone FROM yard_zone_bindings WHERE line_id=%s AND zone=%s FOR SHARE', (line, machine['zone']))
     zone = (cur.fetchone() or {}).get('zone')
     if not zone or not re.fullmatch(r'B\d+-\d+-\d+', zone):
         raise ValueError('Admin avval 3D hovlida bo‘limni biriktirsin.')

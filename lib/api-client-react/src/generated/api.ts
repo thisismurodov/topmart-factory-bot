@@ -57,6 +57,7 @@ import type {
   GetVehicleDistributionPilotDailySalesParams,
   GetVehicleDistributionPilotMovementsParams,
   GetVehicleDistributionPilotWeeklySummaryParams,
+  GetYardMaterialFlowParams,
   HealthStatus,
   InventoryItem,
   KgPayrollWorker,
@@ -151,6 +152,7 @@ import type {
   WorkerStat,
   WorkerUpdateInput,
   YardBinding,
+  YardMovement,
   YardZone
 } from './api.schemas';
 
@@ -2335,6 +2337,84 @@ export function useGetProductionOrder<TData = Awaited<ReturnType<typeof getProdu
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetProductionOrderQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetYardMaterialFlowUrl = (params: GetYardMaterialFlowParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString())
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/yard/material-flow?${stringifiedParams}` : `/api/yard/material-flow`
+}
+
+export const getYardMaterialFlow = async (params: GetYardMaterialFlowParams, options?: RequestInit): Promise<YardMovement[]> => {
+
+  return customFetch<YardMovement[]>(getGetYardMaterialFlowUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetYardMaterialFlowQueryKey = (params?: GetYardMaterialFlowParams,) => {
+    return [
+    `/api/yard/material-flow`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetYardMaterialFlowQueryOptions = <TData = Awaited<ReturnType<typeof getYardMaterialFlow>>, TError = ErrorType<void>>(params: GetYardMaterialFlowParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getYardMaterialFlow>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetYardMaterialFlowQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getYardMaterialFlow>>> = ({ signal }) => getYardMaterialFlow(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getYardMaterialFlow>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetYardMaterialFlowQueryResult = NonNullable<Awaited<ReturnType<typeof getYardMaterialFlow>>>
+export type GetYardMaterialFlowQueryError = ErrorType<void>
+
+
+
+export function useGetYardMaterialFlow<TData = Awaited<ReturnType<typeof getYardMaterialFlow>>, TError = ErrorType<void>>(
+ params: GetYardMaterialFlowParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getYardMaterialFlow>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetYardMaterialFlowQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

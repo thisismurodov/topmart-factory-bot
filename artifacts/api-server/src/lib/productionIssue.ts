@@ -1,3 +1,4 @@
+import { factoryReleased, protectedNames, protectedWarehouse } from "./topmartRelocation";
 import type { PoolClient } from "pg";
 import { pool } from "@workspace/db";
 import { LedgerError, ledgerMove } from "./warehouseLedger";
@@ -42,7 +43,7 @@ async function stockCheck(c: PoolClient | typeof pool, outputId: number) {
   const { rows } = await c.query(
     `SELECT warehouse_id, warehouse_name, location_type, quantity::text q, weight_kg::text kg
        FROM stock_by_location
-      WHERE product_id=$1 AND location_type <> 'vehicle' AND upper(btrim(warehouse_name)) NOT IN ('C-03','C-08')
+      WHERE product_id=$1 AND location_type <> 'vehicle' AND upper(btrim(warehouse_name)) NOT IN ${protectedNames(await factoryReleased(c))}
       ORDER BY warehouse_name`, [outputId]);
   // Python bilan bir xil JSON (stock_check ustuni uchun).
   const raw = rows.map((r) => ({
@@ -121,7 +122,7 @@ async function validatePair(c: PoolClient, componentId: number, outputId: number
   if (!rec.rows.length) throw err("NO_RECIPE", "Tanlangan mahsulot retseptida bu xomashyo yo‘q");
   const w = (await c.query(`SELECT name, location_type, kind, active FROM warehouses WHERE id=$1`, [sourceWh])).rows[0];
   if (!w || !w.active || w.kind === "department"
-      || ["C-03", "C-08"].includes(String(w.name).trim().toUpperCase()) || w.location_type === "vehicle") {
+      || protectedWarehouse(w.name, await factoryReleased(c)) || w.location_type === "vehicle") {
     throw err("RESTRICTED_LOCATION", "Bu joydan ishlab chiqarishga chiqim qilinmaydi");
   }
 }

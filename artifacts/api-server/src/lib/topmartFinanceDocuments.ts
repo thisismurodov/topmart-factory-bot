@@ -1,3 +1,4 @@
+import { documentScope } from "./topmartRelocation";
 import type { PoolClient } from "pg";
 import type { Metric } from "./topmartFinance";
 
@@ -13,7 +14,7 @@ export async function readFinanceDocuments(
       'Diyor kirim hujjati #'||s.id label,s.total_amount::text value,
       COALESCE(s.currency,'Noma’lum') unit,
       SUM(s.total_amount) OVER(PARTITION BY s.currency)::text total
-    FROM sales s WHERE s.customer_id=$1 AND s.topmart_warehouse_id IN ($2, (SELECT old.id FROM warehouses old JOIN warehouses current_wh ON current_wh.id=$2 AND current_wh.name='C-08' WHERE old.name='C-03'))
+    FROM sales s WHERE s.customer_id=$1 AND ${documentScope('sale')}
       AND s.created_at >= ($3::date::timestamp AT TIME ZONE 'Asia/Tashkent')
       AND s.created_at < (($4::date+1)::timestamp AT TIME ZONE 'Asia/Tashkent')
     ORDER BY s.created_at,s.id`, args);
@@ -23,14 +24,14 @@ export async function readFinanceDocuments(
       ' / harakat #'||r.stock_movement_id label,
       r.total_cost::text value,'UZS' unit,SUM(r.total_cost) OVER()::text total
     FROM distribution.topmart_external_purchase_receipts r
-    WHERE r.c03_warehouse_id IN ($1, (SELECT old.id FROM warehouses old JOIN warehouses current_wh ON current_wh.id=$1 AND current_wh.name='C-08' WHERE old.name='C-03'))
+    WHERE ${documentScope('receipt')}
       AND r.received_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Tashkent')
       AND r.received_at < (($3::date+1)::timestamp AT TIME ZONE 'Asia/Tashkent')
     ORDER BY r.received_at,r.id`,[config.central_warehouse_id,from,to]);
   const payments = await client.query(`
     SELECT p.currency,SUM(p.amount)::text value FROM sale_payments p
     JOIN sales s ON s.id=p.sale_id
-    WHERE s.customer_id=$1 AND s.topmart_warehouse_id IN ($2, (SELECT old.id FROM warehouses old JOIN warehouses current_wh ON current_wh.id=$2 AND current_wh.name='C-08' WHERE old.name='C-03'))
+    WHERE s.customer_id=$1 AND ${documentScope('sale')}
       AND p.created_at >= ($3::date::timestamp AT TIME ZONE 'Asia/Tashkent')
       AND p.created_at < (($4::date+1)::timestamp AT TIME ZONE 'Asia/Tashkent')
     GROUP BY p.currency ORDER BY p.currency`,args);
@@ -46,7 +47,7 @@ export async function readFinanceDocuments(
       ON r.id=a.receipt_id AND r.product_id=a.product_id
     JOIN distribution.savdo_tafsilot st ON st.id=a.savdo_tafsilot_id AND st.savdo_id=a.savdo_id
     JOIN distribution.savdolar s ON s.id=st.savdo_id
-    WHERE r.c03_warehouse_id IN ($1, (SELECT old.id FROM warehouses old JOIN warehouses current_wh ON current_wh.id=$1 AND current_wh.name='C-08' WHERE old.name='C-03')) AND COALESCE(s.status,'active') IN ('active','posted')
+    WHERE ${documentScope('receipt')} AND COALESCE(s.status,'active') IN ('active','posted')
       AND substring(s.created_at,1,10) BETWEEN $2 AND $3
     ORDER BY s.created_at,s.id,st.id,a.id`,[config.central_warehouse_id,from,to]);
   const totals = (rows: {unit:string;total:string}[]) =>

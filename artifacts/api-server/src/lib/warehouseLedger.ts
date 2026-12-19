@@ -1,3 +1,4 @@
+import { factoryReleased, protectedWarehouse } from "./topmartRelocation";
 import type { PoolClient } from "pg";
 import { pool } from "@workspace/db";
 import { isCatalogReady } from "./catalog-schema";
@@ -73,8 +74,8 @@ export type LedgerMoveResult = {
   weightKg: number;
 };
 
-const restricted = (w: { name: string; location_type: string | null }) =>
-  ["C-03", "C-08"].includes(String(w.name).trim().toUpperCase()) || w.location_type === "vehicle";
+const restriction = (released: boolean) => (w: { name: string; location_type: string | null }) =>
+  protectedWarehouse(w.name, released) || w.location_type === "vehicle";
 
 const productTypeFor = (kind: string | null) =>
   kind === "RAW_MATERIAL" ? "raw" : kind === "SEMI_FINISHED" ? "pre-finished" : "finished";
@@ -120,6 +121,7 @@ export async function ledgerMove(c: PoolClient, m: LedgerMoveInput): Promise<Led
   if (whs.size !== whIds.length || [...whs.values()].some((w) => !w.active)) {
     throw ledgerErr("LOCATION", "Joy topilmadi yoki faol emas");
   }
+  const restricted = restriction(whRows.rows.some(w => w.name.trim().toUpperCase() === 'C-03') && await factoryReleased(c));
   // Yagona istisno: Top Mart savdosida tovar oddiy joydan C-08 ga TRANSFER bo'ladi.
   const topmartCredit = m.topmartSaleId != null && t === "TRANSFER" && dst != null
     && String(whs.get(dst)?.name ?? "").trim().toUpperCase() === "C-08"

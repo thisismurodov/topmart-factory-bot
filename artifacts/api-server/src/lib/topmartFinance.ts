@@ -1,3 +1,4 @@
+import { documentScope } from "./topmartRelocation";
 import type { PoolClient } from "pg";
 import { inventorySourceVia } from "./stockSource";
 import { readFinanceDocuments } from "./topmartFinanceDocuments";
@@ -65,14 +66,14 @@ export async function readTopmartFinance(client: Pick<PoolClient, "query">, from
     GREATEST(0,CASE WHEN s.debt_amount>0 THEN s.debt_amount
       ELSE s.total_amount-COALESCE(s.paid_amount,0) END)::text value,
     COALESCE(s.currency,'Noma’lum') unit
-    FROM sales s WHERE s.customer_id=$1 AND s.topmart_warehouse_id IN ($2, (SELECT old.id FROM warehouses old JOIN warehouses current_wh ON current_wh.id=$2 AND current_wh.name='C-08' WHERE old.name='C-03'))
+    FROM sales s WHERE s.customer_id=$1 AND ${documentScope('sale')}
     ORDER BY s.created_at,s.id`,[c.customer_id,c.central_warehouse_id]);
   // Reuse the legacy effective-debt rule, without converting currencies or
   // pretending that paid_amount proves a documented cash disbursement.
   const payable = await client.query(`SELECT COALESCE(currency,'Noma’lum') currency,
     SUM(GREATEST(0,CASE WHEN debt_amount>0 THEN debt_amount ELSE
       total_amount-COALESCE(paid_amount,0) END))::text value
-    FROM sales WHERE customer_id=$1 AND topmart_warehouse_id IN ($2, (SELECT old.id FROM warehouses old JOIN warehouses current_wh ON current_wh.id=$2 AND current_wh.name='C-08' WHERE old.name='C-03'))
+    FROM sales s WHERE customer_id=$1 AND ${documentScope('sale')}
     GROUP BY currency ORDER BY currency`,[c.customer_id,c.central_warehouse_id]);
   add({id:"diyor",title:"Diyor oldidagi qayd etilgan qarz",status:"partial",scope:"current",
     formula:"Har kirim bo‘yicha saqlangan qarz; aks holda max(0, jami − qayd etilgan to‘lov)",
@@ -82,7 +83,7 @@ export async function readTopmartFinance(client: Pick<PoolClient, "query">, from
   const payments = await client.query(`SELECT p.id::text reference,p.created_at::text date,
     'Diyor kirimi #'||s.id::text label,p.amount::text value,p.currency unit
     FROM sale_payments p JOIN sales s ON s.id=p.sale_id
-    WHERE s.customer_id=$1 AND s.topmart_warehouse_id IN ($2, (SELECT old.id FROM warehouses old JOIN warehouses current_wh ON current_wh.id=$2 AND current_wh.name='C-08' WHERE old.name='C-03'))
+    WHERE s.customer_id=$1 AND ${documentScope('sale')}
       AND p.created_at >= ($3::date::timestamp AT TIME ZONE 'Asia/Tashkent')
       AND p.created_at < (($4::date+1)::timestamp AT TIME ZONE 'Asia/Tashkent')
     ORDER BY p.created_at,p.id`,[c.customer_id,c.central_warehouse_id,from,to]);
@@ -103,7 +104,7 @@ export async function readTopmartFinance(client: Pick<PoolClient, "query">, from
     i.quantity::text||' dona; '||COALESCE(i.weight_kg,0)::text||' kg' value,'' unit
     FROM ${inv} i JOIN warehouses w ON w.id=i.warehouse_id
     WHERE (i.warehouse_id=$1 OR EXISTS(SELECT 1 FROM distribution.vehicle_handoffs h
-      WHERE h.source_warehouse_id IN ($1, (SELECT old.id FROM warehouses old JOIN warehouses current_wh ON current_wh.id=$1 AND current_wh.name='C-08' WHERE old.name='C-03')) AND h.vehicle_warehouse_id=i.warehouse_id
+      WHERE ${documentScope('handoff')} AND h.vehicle_warehouse_id=i.warehouse_id
       AND h.status='stock_transferred'))
       AND (i.quantity<>0 OR COALESCE(i.weight_kg,0)<>0)
     ORDER BY w.name,i.product`,[c.central_warehouse_id]);

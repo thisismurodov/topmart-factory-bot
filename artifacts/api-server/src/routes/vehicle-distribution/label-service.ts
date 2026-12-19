@@ -665,6 +665,7 @@ export async function claimExistingLabelsInTx(
           JOIN public.warehouses dest ON dest.id=move.to_warehouse_id AND dest.name='C-08'
           JOIN public.products p ON p.name=move.product
           WHERE old.id=central_warehouse_id AND dest.id=$2 AND p.sku=product_sku
+            AND topmart_label_receipts.received_at < move.created_at
             AND move.reference='topmart-relocation:C-03:C-08' AND move.movement_type='TRANSFER'))
       ORDER BY production_label_id
       FOR SHARE`,

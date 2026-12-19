@@ -23,6 +23,7 @@ import time
 from decimal import Decimal
 
 from .database import get_conn
+from .topmart_relocation import protected_names, factory_released
 
 _READY_TTL = 30.0
 _ready_cache: tuple[float, bool] | None = None
@@ -82,8 +83,9 @@ def _d(v) -> Decimal:
     return Decimal(str(v or 0))
 
 
-def _restricted(w: dict) -> bool:
-    return str(w["name"]).strip().upper() in ("C-03", "C-08") or w["location_type"] == "vehicle"
+def _restricted(cur, w: dict) -> bool:
+    name = str(w["name"]).strip().upper()
+    return w["location_type"] == "vehicle" or name == "C-08" or (name == "C-03" and not factory_released(cur))
 
 
 def _product_type_for(kind: str | None) -> str:
@@ -140,7 +142,7 @@ def ledger_move(cur, *, product_id: int, movement_type: str, from_wh: int | None
     whs = {int(w["id"]): w for w in cur.fetchall()}
     if len(whs) != len(wh_ids) or not all(w["active"] for w in whs.values()):
         raise LedgerError("LOCATION", "Joy topilmadi yoki faol emas")
-    if not allow_restricted and any(_restricted(w) for w in whs.values()):
+    if not allow_restricted and any(_restricted(cur, w) for w in whs.values()):
         raise LedgerError("RESTRICTED_LOCATION", "C-08 va mashina joylari bu amal orqali o‘zgarmaydi")
     # #290: bo'lim joyiga qoldiq faqat ishlab chiqarish topshirig'i orqali kiradi.
     if dst is not None and production_order_id is None and whs[dst]["location_type"] == "department":
@@ -276,8 +278,8 @@ def _stock_check(cur, output_id: int) -> tuple[list[dict], Decimal, str]:
     cur.execute("""SELECT warehouse_id, warehouse_name, location_type, quantity, weight_kg
                      FROM stock_by_location
                     WHERE product_id=%s AND location_type <> 'vehicle'
-                      AND upper(btrim(warehouse_name)) NOT IN ('C-03','C-08')
-                    ORDER BY warehouse_name""", (output_id,))
+                      AND upper(btrim(warehouse_name)) NOT IN %s
+                    ORDER BY warehouse_name""", (output_id, protected_names(cur)))
     rows = [{"warehouse_id": int(r["warehouse_id"]), "warehouse": r["warehouse_name"],
              "location_type": r["location_type"], "quantity": str(r["quantity"]),
              "weight_kg": str(r["weight_kg"])} for r in cur.fetchall()]
@@ -329,7 +331,7 @@ def _validate_pair(cur, component_id: int, output_id: int, source_wh: int) -> No
         raise LedgerError("NO_RECIPE", "Tanlangan mahsulot retseptida bu xomashyo yo‘q")
     cur.execute("SELECT name, location_type, kind, active FROM warehouses WHERE id=%s", (source_wh,))
     w = cur.fetchone()
-    if not w or not w["active"] or w["kind"] == "department" or _restricted(w):
+    if not w or not w["active"] or w["kind"] == "department" or _restricted(cur, w):
         raise LedgerError("RESTRICTED_LOCATION", "Bu joydan ishlab chiqarishga chiqim qilinmaydi")
 
 

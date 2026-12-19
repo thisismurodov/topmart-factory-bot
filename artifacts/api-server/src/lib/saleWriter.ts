@@ -1,3 +1,4 @@
+import { factoryReleased, protectedNames } from "./topmartRelocation";
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import { pool } from "@workspace/db";
@@ -81,18 +82,18 @@ const milliStr = (m: number) => {
 export const isSaleUnitKg = (unit: string) => unit.toLowerCase() === "kg";
 
 /** Sotuvga ruxsat etilgan joylar — dashboard POST /sales va bot bilan bir xil chegaralar. */
-const ELIGIBLE_WH_SQL = `
+const eligibleWhSql = (released: boolean) => `
   w.active IS NOT FALSE
   AND COALESCE(w.location_type, 'general') NOT IN ('vehicle', 'department')
   AND COALESCE(w.kind, 'storage') <> 'department'
-  AND UPPER(BTRIM(w.name)) NOT IN ('C-03','C-08')`;
+  AND UPPER(BTRIM(w.name)) NOT IN ${protectedNames(released)}`;
 
 /** Mahsulot bo'yicha sotsa bo'ladigan qoldiq (dona soni yoki kg). */
 export async function sellableStock(db: Pick<PoolClient, "query"> = pool, productIds?: number[]) {
   const { rows } = await db.query(
     `SELECT i.product_id, COALESCE(SUM(i.quantity),0)::text q, COALESCE(SUM(i.weight_kg),0)::text kg
        FROM inventory i JOIN warehouses w ON w.id = i.warehouse_id
-      WHERE i.product_id IS NOT NULL AND ${ELIGIBLE_WH_SQL}
+      WHERE i.product_id IS NOT NULL AND ${eligibleWhSql(await factoryReleased(db))}
         AND ($1::int[] IS NULL OR i.product_id = ANY($1::int[]))
       GROUP BY i.product_id`,
     [productIds ?? null]);
@@ -226,6 +227,7 @@ export async function createSale(input: SaleInput): Promise<{ sale: SaleOut; rep
     const cust = await c.query(`SELECT id, name FROM customers WHERE id=$1 AND deleted_at IS NULL`, [input.customerId]);
     if (!cust.rows.length) throw err("CUSTOMER", "Mijoz topilmadi", 404);
     const customerName = String(cust.rows[0].name);
+    const released = await factoryReleased(c);
     const topmartWh = await topmartWarehouseFor(c, input.customerId);
     if (topmartWh != null && input.paymentType !== "nasiya") {
       throw err("TOPMART_NASIYA", "Top Mart’ga faqat nasiyaga beriladi — to‘lov turini «Nasiya» qiling");
@@ -294,7 +296,7 @@ export async function createSale(input: SaleInput): Promise<{ sale: SaleOut; rep
       const rows = (await c.query(
         `SELECT i.warehouse_id, COALESCE(SUM(i.quantity),0)::text q, COALESCE(SUM(i.weight_kg),0)::text kg
            FROM inventory i JOIN warehouses w ON w.id = i.warehouse_id
-          WHERE i.product_id = $1 AND ${ELIGIBLE_WH_SQL}
+          WHERE i.product_id = $1 AND ${eligibleWhSql(released)}
           GROUP BY i.warehouse_id`, [l.productId])).rows
         .map((r) => ({ wh: Number(r.warehouse_id), bags: String(r.q), have: floorMilli(l.unit === "kg" ? r.kg : r.q) }))
         .filter((r) => r.have > 0)

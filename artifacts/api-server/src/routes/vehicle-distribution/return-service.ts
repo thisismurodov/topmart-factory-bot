@@ -190,7 +190,7 @@ const returnDestination = `COALESCE((SELECT dest.id FROM public.warehouses old
   WHERE old.id=h.source_warehouse_id AND old.name='C-03'
     AND EXISTS(SELECT 1 FROM public.stock_movements m
       WHERE m.from_warehouse_id=old.id AND m.to_warehouse_id=dest.id
-        AND m.reference='topmart-relocation:C-03:C-08' AND m.movement_type='TRANSFER')),
+        AND h.stock_transferred_at < m.created_at AND m.reference='topmart-relocation:C-03:C-08' AND m.movement_type='TRANSFER')),
   h.source_warehouse_id)`;
 
 export async function listReturnableLabels(client: PoolClient, search?: string) {

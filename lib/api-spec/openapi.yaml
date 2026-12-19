@@ -3081,6 +3081,7 @@ components:
       type: object
       required: [id, name, locationType, kind, productCount]
       properties:
+        factoryReleased: {type: boolean, description: C-03 is available for factory movements after the confirmed relocation}
         id: {type: integer}
         name: {type: string}
         locationType: {type: string, description: "container | ayvon | vehicle | department | general"}

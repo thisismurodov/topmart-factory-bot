@@ -2963,6 +2963,7 @@ export const GetOmborAppMeResponse = zod.object({
 export const GetOmborAppStockResponse = zod.object({
   "asOf": zod.string(),
   "locations": zod.array(zod.object({
+  "factoryReleased": zod.boolean().optional().describe('C-03 is available for factory movements after the confirmed relocation'),
   "id": zod.number(),
   "name": zod.string(),
   "locationType": zod.string().describe('container | ayvon | vehicle | department | general'),

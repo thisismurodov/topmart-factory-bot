@@ -1,3 +1,4 @@
+import { factoryReleased, protectedWarehouse } from "./topmartRelocation";
 import type { PoolClient } from "pg";
 
 export class GenericInventoryWarehouseError extends Error {
@@ -42,8 +43,9 @@ export async function guardGenericInventoryWarehouses(
       404,
     );
   }
+  const released = rows.some(row => String(row.name).trim().toUpperCase() === 'C-03') && await factoryReleased(client);
   if (rows.some((row) => String(row.location_type) === "vehicle" ||
-    ["C-03", "C-08"].includes(String(row.name).trim().toUpperCase()))) {
+    protectedWarehouse(String(row.name), released))) {
     throw new GenericInventoryWarehouseError(
       "Vehicle warehouses and C-08 require dedicated Top Mart accounting flows",
       400,

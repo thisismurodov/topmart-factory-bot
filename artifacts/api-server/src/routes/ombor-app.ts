@@ -1,3 +1,4 @@
+import { factoryReleased } from "../lib/topmartRelocation";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { pool } from "@workspace/db";
 import {
@@ -47,7 +48,8 @@ export const OMBOR_APP_STOCK_SQL = `
 router.get("/ombor-app/stock", async (_req: Request, res: Response) => {
   const client = await pool.connect();
   try {
-    await client.query("BEGIN READ ONLY");
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const released = await factoryReleased(client);
     const stock = await client.query(OMBOR_APP_STOCK_SQL);
     const locs = await client.query(
       `SELECT id, name, COALESCE(location_type, 'general') AS location_type,
@@ -79,7 +81,7 @@ router.get("/ombor-app/stock", async (_req: Request, res: Response) => {
     // Faol joylar + qoldig'i bor (nofaol bo'lsa ham) joylar.
     const seen = new Set<number>();
     const locations: Array<{
-      id: number; name: string; locationType: string; kind: string; productCount: number;
+      id: number; name: string; locationType: string; kind: string; productCount: number; factoryReleased?: boolean;
     }> = [];
     for (const l of locs.rows) {
       const id = Number(l.id);
@@ -87,6 +89,7 @@ router.get("/ombor-app/stock", async (_req: Request, res: Response) => {
       locations.push({
         id,
         name: String(l.name),
+        factoryReleased: released && l.name === "C-03",
         locationType: String(l.location_type),
         kind: String(l.kind),
         productCount: counts.get(id) ?? 0,

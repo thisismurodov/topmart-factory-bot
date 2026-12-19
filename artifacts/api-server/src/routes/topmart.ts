@@ -1,3 +1,4 @@
+import { documentScope } from "../lib/topmartRelocation";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { pool } from "@workspace/db";
 import { inventorySource } from "../lib/stockSource";
@@ -514,8 +515,8 @@ router.get("/topmart/overview", async (req, res): Promise<void> => {
                 COALESCE(SUM(paid_amount),0) paid_amount,
                 COALESCE(SUM(debt_amount),0) debt_amount,
                 MAX(created_at) last_sale_at
-           FROM sales
-          WHERE customer_id=$1 AND topmart_warehouse_id IN ($2, (SELECT old.id FROM warehouses old JOIN warehouses current_wh ON current_wh.id=$2 AND current_wh.name='C-08' WHERE old.name='C-03'))
+           FROM sales s
+          WHERE customer_id=$1 AND ${documentScope('sale')}
           GROUP BY COALESCE(currency,'UZS')
           ORDER BY COALESCE(currency,'UZS')`,
         [c.customer_id, c.central_warehouse_id],

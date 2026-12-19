@@ -323,6 +323,8 @@ export interface OmborAppMe {
 }
 
 export interface OmborAppLocation {
+  /** C-03 is available for factory movements after the confirmed relocation */
+  factoryReleased?: boolean;
   id: number;
   name: string;
   /** container | ayvon | vehicle | department | general */

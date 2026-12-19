@@ -3,6 +3,7 @@
 All writes use the batch caller's cursor; never commit independently.
 """
 from decimal import Decimal
+from .topmart_relocation import factory_released
 
 
 def quote_credit(cur, warehouse_id, items):
@@ -11,7 +12,7 @@ def quote_credit(cur, warehouse_id, items):
     warehouse = cur.fetchone()
     if not warehouse:
         raise ValueError("Ombor topilmadi.")
-    if str(warehouse["name"]).strip().upper() == "C-03":
+    if str(warehouse["name"]).strip().upper() == "C-03" and not factory_released(cur):
         raise ValueError("Top Mart C-08 ga ko‘chmoqda. Eski joyga kirim yopiq.")
     is_central = str(warehouse["name"]).strip().upper() == "C-08"
     if not is_central:

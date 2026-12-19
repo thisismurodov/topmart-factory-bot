@@ -12,6 +12,7 @@ from contextlib import contextmanager
 import psycopg2
 import psycopg2.extras
 
+from .topmart_relocation import protected_names, factory_released
 from .config import DATABASE_URL, SEED_WORKERS, SEED_PRODUCTS
 
 _log = logging.getLogger(__name__)
@@ -2790,8 +2791,8 @@ def get_sellable_bags(product_id: int) -> int:
                   AND w.active IS NOT FALSE
                   AND COALESCE(w.location_type, 'general') NOT IN ('vehicle', 'department')
                   AND COALESCE(w.kind, 'storage') <> 'department'
-                  AND UPPER(BTRIM(w.name)) NOT IN ('C-03','C-08')""",
-            (product_id,),
+                  AND UPPER(BTRIM(w.name)) NOT IN %s""",
+            (product_id, protected_names(cur)),
         )
         row = cur.fetchone()
         return int(float((row or {}).get("q") or 0))
@@ -2980,7 +2981,9 @@ def get_warehouses() -> list[dict]:
     """Kirim/chiqim/o'tkazish uchun joylar. Bo'lim joylari (location_type='department')
     faqat ishlab chiqarish chiqimi va partiya orqali o'zgaradi — ro'yxatga kirmaydi."""
     with get_conn() as (conn, cur):
-        cur.execute("SELECT id, name FROM warehouses WHERE active=TRUE AND location_type <> 'department' ORDER BY id")
+        cur.execute("""SELECT id, name FROM warehouses WHERE active=TRUE
+                       AND location_type NOT IN ('department','vehicle') AND upper(trim(name)) NOT IN %s
+                       ORDER BY id""", (protected_names(cur),))
         return cur.fetchall()
 
 
@@ -3121,7 +3124,8 @@ def get_containers() -> list[dict]:
     with get_conn() as (conn, cur):
         cur.execute(
             "SELECT id, name FROM warehouses WHERE active=TRUE AND location_type IN ('container','ayvon') "
-            "ORDER BY (location_type='ayvon'), name"
+            "AND (upper(trim(name)) <> 'C-03' OR %s) ORDER BY (location_type='ayvon'), name",
+            (factory_released(cur),)
         )
         return cur.fetchall()
 

@@ -56,7 +56,7 @@ def read_rows(cursor, warehouse_id, day):
 
 
 def chunks_for(rows, day, revision):
-    header = (f"DM-001 — C-03 DAN TAYYORLASH RO‘YXATI\n{day} · ro‘yxat {revision}\n"
+    header = (f"DM-001 — C-08 DAN TAYYORLASH RO‘YXATI\n{day} · ro‘yxat {revision}\n"
               "Ikkala profilning jami sotuvlari. Avvalgi shu kunlik ro‘yxat o‘rniga.\n"
               "Bu sotilgan miqdorlar, majburiy yuklash maqsadi emas.\n\n")
     lines = [f"• {r['name']} — {format(Decimal(r['quantity']), 'f').rstrip('0').rstrip('.') if '.' in format(Decimal(r['quantity']), 'f') else r['quantity']} {r['unit']}"

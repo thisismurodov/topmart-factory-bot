@@ -207,7 +207,7 @@ async def ombor_entry(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 🛒 TOP MART TASHQI XARID KIRIMI — only server mutates canonical C-03
+# 🛒 TOP MART TASHQI XARID KIRIMI — only server mutates canonical C-08
 # ══════════════════════════════════════════════════════════════════════════════
 
 def _external_state(ctx: ContextTypes.DEFAULT_TYPE) -> dict:
@@ -409,7 +409,7 @@ async def external_reference(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> 
         f"⚖️ {_fmt_exact_decimal(state['total_weight_kg'])} kg\n"
         f"💰 {_fmt_exact_decimal(state['total_cost'])} so'm\n"
         f"🧾 {_md(reference)}\n"
-        "🏬 Qabul qiluvchi: C-03",
+        "🏬 Qabul qiluvchi: C-08",
         parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup([[
             InlineKeyboardButton("✅ Tasdiqlash", callback_data="extconfirm:yes"),
@@ -445,7 +445,7 @@ async def external_confirm_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) ->
     await q.edit_message_text(
         ("✅ Bu hujjat avval qabul qilingan — zaxira qayta o'zgarmadi."
          if replayed else
-         "✅ Tashqi xarid C-03 ga qabul qilindi.")
+         "✅ Tashqi xarid C-08 ga qabul qilindi.")
     )
     ctx.user_data.pop("external_purchase", None)
     return INV_MAIN
@@ -1261,8 +1261,8 @@ async def adjust_qty(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
         await update.message.reply_text("⚠️ 0 yoki musbat son kiriting:")
         return INV_ADJ_QTY
     ctx.user_data["adj_qty"] = qty
-    if str(ctx.user_data.get("adj_wh_name", "")).strip().upper() == "C-03" and qty != ctx.user_data["adj_old_qty"]:
-        await update.message.reply_text("C-03 da dona sonini o'zgartirmaymiz. Joriy dona sonini kiriting:")
+    if str(ctx.user_data.get("adj_wh_name", "")).strip().upper() == "C-08" and qty != ctx.user_data["adj_old_qty"]:
+        await update.message.reply_text("C-08 da dona sonini o'zgartirmaymiz. Joriy dona sonini kiriting:")
         return INV_ADJ_QTY
     await update.message.reply_text("⚖️ To'g'ri JAMI og'irlikni kiriting (kg, 0 yoki musbat son):")
     return INV_ADJ_WEIGHT

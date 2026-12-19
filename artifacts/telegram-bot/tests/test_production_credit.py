@@ -41,7 +41,7 @@ class ProductionCreditTest(fixture.BomDeductionTest):
         conn.close()
 
     def credit_setup(self):
-        self.cur.execute("UPDATE warehouses SET name='C-03' WHERE id=%s", (self.wh,))
+        self.cur.execute("UPDATE warehouses SET name='C-08' WHERE id=%s", (self.wh,))
         self.cur.execute("DELETE FROM distribution.topmart_config")
         self.cur.execute("INSERT INTO distribution.topmart_config VALUES (1,1,%s)", (self.wh,))
         self.cur.execute("TRUNCATE sales,sale_items")

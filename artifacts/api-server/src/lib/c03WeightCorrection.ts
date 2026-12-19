@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { pool } from "@workspace/db";
 
 /** Only called after warehouse-key authentication AND operator authorization.
- * Generic recounts must continue to reject C-03 and vehicle warehouses.
+ * Generic recounts must continue to reject C-08 and vehicle warehouses.
  */
 export async function correctC03Weight(req: Request, res: Response): Promise<boolean> {
   const body = req.body ?? {};
@@ -15,7 +15,7 @@ export async function correctC03Weight(req: Request, res: Response): Promise<boo
       [body.warehouseId],
     );
     const wh = parent.rows[0];
-    if (!wh || String(wh.name).trim().toUpperCase() !== "C-03") {
+    if (!wh || String(wh.name).trim().toUpperCase() !== "C-08") {
       await client.query("ROLLBACK");
       return false;
     }
@@ -25,7 +25,7 @@ export async function correctC03Weight(req: Request, res: Response): Promise<boo
       return true;
     };
     if (!wh.active || wh.purpose !== "finished" || wh.location_type === "vehicle") {
-      return await fail(409, "Canonical active C-03 finished-goods warehouse is unavailable");
+      return await fail(409, "Canonical active C-08 finished-goods warehouse is unavailable");
     }
     const validWeight = (value: unknown) =>
       (typeof value === "string" || typeof value === "number") &&
@@ -33,7 +33,7 @@ export async function correctC03Weight(req: Request, res: Response): Promise<boo
     if (typeof body.product !== "string" || !Number.isSafeInteger(body.qty) || body.qty <= 0 ||
         !validWeight(body.weightKg) || Number(body.weightKg) <= 0 ||
         !validWeight(body.expectedWeightKg)) {
-      return await fail(400, "C-03: dona, yangi kg va oldingi kg talab qilinadi. Amalni qaytadan boshlang.");
+      return await fail(400, "C-08: dona, yangi kg va oldingi kg talab qilinadi. Amalni qaytadan boshlang.");
     }
     const stock = await client.query(
       `SELECT i.quantity,i.weight_kg,i.product_type,p.unit_type
@@ -43,10 +43,10 @@ export async function correctC03Weight(req: Request, res: Response): Promise<boo
     );
     const row = stock.rows[0];
     if (!row || row.product_type !== "finished" || row.unit_type !== "dona") {
-      return await fail(400, "C-03: faqat mavjud dona mahsulotning jami kg sini tuzatish mumkin");
+      return await fail(400, "C-08: faqat mavjud dona mahsulotning jami kg sini tuzatish mumkin");
     }
     if (Number(row.quantity) !== body.qty) {
-      return await fail(409, "C-03: dona sonini o'zgartirish mumkin emas. Qoldiqni qayta oching.");
+      return await fail(409, "C-08: dona sonini o'zgartirish mumkin emas. Qoldiqni qayta oching.");
     }
     const oldWeight = Number(row.weight_kg);
     const newWeight = Number(body.weightKg);
@@ -57,7 +57,7 @@ export async function correctC03Weight(req: Request, res: Response): Promise<boo
       return true;
     }
     if (oldWeight !== Number(body.expectedWeightKg)) {
-      return await fail(409, "C-03 og'irligi o'zgargan. Qoldiqni qayta ochib tekshiring.");
+      return await fail(409, "C-08 og'irligi o'zgargan. Qoldiqni qayta ochib tekshiring.");
     }
     await client.query(
       "UPDATE inventory SET weight_kg=$1,updated_at=NOW() WHERE warehouse_id=$2 AND product=$3",
@@ -69,7 +69,7 @@ export async function correctC03Weight(req: Request, res: Response): Promise<boo
        VALUES ($1,0,$2,$3,$4,$5,$6,$7,'finished')`,
       [body.product, Math.abs(newWeight - oldWeight).toFixed(4), newWeight > oldWeight ? "IN" : "OUT",
         newWeight < oldWeight ? wh.id : null, newWeight > oldWeight ? wh.id : null,
-        `C-03 jami kg tuzatish: ${oldWeight} → ${newWeight} kg; ${body.qty} dona o'zgarmadi`,
+        `C-08 jami kg tuzatish: ${oldWeight} → ${newWeight} kg; ${body.qty} dona o'zgarmadi`,
         req.username],
     );
     await client.query("COMMIT");

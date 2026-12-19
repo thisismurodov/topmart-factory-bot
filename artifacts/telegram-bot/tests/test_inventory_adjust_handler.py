@@ -18,7 +18,7 @@ class AdjustWeightTests(unittest.IsolatedAsyncioTestCase):
 
     def context(self, unit="dona"):
         return SimpleNamespace(user_data={
-            "adj_unit": unit, "adj_wh_id": 9, "adj_wh_name": "C-03",
+            "adj_unit": unit, "adj_wh_id": 9, "adj_wh_name": "C-08",
             "adj_product": "Test gloves", "adj_old_qty": 1200,
             "adj_old_weight": 25.5, "adj_qty": 1200,
         })

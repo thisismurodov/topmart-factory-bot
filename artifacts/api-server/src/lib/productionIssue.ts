@@ -6,7 +6,7 @@ import { LedgerError, ledgerMove } from "./warehouseLedger";
 // «Chiqim → Ishlab chiqarish» — Ombor Mini App tomoni.
 // Qoidalar bot `production_ledger.py` (cancel_production_order / issue_to_production)
 // bilan BIR XIL: maqsad ruxsatlari mahsulot turiga qarab, qoldiq tekshiruvi DM-001
-// (vehicle) va C-03 siz, mahsulot bor bo'lsa sabab majburiy, bitta tranzaksiyada
+// (vehicle) va C-08 siz, mahsulot bor bo'lsa sabab majburiy, bitta tranzaksiyada
 // topshiriq + TRANSFER konteyner → bo'lim joyi. Idempotentlik `idempotency_key` bilan.
 // Mini App sababni faqat matn sifatida yuboradi → override_reason_code='OTHER' + izoh.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -42,7 +42,7 @@ async function stockCheck(c: PoolClient | typeof pool, outputId: number) {
   const { rows } = await c.query(
     `SELECT warehouse_id, warehouse_name, location_type, quantity::text q, weight_kg::text kg
        FROM stock_by_location
-      WHERE product_id=$1 AND location_type <> 'vehicle' AND upper(btrim(warehouse_name)) <> 'C-03'
+      WHERE product_id=$1 AND location_type <> 'vehicle' AND upper(btrim(warehouse_name)) NOT IN ('C-03','C-08')
       ORDER BY warehouse_name`, [outputId]);
   // Python bilan bir xil JSON (stock_check ustuni uchun).
   const raw = rows.map((r) => ({
@@ -121,7 +121,7 @@ async function validatePair(c: PoolClient, componentId: number, outputId: number
   if (!rec.rows.length) throw err("NO_RECIPE", "Tanlangan mahsulot retseptida bu xomashyo yo‘q");
   const w = (await c.query(`SELECT name, location_type, kind, active FROM warehouses WHERE id=$1`, [sourceWh])).rows[0];
   if (!w || !w.active || w.kind === "department"
-      || String(w.name).trim().toUpperCase() === "C-03" || w.location_type === "vehicle") {
+      || ["C-03", "C-08"].includes(String(w.name).trim().toUpperCase()) || w.location_type === "vehicle") {
     throw err("RESTRICTED_LOCATION", "Bu joydan ishlab chiqarishga chiqim qilinmaydi");
   }
 }

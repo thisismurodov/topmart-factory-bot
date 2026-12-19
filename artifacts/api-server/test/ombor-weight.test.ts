@@ -276,13 +276,13 @@ describe("Ombor container weight (kg) integrity", () => {
 });
 
 describe("Ombor recount (adjust) weight integrity", () => {
-  it("corrects only C-03 weight with audit, rejects quantity/stale edits, replays safely, blocks vehicles", async () => {
+  it("corrects only C-08 weight with audit, rejects quantity/stale edits, replays safely, blocks vehicles", async () => {
     const previous = process.env.WAREHOUSE_BOT_KEY;
     process.env.WAREHOUSE_BOT_KEY = "test-c03-key";
     const headers = { "x-warehouse-bot-key": "test-c03-key", "x-telegram-chat-id": "700001" };
     try {
-      const result = await pool.query("INSERT INTO warehouses(name,location_type) VALUES ('C-03','container'),('DM-001','vehicle') RETURNING id,name");
-      const c03 = result.rows.find((r: any) => r.name === "C-03").id;
+      const result = await pool.query("INSERT INTO warehouses(name,location_type) VALUES ('C-08','container'),('DM-001','vehicle') RETURNING id,name");
+      const c03 = result.rows.find((r: any) => r.name === "C-08").id;
       const dm = result.rows.find((r: any) => r.name === "DM-001").id;
       for (const id of [c03, dm]) await pool.query("INSERT INTO inventory(warehouse_id,product,quantity,weight_kg) VALUES($1,$2,1200,25.5)", [id,DONA]);
       const body = { warehouseId:c03,product:DONA,qty:1200,weightKg:30.6,expectedWeightKg:25.5 };
@@ -311,12 +311,12 @@ describe("Ombor recount (adjust) weight integrity", () => {
       else process.env.WAREHOUSE_BOT_KEY=previous;
     }
   });
-  it("C-03 correction keeps 0.1 g precision (1 dona = 0.0255 kg) and rejects a 5th decimal", async () => {
+  it("C-08 correction keeps 0.1 g precision (1 dona = 0.0255 kg) and rejects a 5th decimal", async () => {
     const previous = process.env.WAREHOUSE_BOT_KEY;
     process.env.WAREHOUSE_BOT_KEY = "test-c03-key";
     const headers = { "x-warehouse-bot-key": "test-c03-key", "x-telegram-chat-id": "700001" };
     try {
-      const result = await pool.query("INSERT INTO warehouses(name,location_type) VALUES ('C-03','container') RETURNING id");
+      const result = await pool.query("INSERT INTO warehouses(name,location_type) VALUES ('C-08','container') RETURNING id");
       const c03 = result.rows[0].id;
       await pool.query("INSERT INTO inventory(warehouse_id,product,quantity,weight_kg) VALUES($1,$2,1,1)", [c03, DONA]);
       const url = "/dedicated/ombor/adjust";

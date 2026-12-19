@@ -43,9 +43,9 @@ export async function guardGenericInventoryWarehouses(
     );
   }
   if (rows.some((row) => String(row.location_type) === "vehicle" ||
-    String(row.name).trim().toUpperCase() === "C-03")) {
+    ["C-03", "C-08"].includes(String(row.name).trim().toUpperCase()))) {
     throw new GenericInventoryWarehouseError(
-      "Vehicle warehouses and C-03 require dedicated Top Mart accounting flows",
+      "Vehicle warehouses and C-08 require dedicated Top Mart accounting flows",
       400,
     );
   }

@@ -1,4 +1,4 @@
-"""C-03 production receipts must carry an approved Top Mart credit sale.
+"""C-08 production receipts must carry an approved Top Mart credit sale.
 
 All writes use the batch caller's cursor; never commit independently.
 """
@@ -11,13 +11,15 @@ def quote_credit(cur, warehouse_id, items):
     warehouse = cur.fetchone()
     if not warehouse:
         raise ValueError("Ombor topilmadi.")
-    is_c03 = str(warehouse["name"]).strip().upper() == "C-03"
-    if not is_c03:
+    if str(warehouse["name"]).strip().upper() == "C-03":
+        raise ValueError("Top Mart C-08 ga ko‘chmoqda. Eski joyga kirim yopiq.")
+    is_central = str(warehouse["name"]).strip().upper() == "C-08"
+    if not is_central:
         return None
     cur.execute("SELECT customer_id,central_warehouse_id FROM distribution.topmart_config WHERE id=1 FOR SHARE")
     config = cur.fetchone()
-    if not config or not is_c03 or config["central_warehouse_id"] != warehouse_id:
-        raise ValueError("Top Mart / C-03 sozlamasi mos emas.")
+    if not config or not is_central or config["central_warehouse_id"] != warehouse_id:
+        raise ValueError("Top Mart / C-08 sozlamasi mos emas.")
     cur.execute("SELECT id,name FROM customers WHERE id=%s AND deleted_at IS NULL FOR SHARE",
                 (config["customer_id"],))
     customer = cur.fetchone()
@@ -27,7 +29,7 @@ def quote_credit(cur, warehouse_id, items):
     for item in items:
         weight = Decimal(str(item.get("weight_kg") or 0))
         if not weight.is_finite() or weight <= 0:
-            raise ValueError("C-03 kirimi uchun haqiqiy vaznni kiriting: " + item["product"])
+            raise ValueError("C-08 kirimi uchun haqiqiy vaznni kiriting: " + item["product"])
         cur.execute("""SELECT id,unit_type,default_sale_price,currency_type FROM products
                        WHERE name=%s AND active=TRUE AND in_sales=TRUE FOR SHARE""",
                     (item["product"],))

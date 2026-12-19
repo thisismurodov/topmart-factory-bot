@@ -316,7 +316,7 @@ beforeAll(async () => {
 
   const erp = await client.query(
     `INSERT INTO warehouses (name, active, location_type, purpose)
-     VALUES ('C-03', TRUE, 'general', 'finished') RETURNING id`,
+     VALUES ('C-08', TRUE, 'general', 'finished') RETURNING id`,
   );
   erpWarehouseId = Number(erp.rows[0].id);
   await client.query(

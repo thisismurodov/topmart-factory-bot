@@ -491,7 +491,7 @@ beforeAll(async () => {
 
   const erp = await client.query(
     `INSERT INTO warehouses (name, active, location_type, purpose)
-     VALUES ('C-03', TRUE, 'general', 'finished') RETURNING id`,
+     VALUES ('C-08', TRUE, 'general', 'finished') RETURNING id`,
   );
   erpWarehouseId = Number(erp.rows[0].id);
   await client.query(
@@ -1246,7 +1246,7 @@ describe("loading-cart drafts", () => {
   const save = (expectedRevision: number, items: unknown[], recoveredEntries: unknown[] = []) =>
     call("PUT", draftPath, {
       botKey: BOT_KEY,
-      body: { expectedRevision, sourceWarehouseId: erpWarehouseId, sourceWarehouseName: "C-03",
+      body: { expectedRevision, sourceWarehouseId: erpWarehouseId, sourceWarehouseName: "C-08",
               items, recoveredEntries },
     });
   async function stockSnapshot(): Promise<string> {
@@ -2369,7 +2369,7 @@ describe("C-3 existing production-label claims", () => {
     expect(vehicle.rows[0]).toEqual({ quantity: 1, weight_kg: 7 });
   });
 
-  it("keeps the sale's historical warehouse but rejects new non-C-03 handoffs", async () => {
+  it("keeps the sale's historical warehouse but rejects new non-C-08 handoffs", async () => {
     const historical = await makePrepared(1, "existing");
     const barcode = await seedPrintedProductionLabel(prodA.sku, 1, 2.5);
     const sale = await client.query(
@@ -2431,7 +2431,7 @@ describe("C-3 existing production-label claims", () => {
       },
     });
     expect(current.status).toBe(400);
-    expect(String(current.body.error)).toContain("C-03");
+    expect(String(current.body.error)).toContain("C-08");
   });
 
   it("rejects same operation key with a different barcode payload", async () => {
@@ -3798,7 +3798,7 @@ describe("deterministic movement_reference (Fix 3)", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 25.5 g full cycle: C-03 → DM-001 transfer → real bot sales (single piece,
+// 25.5 g full cycle: C-08 → DM-001 transfer → real bot sales (single piece,
 // cross-box partial, retried) → return of a box remainder → weekly diagnostics
 // → sell to the last piece. Every kg balance must close at exactly zero.
 // ─────────────────────────────────────────────────────────────────────────────

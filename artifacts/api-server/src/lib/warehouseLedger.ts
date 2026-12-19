@@ -14,7 +14,7 @@ import { MAINTENANCE_SQLSTATE, getSystemMode } from "./systemMode";
 //   • idempotency_key majburiy; qayta yuborilsa avvalgi yozuv qaytadi (replayed);
 //   • joy qatorlari FOR NO KEY UPDATE (FOR UPDATE FK KEY SHARE bilan deadlock beradi);
 //   • manba inventory qatori FOR UPDATE, yetmasa hech narsa yozilmaydi;
-//   • C-03 va mashina joylari bu yo'ldan o'zgarmaydi; bo'lim joyiga faqat topshiriq;
+//   • C-08 va mashina joylari bu yo'ldan o'zgarmaydi; bo'lim joyiga faqat topshiriq;
 //   • o'lchov katalog birligidan: kg mahsulot kirimi kg bilan, dona — dona soni bilan;
 //   • aniq product_id; boshqa ID dagi bir xil nomli qatorga yozilmaydi.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -58,7 +58,7 @@ export type LedgerMoveInput = {
   reason?: string | null;
   /** Ishlab chiqarish topshirig'i (bo'limga TRANSFER) — faqat productionIssue. */
   productionOrderId?: number | null;
-  /** Top Mart savdosi (manba → C-03 TRANSFER) — faqat saleWriter, savdo bilan bitta tranzaksiyada. */
+  /** Top Mart savdosi (manba → C-08 TRANSFER) — faqat saleWriter, savdo bilan bitta tranzaksiyada. */
   topmartSaleId?: number | null;
   /** Bo'limga boshlang'ich qoldiq (admin, qo'lda IN) — faqat routes/department-stock. */
   departmentOpening?: boolean;
@@ -74,7 +74,7 @@ export type LedgerMoveResult = {
 };
 
 const restricted = (w: { name: string; location_type: string | null }) =>
-  String(w.name).trim().toUpperCase() === "C-03" || w.location_type === "vehicle";
+  ["C-03", "C-08"].includes(String(w.name).trim().toUpperCase()) || w.location_type === "vehicle";
 
 const productTypeFor = (kind: string | null) =>
   kind === "RAW_MATERIAL" ? "raw" : kind === "SEMI_FINISHED" ? "pre-finished" : "finished";
@@ -120,13 +120,13 @@ export async function ledgerMove(c: PoolClient, m: LedgerMoveInput): Promise<Led
   if (whs.size !== whIds.length || [...whs.values()].some((w) => !w.active)) {
     throw ledgerErr("LOCATION", "Joy topilmadi yoki faol emas");
   }
-  // Yagona istisno: Top Mart savdosida tovar oddiy joydan C-03 ga TRANSFER bo'ladi.
+  // Yagona istisno: Top Mart savdosida tovar oddiy joydan C-08 ga TRANSFER bo'ladi.
   const topmartCredit = m.topmartSaleId != null && t === "TRANSFER" && dst != null
-    && String(whs.get(dst)?.name ?? "").trim().toUpperCase() === "C-03"
+    && String(whs.get(dst)?.name ?? "").trim().toUpperCase() === "C-08"
     && whs.get(dst)?.location_type !== "vehicle"
     && src != null && !restricted(whs.get(src));
   if (!topmartCredit && [...whs.values()].some(restricted)) {
-    throw ledgerErr("RESTRICTED_LOCATION", "C-03 va mashina joylari bu amal orqali o‘zgarmaydi");
+    throw ledgerErr("RESTRICTED_LOCATION", "C-08 va mashina joylari bu amal orqali o‘zgarmaydi");
   }
   if (m.departmentOpening && !(t === "IN" && dst != null && whs.get(dst).location_type === "department")) {
     throw ledgerErr("DEPARTMENT_OPENING", "Boshlang‘ich qoldiq faqat bo‘lim joyiga kirim sifatida yoziladi");

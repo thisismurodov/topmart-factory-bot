@@ -232,17 +232,27 @@ def get_receipt_load_plan(warehouse_id, product, quantity, *, confirmed_sku=None
         inventories = cur.fetchall()
         if len(inventories) != 1:
             raise ValueError("Mahsulot qoldig‘i aniq topilmadi.")
+        # The move itself is not a new receipt. Replay the old site until
+        # the boundary and the new site strictly after it, never prior C-08 lots.
+        cur.execute("""SELECT min(m.id) boundary,old.id origin FROM stock_movements m
+            JOIN warehouses old ON old.id=m.from_warehouse_id AND old.name='C-03'
+            JOIN warehouses dest ON dest.id=m.to_warehouse_id AND dest.name='C-08'
+            WHERE dest.id=%s AND m.reference='topmart-relocation:C-03:C-08'
+              AND m.movement_type='TRANSFER' GROUP BY old.id""", (warehouse_id,))
+        move = cur.fetchone()
+        boundary = move["boundary"] if move else 0
+        origin = move["origin"] if move else warehouse_id
         opening_lot, after_id = (None, 0) if confirmed_sku is None else read_lot(
             cur, warehouse_id, product, confirmed_sku)
         cur.execute("""SELECT m.id,m.created_at,m.reference,m.reason,m.movement_type,
             m.from_warehouse_id,m.to_warehouse_id,m.quantity,m.weight_kg,
-            CASE WHEN m.to_warehouse_id=%s THEN 'in' ELSE 'out' END AS direction,
+            CASE WHEN m.to_warehouse_id=CASE WHEN m.id<%s THEN %s ELSE %s END THEN 'in' ELSE 'out' END AS direction,
             r.id AS receipt_id,r.quantity AS receipt_quantity,
             r.total_weight_kg AS receipt_weight,
             si.id AS sale_item_id,si.quantity AS sale_quantity,si.sale_type
             FROM stock_movements m
             LEFT JOIN distribution.topmart_external_purchase_receipts r
-              ON r.stock_movement_id=m.id AND r.c03_warehouse_id=%s
+              ON r.stock_movement_id=m.id AND r.c03_warehouse_id=m.to_warehouse_id
             LEFT JOIN LATERAL (
                 SELECT item.id,item.quantity,item.sale_type
                 FROM sales s
@@ -256,9 +266,10 @@ def get_receipt_load_plan(warehouse_id, product, quantity, *, confirmed_sku=None
                   AND item.product_name=m.product
             ) si ON TRUE
             WHERE m.product=%s AND m.product_type='finished' AND m.id>%s
-              AND (m.from_warehouse_id=%s OR m.to_warehouse_id=%s)
+              AND m.reference IS DISTINCT FROM 'topmart-relocation:C-03:C-08'
+              AND (CASE WHEN m.id<%s THEN %s ELSE %s END) IN (m.from_warehouse_id,m.to_warehouse_id)
             ORDER BY m.created_at,m.id""",
-            (warehouse_id, warehouse_id, product, after_id, warehouse_id, warehouse_id))
+            (boundary, origin, warehouse_id, product, after_id, boundary, origin, warehouse_id))
         stock = inventories[0]
         rows = sorted(apply_receipt_corrections(list(documented_movements(cur.fetchall()))),
                       key=lambda row: (row["created_at"], row["id"]))

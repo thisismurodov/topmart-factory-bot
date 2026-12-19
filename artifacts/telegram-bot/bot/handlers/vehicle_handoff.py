@@ -439,14 +439,14 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         return MENU
     warehouses = [
         w for w in get_vehicle_handoff_source_warehouses()
-        if str(w.get("name") or "").strip().upper() == "C-03"
+        if str(w.get("name") or "").strip().upper() == "C-08"
     ]
     eligible = [w for w in warehouses if w["eligible"]]
     hidden = [w for w in warehouses if not w["eligible"]]
     hidden_note = _hidden_lines("Tanlab bo‘lmaydiganlar", hidden, "name")
     if not eligible:
         await q.edit_message_text(
-            "❌ C-03 omborida yuklash mumkin bo‘lgan qoldiq yo‘q." + hidden_note
+            "❌ C-08 omborida yuklash mumkin bo‘lgan qoldiq yo‘q." + hidden_note
         )
         return ConversationHandler.END
     state["warehouses"] = {str(w["id"]): w for w in eligible}
@@ -477,7 +477,7 @@ async def _draft_action(q, context, state: dict, action: str) -> int:
         if state.get("warehouse"):
             return await _show_products(q, state)
         await q.edit_message_text(
-            "Manba ombor tanlanmagan. «➕ Yangi yuklash» orqali C-03 ni tanlang:",
+            "Manba ombor tanlanmagan. «➕ Yangi yuklash» orqali C-08 ni tanlang:",
             reply_markup=_buttons([[InlineKeyboardButton("➕ Yangi yuklash", callback_data=f"vh:{token}:new")]]))
         return MENU
     if action == "ddel":

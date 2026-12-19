@@ -67,7 +67,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
             lookup.assert_not_called()
 
     async def test_cart_and_review_show_weight_source_without_changing_row(self):
-        state = {"token": "tok", "warehouse": {"id": 9, "name": "C-03"}, "done": set(),
+        state = {"token": "tok", "warehouse": {"id": 9, "name": "C-08"}, "done": set(),
                  "cart": [{"mahsulot_id": 9, "name": "Perchatka", "quantity": 96,
                            "weight": 2.448, "pieces_per_box": 12, "unit_type": "dona"},
                           {"mahsulot_id": 5, "name": "Lenta", "quantity": 3, "weight": 6.5,
@@ -99,7 +99,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
                              LotGroup(("Kirim hujjati #12, 01.12.2026",), Decimal(50), Decimal("0.12"))], 40)
         product = {"mahsulot_id": 9, "name": "10x10 Strupa", "unit_type": "dona", "sku": "X",
                    "available_quantity": 80, "pieces_per_box": 10}
-        state = {"token": "tok", "warehouse": {"id": 9, "name": "C-03"},
+        state = {"token": "tok", "warehouse": {"id": 9, "name": "C-08"},
                  "pending_product": product, "cart": []}
         update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message("40"))
         with patch.object(vh, "_admin", return_value=True), \
@@ -114,7 +114,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
         product = {"mahsulot_id": 9, "name": "Vayenni Qop", "unit_type": "dona",
                    "available_quantity": 1000, "available_weight_kg": "47.625",
                    "unit_weight_kg": "0.047625", "pieces_per_box": 100}
-        state = {"token": "tok", "warehouse": {"id": 4, "name": "C-03"},
+        state = {"token": "tok", "warehouse": {"id": 4, "name": "C-08"},
                  "pending_product": product, "cart": []}
         update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message("400"))
         with patch.object(vh, "_admin", return_value=True):
@@ -131,7 +131,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
         product = {"mahsulot_id": 9, "name": "Perchatka Qora Nuxta", "unit_type": "dona",
                    "available_quantity": 1752, "available_weight_kg": "40.14",
                    "unit_weight_kg": "0.0255", "pieces_per_box": 12}
-        state = {"token": "tok", "warehouse": {"id": 9, "name": "C-03"},
+        state = {"token": "tok", "warehouse": {"id": 9, "name": "C-08"},
                  "pending_product": product, "cart": []}
         update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message("96"))
         with patch.object(vh, "_admin", return_value=True), \
@@ -170,7 +170,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
             create.assert_not_called()
 
     async def test_kg_only_stock_accepts_packages_but_not_excess_weight(self):
-        state = {"token": "tok", "warehouse": {"id": 4, "name": "C-03"},
+        state = {"token": "tok", "warehouse": {"id": 4, "name": "C-08"},
                  "pending_product": {"mahsulot_id": 29, "name": "Shroki 3.5",
                                      "unit_type": "kg", "available_quantity": 0,
                                      "available_weight_kg": "107.2"}}
@@ -227,7 +227,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_measured_total_and_nine_packages_override_profile(self):
         update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message("9"))
-        state = {"token": "tok", "warehouse": {"id": 4, "name": "C-03"},
+        state = {"token": "tok", "warehouse": {"id": 4, "name": "C-08"},
                  "pending_weight": "20.55",
                  "pending_product": {"mahsulot_id": 29, "name": "P",
                                      "available_quantity": 1200, "unit_weight_kg": "0.0255",
@@ -246,7 +246,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
     async def test_leska_box_totals_keep_measured_kg(self):
         for weight, expected in [("0.09166667", 11), ("0.06666667", 8)]:
             with self.subTest(weight=weight):
-                state = {"token": "tok", "warehouse": {"id": 4, "name": "C-03"},
+                state = {"token": "tok", "warehouse": {"id": 4, "name": "C-08"},
                          "pending_product": {"mahsulot_id": 29, "name": "Leska",
                                              "available_quantity": 120, "unit_type": "dona",
                                              "unit_weight_kg": weight, "pieces_per_box": 120}}
@@ -258,7 +258,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(state["cart"][0]["weight"], expected)
 
     async def test_dona_1000_uses_profile_and_ten_box_labels(self):
-        state = {"token": "tok", "warehouse": {"id": 4, "name": "C-03"},
+        state = {"token": "tok", "warehouse": {"id": 4, "name": "C-08"},
                  "pending_product": {"mahsulot_id": 29, "name": "Qop ip 100 talik",
                                      "available_quantity": 1000, "unit_type": "dona",
                                      "unit_weight_kg": "0.1150", "pieces_per_box": 100}}
@@ -278,7 +278,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
               "measured_packages": True}
         old_dona = {"mahsulot_id": 2, "name": "Qop ip", "quantity": 10,
                     "weight": 115, "pieces_per_box": 1, "measured_packages": True}
-        state = {"token": "old", "warehouse": {"id": 4, "name": "C-03"},
+        state = {"token": "old", "warehouse": {"id": 4, "name": "C-08"},
                  "done": set(), "cart": [kg, old_dona]}
         update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message())
         saved = (True, {"draft": {"operationKey": "vehicle-handoff-draft:1:1"}, "revision": 1}, 200)
@@ -317,7 +317,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
         query = _query("vh:tok:new")
         context = _ctx({"token": "tok", "done": set()})
         warehouses = [
-            {"id": 1, "name": "C-03", "eligible": True, "reason": None},
+            {"id": 1, "name": "C-08", "eligible": True, "reason": None},
             {"id": 2, "name": "C-05", "eligible": False, "reason": "dona qoldiq yo‘q"},
             {"id": 3, "name": "Xomashyo", "eligible": False,
              "reason": "tayyor mahsulot ombori emas"},
@@ -328,13 +328,13 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
             state = await vh.menu_callback(SimpleNamespace(callback_query=query), context)
         self.assertEqual(state, vh.SOURCE)
         text = query.edit_message_text.await_args.args[0]
-        self.assertIn("C-03", str(context.user_data["vh"]["warehouses"]))
+        self.assertIn("C-08", str(context.user_data["vh"]["warehouses"]))
         self.assertNotIn("C-05", text)
         self.assertNotIn("Xomashyo", text)
         keyboard = query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
-        # Canonical C-03 button + cancel; every other warehouse is excluded.
+        # Canonical C-08 button + cancel; every other warehouse is excluded.
         self.assertEqual(len(keyboard), 2)
-        self.assertEqual(keyboard[0][0].text, "C-03")
+        self.assertEqual(keyboard[0][0].text, "C-08")
 
     async def test_no_eligible_warehouse_still_lists_reasons(self):
         query = _query("vh:tok:new")
@@ -349,7 +349,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state, ConversationHandler.END)
         text = query.edit_message_text.await_args.args[0]
         self.assertNotIn("C-05", text)
-        self.assertIn("C-03", text)
+        self.assertIn("C-08", text)
 
     async def test_weight_accepts_comma_and_requires_fresh_package_count(self):
         update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message("20,55"))
@@ -623,7 +623,7 @@ class VehicleHandoffSafetyTest(unittest.IsolatedAsyncioTestCase):
 def _server_draft(revision=3, items=None, recovered=None):
     return {
         "id": 7, "operatorRef": "tg-10", "status": "active", "revision": revision,
-        "sourceWarehouseId": 4, "sourceWarehouseName": "C-03",
+        "sourceWarehouseId": 4, "sourceWarehouseName": "C-08",
         "items": items if items is not None else [
             {"mahsulotId": 29, "name": "Shroki 3.5", "quantity": 9, "weightKg": 20.55,
              "piecesPerBox": 1, "unitType": "kg", "measuredPackages": True},
@@ -688,7 +688,7 @@ class VehicleHandoffDraftTest(unittest.IsolatedAsyncioTestCase):
         self.save.assert_not_called()
 
     async def test_slash_start_fallback_keeps_cart_and_draft(self):
-        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-08"},
                  "cart": [{"mahsulot_id": 29, "name": "P", "quantity": 3, "weight": 7.5,
                            "unit_type": "dona", "pieces_per_box": 1}],
                  "draft": {"revision": 2, "operation_key": "vehicle-handoff-draft:7:2"}}
@@ -705,7 +705,7 @@ class VehicleHandoffDraftTest(unittest.IsolatedAsyncioTestCase):
         product = {"mahsulot_id": 31, "name": "Perchatka", "unit_type": "dona",
                    "available_quantity": 1000, "available_weight_kg": "25.5",
                    "unit_weight_kg": "0.0255", "pieces_per_box": 12}
-        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-08"},
                  "pending_product": product, "cart": []}
         ctx = _ctx(state)
         update = SimpleNamespace(effective_user=SimpleNamespace(id=10), message=_message("24"))
@@ -726,7 +726,7 @@ class VehicleHandoffDraftTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state["draft"]["revision"], 2)
 
     async def test_edit_removes_only_selected_item(self):
-        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-08"},
                  "draft": {"revision": 0, "operation_key": None},
                  "cart": [{"mahsulot_id": 29, "name": "P", "quantity": 3, "weight": 7.5},
                           {"mahsulot_id": 31, "name": "Q", "quantity": 1, "weight": 2.0},
@@ -770,7 +770,7 @@ class VehicleHandoffDraftTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("vh", ctx.user_data)
 
     async def test_failed_delete_keeps_the_draft(self):
-        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+        state = {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-08"},
                  "cart": [{"mahsulot_id": 29, "name": "P", "quantity": 3, "weight": 7.5}],
                  "draft": {"revision": 3, "operation_key": "vehicle-handoff-draft:7:3"}}
         ctx = _ctx(state)
@@ -780,7 +780,7 @@ class VehicleHandoffDraftTest(unittest.IsolatedAsyncioTestCase):
         self.assertIs(ctx.user_data["vh"], state)
 
     def _review_state(self):
-        return {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+        return {"token": "tok", "done": set(), "warehouse": {"id": 4, "name": "C-08"},
                 "prices": {29: 4500.0},
                 "cart": [{"mahsulot_id": 29, "name": "Shroki", "quantity": 9, "weight": 20.55,
                           "unit_type": "kg", "pieces_per_box": 1, "measured_packages": True}],
@@ -900,7 +900,7 @@ class VehicleHandoffDraftTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_api_down_falls_back_to_session_cart(self):
         self.get.return_value = (False, "timeout", None)
-        state = {"token": "old", "done": set(), "warehouse": {"id": 4, "name": "C-03"},
+        state = {"token": "old", "done": set(), "warehouse": {"id": 4, "name": "C-08"},
                  "cart": [{"mahsulot_id": 29, "name": "P", "quantity": 3, "weight": 7.5}]}
         ctx = _ctx(state)
         update = _start_update()
@@ -911,7 +911,7 @@ class VehicleHandoffDraftTest(unittest.IsolatedAsyncioTestCase):
     def test_legacy_rows_never_enter_saved_items(self):
         state = {"cart": [{"mahsulot_id": 2, "name": "Qop ip", "quantity": 10, "weight": 115,
                            "pieces_per_box": 1, "measured_packages": True}],
-                 "warehouse": {"id": 4, "name": "C-03"}}
+                 "warehouse": {"id": 4, "name": "C-08"}}
         vh._split_legacy(state)
         self.assertEqual(state["cart"], [])
         self.assertEqual(state["recovered_entries"][0]["quantity"], 10)

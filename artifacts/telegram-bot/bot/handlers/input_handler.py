@@ -602,12 +602,12 @@ async def _prepare_credit(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     with get_conn() as (_, cur):
         cur.execute("SELECT name FROM warehouses WHERE id=%s AND active=TRUE", (wh_id,))
         warehouse = cur.fetchone()
-    if warehouse and str(warehouse["name"]).strip().upper() == "C-03":
+    if warehouse and str(warehouse["name"]).strip().upper() == "C-08":
         for index, item in enumerate(context.user_data["items"]):
             if not math.isfinite(float(item.get("weight_kg") or 0)) or float(item.get("weight_kg") or 0) <= 0:
                 context.user_data["credit_weight_index"] = index
                 await message.reply_text(
-                    f"C-03 kirimi uchun haqiqiy vazn kerak.\n{item['product']} — "
+                    f"C-08 kirimi uchun haqiqiy vazn kerak.\n{item['product']} — "
                     f"{item['quantity']} dona.\nShu mahsulotning JAMI vaznini kg da kiriting:",
                     reply_markup=cancel_keyboard())
                 return CREDIT_WEIGHT
@@ -626,7 +626,7 @@ async def _prepare_credit(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             f"{line['price']} = {line['total']} {line['currency']}"
             for line in quote["lines"])
         await message.reply_text(
-            "C-03 — Top Mart ombori.\n"
+            "C-08 — Top Mart ombori.\n"
             "Tasdiqlasangiz, ishlab chiqarish bilan birga Top Mart’ga nasiya savdo yoziladi.\n"
             "Qarz xodimga emas, Top Mart’ga yoziladi.\n\n" + lines +
             f"\n\nJami nasiya: {quote['total']} {quote['currency']}",
@@ -779,7 +779,7 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         quote = context.user_data["credit_quote"]
         await message.reply_text(
             f"Top Mart nasiya savdosi №{result['credit_sale_id']} saqlandi.\n"
-            f"Qarz: {quote['total']} {quote['currency']}. C-03 kirimi yozildi.")
+            f"Qarz: {quote['total']} {quote['currency']}. C-08 kirimi yozildi.")
     total         = result["total_earnings"]
     low_materials = result["low_materials"]
     label_items   = result["label_items"]

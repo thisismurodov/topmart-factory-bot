@@ -11,7 +11,7 @@ import pg from "pg";
 // ─────────────────────────────────────────────────────────────────────────────
 // Ombor Mini App savdo (#299) — yagona savdo yozuvchisi, FAQAT lokal loopback bazada:
 //   • aralash valyuta rad; dona butun; narx serverda (bosqich); Top Mart mijozi rad;
-//   • qoldiq tekshiruvi: yetmasa hech narsa yozilmaydi; C-03 / mashina / bo'lim hisobga olinmaydi;
+//   • qoldiq tekshiruvi: yetmasa hech narsa yozilmaydi; C-08 / mashina / bo'lim hisobga olinmaydi;
 //   • qayta yuborish bitta savdo + bitta chek; o'zgargan tarkib → 409;
 //   • naqd / nasiya / aralash qarz hisobi; nasiya to'lovi qoidalari va idempotentligi;
 //   • rollar (omborchi 403); bot yo'li bilan parity; Python to'g'ridan-to'g'ri yozuvchisi yo'q.
@@ -137,7 +137,7 @@ beforeAll(async () => {
     (await q(`INSERT INTO warehouses (name, location_type, purpose) VALUES ($1,$2,'finished') RETURNING id`, [name, type]))[0].id;
   wh.c01 = await mkWh("OS-C01", "container");
   wh.c02 = await mkWh("OS-C02", "container");
-  wh.c03 = (await q(`SELECT id FROM warehouses WHERE upper(btrim(name))='C-03'`))[0]?.id ?? await mkWh("C-03", "container");
+  wh.c03 = (await q(`SELECT id FROM warehouses WHERE upper(btrim(name))='C-08'`))[0]?.id ?? await mkWh("C-08", "container");
   wh.dm = await mkWh("OS-DM-001", "vehicle");
   await q(`INSERT INTO inventory (warehouse_id, product, quantity, weight_kg, product_type) VALUES
            ($1,'OS Arqon',4,0,'finished'), ($2,'OS Arqon',6,0,'finished'),
@@ -224,7 +224,7 @@ describe("Ombor Mini App savdo — yagona savdo yozuvchisi (#299)", () => {
     expect(bot.status).toBe(403);
   });
 
-  it("katalog: narx, valyuta, sotsa bo'ladigan qoldiq (C-03 va mashina hisobga olinmaydi)", async () => {
+  it("katalog: narx, valyuta, sotsa bo'ladigan qoldiq (C-08 va mashina hisobga olinmaydi)", async () => {
     const r = await mini(ADMIN, "GET", "/ombor-app/sales/catalog");
     expect(r.status).toBe(200);
     const by = new Map(r.json.map((p: any) => [p.id, p]));
@@ -262,7 +262,7 @@ describe("Ombor Mini App savdo — yagona savdo yozuvchisi (#299)", () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it("qoldiq yetmasa (faqat C-03/mashinada bor) — 409, hech narsa yozilmaydi", async () => {
+  it("qoldiq yetmasa (faqat C-08/mashinada bor) — 409, hech narsa yozilmaydi", async () => {
     const before = await snapshot();
     const r = await mini(ADMIN, "POST", "/ombor-app/sales", sale({ items: [{ productId: ids.arqon, quantity: "11" }] }));
     expect(r.status).toBe(409);
@@ -289,7 +289,7 @@ describe("Ombor Mini App savdo — yagona savdo yozuvchisi (#299)", () => {
       items: [{ productName: "OS Arqon", saleType: "dona", quantity: 8, unitPrice: 10000, lineTotal: 80000 }],
     });
     expect(await stockOf(ids.arqon)).toEqual([
-      { name: "C-03", q: 50, kg: 0 }, { name: "OS-C01", q: 2, kg: 0 }, { name: "OS-C02", q: 0, kg: 0 }, { name: "OS-DM-001", q: 70, kg: 0 },
+      { name: "C-08", q: 50, kg: 0 }, { name: "OS-C01", q: 2, kg: 0 }, { name: "OS-C02", q: 0, kg: 0 }, { name: "OS-DM-001", q: 70, kg: 0 },
     ]);
     const mv = await q(`SELECT from_warehouse_id, quantity::float8 q, reason FROM stock_movements
                          WHERE idempotency_key LIKE $1 ORDER BY id`, [`sale:${r1.json.sale.id}:%`]);
@@ -454,10 +454,10 @@ describe("faqat bosqich narxi bor mahsulot (asosiy narx 0)", () => {
   });
 });
 
-describe("Top Mart savdosi: nasiya + manbadan C-03 ga o'tkazish", () => {
-  it("tovar yo'qolmaydi — C-03 ga TRANSFER, qarz yoziladi, qayta yuborish bitta savdo", async () => {
+describe("Top Mart savdosi: nasiya + manbadan C-08 ga o'tkazish", () => {
+  it("tovar yo'qolmaydi — C-08 ga TRANSFER, qarz yoziladi, qayta yuborish bitta savdo", async () => {
     const lentaBefore = await stockOf(ids.lenta);
-    const c03Before = lentaBefore.find((r) => r.name === "C-03")?.q ?? 0;
+    const c03Before = lentaBefore.find((r) => r.name === "C-08")?.q ?? 0;
     const c01Before = lentaBefore.find((r) => r.name === "OS-C01")!.q;
     const body = sale({ customerId: topmartCust, paymentType: "nasiya", items: [{ productId: ids.lenta, quantity: "3" }] });
     const r = await mini(ADMIN, "POST", "/ombor-app/sales", body);
@@ -465,7 +465,7 @@ describe("Top Mart savdosi: nasiya + manbadan C-03 ga o'tkazish", () => {
     expect(r.json.sale).toMatchObject({ customerId: topmartCust, paymentType: "nasiya", totalAmount: 3.6, paidAmount: 0, debtAmount: 3.6, status: "pending" });
     const after = await stockOf(ids.lenta);
     expect(after.find((x) => x.name === "OS-C01")!.q).toBe(c01Before - 3);
-    expect(after.find((x) => x.name === "C-03")!.q).toBe(c03Before + 3);
+    expect(after.find((x) => x.name === "C-08")!.q).toBe(c03Before + 3);
     const [s] = await q(`SELECT topmart_warehouse_id FROM sales WHERE id=$1`, [r.json.sale.id]);
     expect(s.topmart_warehouse_id).toBe(wh.c03);
     const mv = await q(`SELECT movement_type, from_warehouse_id, to_warehouse_id, quantity::float8 q, reason
@@ -481,7 +481,7 @@ describe("Top Mart savdosi: nasiya + manbadan C-03 ga o'tkazish", () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it("C-03 ga oddiy o'tkazish hali ham yopiq (istisno faqat Top Mart savdosi)", async () => {
+  it("C-08 ga oddiy o'tkazish hali ham yopiq (istisno faqat Top Mart savdosi)", async () => {
     const { ledgerMove, runLedgerTransaction } = await import("../src/lib/warehouseLedger");
     const before = await snapshot();
     await expect(runLedgerTransaction((c) => ledgerMove(c, {
@@ -493,7 +493,7 @@ describe("Top Mart savdosi: nasiya + manbadan C-03 ga o'tkazish", () => {
 });
 
 describe("statik: savdo jadvallariga Python to'g'ridan-to'g'ri yozmaydi", () => {
-  it("faqat production_credit.py (Top Mart C-03 krediti) sales/sale_items/sale_payments ga yozadi", () => {
+  it("faqat production_credit.py (Top Mart C-08 krediti) sales/sale_items/sale_payments ga yozadi", () => {
     const offenders: string[] = [];
     const walk = (dir: string) => {
       for (const f of readdirSync(dir)) {

@@ -276,19 +276,19 @@ export const createExternalPurchaseHandler = async (req: Request, res: Response)
         return;
       }
       // Destination is never accepted from the caller or inferred from config:
-      // resolve the canonical active finished-goods C-03 on every receipt.
+      // resolve the canonical active finished-goods C-08 on every receipt.
       const warehouse = await client.query(
         `SELECT id
            FROM warehouses
           WHERE active=TRUE
-            AND UPPER(TRIM(name))='C-03'
+            AND UPPER(TRIM(name))='C-08'
             AND purpose='finished'
             AND COALESCE(location_type,'general') <> 'vehicle'
           FOR SHARE`,
       );
       if (warehouse.rows.length !== 1) {
         await client.query("ROLLBACK");
-        res.status(409).json({ error: "Canonical active C-03 finished-goods warehouse is unavailable" });
+        res.status(409).json({ error: "Canonical active C-08 finished-goods warehouse is unavailable" });
         return;
       }
       const warehouseId = Number(warehouse.rows[0].id);
@@ -438,7 +438,7 @@ router.put("/topmart/config", async (req, res): Promise<void> => {
           WHERE id=$1 AND active=TRUE
             AND COALESCE(location_type,'general') <> 'vehicle'
             AND purpose='finished'
-            AND UPPER(TRIM(name))='C-03'
+            AND UPPER(TRIM(name))='C-08'
           FOR SHARE`,
         [centralWarehouseId],
       );
@@ -449,7 +449,7 @@ router.put("/topmart/config", async (req, res): Promise<void> => {
       }
       if (!warehouse.rows.length) {
         await client.query("ROLLBACK");
-        res.status(404).json({ error: "Active C-03 finished-goods warehouse not found" });
+        res.status(404).json({ error: "Active C-08 finished-goods warehouse not found" });
         return;
       }
       await client.query(
@@ -515,7 +515,7 @@ router.get("/topmart/overview", async (req, res): Promise<void> => {
                 COALESCE(SUM(debt_amount),0) debt_amount,
                 MAX(created_at) last_sale_at
            FROM sales
-          WHERE customer_id=$1 AND topmart_warehouse_id=$2
+          WHERE customer_id=$1 AND topmart_warehouse_id IN ($2, (SELECT old.id FROM warehouses old JOIN warehouses current_wh ON current_wh.id=$2 AND current_wh.name='C-08' WHERE old.name='C-03'))
           GROUP BY COALESCE(currency,'UZS')
           ORDER BY COALESCE(currency,'UZS')`,
         [c.customer_id, c.central_warehouse_id],

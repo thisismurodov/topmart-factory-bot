@@ -2080,9 +2080,9 @@ def create_batch_session(
         current_credit = quote_credit(cur, wh_id, items)
         if current_credit is not None:
             if not credit_quote or not credit_operation_key:
-                raise ValueError("C-03 kirimi uchun Top Mart nasiya savdosini tasdiqlang.")
+                raise ValueError("C-08 kirimi uchun Top Mart nasiya savdosini tasdiqlang.")
             if current_credit != credit_quote:
-                raise ValueError("Narx yoki kirim o‘zgardi. C-03 ni qayta tanlab tasdiqlang.")
+                raise ValueError("Narx yoki kirim o‘zgardi. C-08 ni qayta tanlab tasdiqlang.")
         elif credit_quote is not None:
             raise ValueError("Tasdiqlangan nasiya ombori o‘zgardi.")
         credit_sale_id = None
@@ -2781,7 +2781,7 @@ def get_sale_product_by_id(prod_id: int) -> dict | None:
 
 def get_sellable_bags(product_id: int) -> int:
     """kg mahsulotning sotsa bo'ladigan joylardagi qop/tara soni (API saleWriter ELIGIBLE_WH_SQL bilan bir xil
-    chegaralar: C-03, mashina va bo'lim joylari emas). 0 bo'lsa savdoda tara so'ralmaydi."""
+    chegaralar: C-08, mashina va bo'lim joylari emas). 0 bo'lsa savdoda tara so'ralmaydi."""
     with get_conn() as (conn, cur):
         cur.execute(
             """SELECT COALESCE(SUM(i.quantity), 0) AS q
@@ -2790,7 +2790,7 @@ def get_sellable_bags(product_id: int) -> int:
                   AND w.active IS NOT FALSE
                   AND COALESCE(w.location_type, 'general') NOT IN ('vehicle', 'department')
                   AND COALESCE(w.kind, 'storage') <> 'department'
-                  AND UPPER(BTRIM(w.name)) <> 'C-03'""",
+                  AND UPPER(BTRIM(w.name)) NOT IN ('C-03','C-08')""",
             (product_id,),
         )
         row = cur.fetchone()
@@ -2985,12 +2985,12 @@ def get_warehouses() -> list[dict]:
 
 
 def get_vehicle_handoff_source_warehouses() -> list[dict]:
-    """The canonical C-03 warehouse, flagged for handoff eligibility.
+    """The canonical C-08 warehouse, flagged for handoff eligibility.
 
     Eligible = purpose 'finished' AND at least one piece-stock product whose
     SKU maps 1:1 to an active savdo-bot mahsulot (the exact acceptance rule of
     the handoff API). Other warehouses are intentionally excluded because new
-    Top Mart vehicle handoffs can only originate from C-03.
+    Top Mart vehicle handoffs can only originate from C-08.
     Returns [{id, name, eligible, reason}] ordered by name."""
     with get_conn() as (conn, cur):
         cur.execute(
@@ -3014,7 +3014,7 @@ def get_vehicle_handoff_source_warehouses() -> list[dict]:
                  FROM warehouses w
                 WHERE w.active=TRUE
                   AND COALESCE(w.location_type, 'general') <> 'vehicle'
-                  AND UPPER(TRIM(w.name))='C-03'
+                  AND UPPER(TRIM(w.name))='C-08'
                 ORDER BY w.name"""
         )
         rows = cur.fetchall()
@@ -3333,7 +3333,7 @@ def record_movement(
                 )
                 warehouses = cur.fetchall()
                 if len(warehouses) != len(warehouse_ids) or any(
-                    str(w["name"]).strip().upper() == "C-03"
+                    str(w["name"]).strip().upper() in ("C-03", "C-08")
                     or w["location_type"] == "vehicle"
                     for w in warehouses
                 ):

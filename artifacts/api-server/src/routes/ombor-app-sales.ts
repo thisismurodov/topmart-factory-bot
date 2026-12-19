@@ -86,7 +86,7 @@ router.get("/ombor-app/sales/customers", ...mini, async (req, res) => {
       WHERE deleted_at IS NULL
         AND ($1 = '' OR name ILIKE '%' || $1 || '%' OR phone ILIKE '%' || $1 || '%' OR company ILIKE '%' || $1 || '%')
       ORDER BY (id = $2) DESC NULLS LAST, name LIMIT 200`, [q, tm]);
-  // Top Mart (C-03) — ro'yxat boshida, belgisi bilan: savdo nasiya + C-03 ga o'tkazish.
+  // Top Mart (C-08) — ro'yxat boshida, belgisi bilan: savdo nasiya + C-08 ga o'tkazish.
   res.json(r.rows.map((c) => ({
     id: Number(c.id), name: String(c.name), phone: String(c.phone), company: String(c.company),
     topmart: tm != null && Number(c.id) === tm,

@@ -2,7 +2,8 @@
 from decimal import Decimal
 
 
-WAREHOUSE_ID = 9
+WAREHOUSE_ID = 9  # immutable 2026-11-24 count provenance
+RELOCATED_ID = 14
 REFERENCE = "physical-count:C-03:2026-11-24:140150"
 # Values apply to the inventory documented in REFERENCE only. New receipts
 # are independent lots even when they share one of these SKUs.
@@ -19,7 +20,7 @@ UNIT_KG = {
 
 
 def applies(warehouse_id, sku):
-    return warehouse_id == WAREHOUSE_ID and sku in UNIT_KG
+    return warehouse_id in (WAREHOUSE_ID, RELOCATED_ID) and sku in UNIT_KG
 
 
 def read_lot(cur, warehouse_id, product, sku):
@@ -35,18 +36,22 @@ def read_lot(cur, warehouse_id, product, sku):
                    AND m.reason='physical_count_adjustment'
                    AND m.created_at=a.created_at
                    AND m.product=i.product
-                   AND (m.from_warehouse_id=i.warehouse_id OR
-                        m.to_warehouse_id=i.warehouse_id)) last_count_move
+                   AND (m.from_warehouse_id=origin.id OR
+                        m.to_warehouse_id=origin.id)) last_count_move
           FROM public.audit_logs a
           JOIN public.inventory i ON a.record_id=i.id::text
           JOIN public.products p ON p.name=i.product
           JOIN public.warehouses w ON w.id=i.warehouse_id
+          JOIN public.warehouses origin ON origin.name='C-03' AND origin.id=9
          WHERE a.table_name='inventory' AND a.action='UPDATE'
            AND a.changed_by='owner-confirmed-physical-count'
            AND a.new_data->>'count_reference'=%s AND a.new_data->>'sku'=p.sku
-           AND p.sku=%s AND i.product=%s AND i.warehouse_id=%s AND w.name='C-03'
+           AND p.sku=%s AND i.product=%s AND i.warehouse_id=%s AND (w.id=origin.id OR (w.name='C-08' AND EXISTS (
+             SELECT 1 FROM public.stock_movements move WHERE move.from_warehouse_id=origin.id
+               AND move.to_warehouse_id=w.id AND move.product_id=i.product_id
+               AND move.reference='topmart-relocation:C-03:C-08' AND move.movement_type='TRANSFER')))
            AND a.new_data->>'product'=i.product
-           AND a.new_data->>'warehouse_id'=i.warehouse_id::text
+           AND a.new_data->>'warehouse_id'=origin.id::text
            AND a.new_data->>'sale_unit'='dona' AND p.unit_type='dona'
     """, (REFERENCE, sku, product, warehouse_id))
     rows = cur.fetchall()

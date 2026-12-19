@@ -8,7 +8,7 @@ migratsiya `99_complete` bo'lmaguncha bot avvalgidek ishlaydi.
 Qoidalar:
   • har bir yozuv `idempotency_key` bilan — qayta yuborilsa avvalgi natija qaytadi;
   • manba qatori FOR UPDATE, yetmasa — hech narsa yozilmaydi (manfiy qoldiq yo'q);
-  • C-03 va mashina (vehicle) joylari umumiy yozuvchidan o'tmaydi (o'z ledgerlari bor);
+  • C-08 va mashina (vehicle) joylari umumiy yozuvchidan o'tmaydi (o'z ledgerlari bor);
   • korxona jami qoldig'i = Σ inventory (bo'lim joylari ham).
 
 Oddiy kirim/chiqim/o'tkazish (bot record_movement va Ombor Mini App) bu yerda EMAS —
@@ -83,7 +83,7 @@ def _d(v) -> Decimal:
 
 
 def _restricted(w: dict) -> bool:
-    return str(w["name"]).strip().upper() == "C-03" or w["location_type"] == "vehicle"
+    return str(w["name"]).strip().upper() in ("C-03", "C-08") or w["location_type"] == "vehicle"
 
 
 def _product_type_for(kind: str | None) -> str:
@@ -141,7 +141,7 @@ def ledger_move(cur, *, product_id: int, movement_type: str, from_wh: int | None
     if len(whs) != len(wh_ids) or not all(w["active"] for w in whs.values()):
         raise LedgerError("LOCATION", "Joy topilmadi yoki faol emas")
     if not allow_restricted and any(_restricted(w) for w in whs.values()):
-        raise LedgerError("RESTRICTED_LOCATION", "C-03 va mashina joylari bu amal orqali o‘zgarmaydi")
+        raise LedgerError("RESTRICTED_LOCATION", "C-08 va mashina joylari bu amal orqali o‘zgarmaydi")
     # #290: bo'lim joyiga qoldiq faqat ishlab chiqarish topshirig'i orqali kiradi.
     if dst is not None and production_order_id is None and whs[dst]["location_type"] == "department":
         raise LedgerError("DEPARTMENT_TARGET", "Bo‘lim joyiga faqat ishlab chiqarish topshirig‘i orqali kiritiladi")
@@ -276,7 +276,7 @@ def _stock_check(cur, output_id: int) -> tuple[list[dict], Decimal, str]:
     cur.execute("""SELECT warehouse_id, warehouse_name, location_type, quantity, weight_kg
                      FROM stock_by_location
                     WHERE product_id=%s AND location_type <> 'vehicle'
-                      AND upper(btrim(warehouse_name)) <> 'C-03'
+                      AND upper(btrim(warehouse_name)) NOT IN ('C-03','C-08')
                     ORDER BY warehouse_name""", (output_id,))
     rows = [{"warehouse_id": int(r["warehouse_id"]), "warehouse": r["warehouse_name"],
              "location_type": r["location_type"], "quantity": str(r["quantity"]),
@@ -286,7 +286,7 @@ def _stock_check(cur, output_id: int) -> tuple[list[dict], Decimal, str]:
 
 
 def stock_check(output_id: int) -> dict:
-    """Retseptdan OLDIN: tayyor mahsulot qayerda qancha (DM-001 mashina va C-03 hisobga olinmaydi)."""
+    """Retseptdan OLDIN: tayyor mahsulot qayerda qancha (DM-001 mashina va C-08 hisobga olinmaydi)."""
     with get_conn() as (_c, cur):
         rows, total, unit = _stock_check(cur, output_id)
     return {"rows": rows, "total": total, "unit": unit}

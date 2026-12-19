@@ -149,12 +149,12 @@ export async function resolveConfiguredCentralWarehouse(
   const row = rows[0];
   if (
     row.active !== true ||
-    String(row.name).trim().toUpperCase() !== "C-03" ||
+    String(row.name).trim().toUpperCase() !== "C-08" ||
     String(row.location_type) === "vehicle" ||
     String(row.purpose) !== "finished"
   ) {
     throw new HandoffValidationError(
-      "configured central warehouse must be the active non-vehicle C-03 with purpose=finished",
+      "configured central warehouse must be the active non-vehicle C-08 with purpose=finished",
     );
   }
   return Number(row.central_warehouse_id);

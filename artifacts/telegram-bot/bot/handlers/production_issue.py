@@ -3,7 +3,7 @@
 Konteyner → mahsulot → profil ruxsatlari bo'yicha maqsad tugmalari:
   🏭 Ishlab chiqarish (can_be_used_in_production) / 💰 Sotuv (can_be_sold) / 🔄 Ko‘chirish.
 Ishlab chiqarish: tayyor mahsulot (ID-retsept) → qoldiq tekshiruvi (retseptdan OLDIN;
-DM-001 mashina va C-03 hisobga olinmaydi) → TO‘XTATISH yoki BERISH (+ sabab) → retsept,
+DM-001 mashina va C-08 hisobga olinmaydi) → TO‘XTATISH yoki BERISH (+ sabab) → retsept,
 standart, me'yorlar → bo'lim (faqat xodim biriktirilganlari) → kg + qop → tasdiq →
 bitta TRANSFER konteyner → bo'lim joyi (production_order_id bilan).
 
@@ -151,7 +151,7 @@ async def output_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> int:
     st["stock_total"] = str(sc["total"])
     tok = _new_tok(ctx)
     await q.edit_message_text(
-        f"📦 {out['name']} — qoldiq (DM-001 va C-03 hisobga olinmagan):\n" + "\n".join(lines)
+        f"📦 {out['name']} — qoldiq (DM-001 va C-08 hisobga olinmagan):\n" + "\n".join(lines)
         + f"\nJami: {_fmt(sc['total'])} {unit}\n\n"
         "Ushbu mahsulot omborda mavjud. Ishlab chiqarishni davom ettirmoqchimisiz?",
         reply_markup=_kb("prd", tok, [("STOP", "⛔ JARAYONNI TO‘XTATISH"),

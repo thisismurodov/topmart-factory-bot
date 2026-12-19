@@ -1040,7 +1040,7 @@ router.post("/ombor/flow/container-purpose", async (req, res): Promise<void> => 
     res.status(400).json({ error: "warehouseId va purpose ('raw'|'finished') required" }); return;
   }
   const upd = await pool.query(
-    "UPDATE warehouses SET purpose=$1 WHERE id=$2 AND location_type IN ('container','ayvon') RETURNING id",
+    "UPDATE warehouses SET purpose=$1 WHERE id=$2 AND UPPER(TRIM(name)) NOT IN ('C-03','C-08') AND location_type IN ('container','ayvon') RETURNING id",
     [purpose, warehouseId],
   );
   if (!upd.rows.length) { res.status(404).json({ error: "Konteyner topilmadi" }); return; }

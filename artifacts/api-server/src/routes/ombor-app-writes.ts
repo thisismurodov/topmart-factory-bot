@@ -154,7 +154,7 @@ router.post("/ombor-app/movements/batch", ensureOmborUser, async (req: Request, 
   }
 });
 
-// ── Mini App: Top Mart tashqi xarid kirimi (C-03) — bot bilan bir xil handler ─
+// ── Mini App: Top Mart tashqi xarid kirimi (C-08) — bot bilan bir xil handler ─
 router.get("/ombor-app/external-products", ensureOmborUser, listExternalProductsHandler);
 router.post("/ombor-app/external-purchases", ensureOmborUser, createExternalPurchaseHandler);
 

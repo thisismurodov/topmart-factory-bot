@@ -278,8 +278,8 @@ describe("generic Ombor vehicle warehouse guard", () => {
 });
 
 describe("generic inventory movement vehicle guard", () => {
-  it("rejects C-03 generic IN/OUT/TRANSFER and absolute adjustments without side effects", async () => {
-    await db.query("UPDATE warehouses SET name='C-03' WHERE id=$1", [generalA]);
+  it("rejects C-08 generic IN/OUT/TRANSFER and absolute adjustments without side effects", async () => {
+    await db.query("UPDATE warehouses SET name='C-08' WHERE id=$1", [generalA]);
     try {
       await db.query(
         "INSERT INTO inventory(warehouse_id,product,quantity,weight_kg) VALUES ($1,'Qty Product',10,0)",
@@ -324,8 +324,8 @@ describe("generic inventory movement vehicle guard", () => {
 });
 
 describe("sales never selects or decrements vehicle stock", () => {
-  it("ordinary ERP sales never consume C-03 stock", async () => {
-    await db.query("UPDATE warehouses SET name='C-03' WHERE id=$1", [generalA]);
+  it("ordinary ERP sales never consume C-08 stock", async () => {
+    await db.query("UPDATE warehouses SET name='C-08' WHERE id=$1", [generalA]);
     try {
       await db.query(
         "INSERT INTO inventory(warehouse_id,product,quantity,weight_kg) VALUES ($1,'Qty Product',10,20)",
@@ -403,7 +403,7 @@ describe("Top Mart sales route integrity", () => {
   const operationKey = () => crypto.randomUUID();
 
   async function configureTopmart() {
-    await db.query("UPDATE warehouses SET name='C-03' WHERE id=$1", [generalB]);
+    await db.query("UPDATE warehouses SET name='C-08' WHERE id=$1", [generalB]);
     await db.query(
       `INSERT INTO distribution.topmart_config(id,customer_id,central_warehouse_id)
        VALUES (1,1,$1)`,

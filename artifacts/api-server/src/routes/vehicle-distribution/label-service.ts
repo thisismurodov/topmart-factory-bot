@@ -659,7 +659,13 @@ export async function claimExistingLabelsInTx(
     `SELECT production_label_id, barcode, product_sku, pieces_in_label, weight_kg
        FROM distribution.topmart_label_receipts
       WHERE production_label_id=ANY($1::int[])
-        AND central_warehouse_id=$2
+        AND (central_warehouse_id=$2 OR EXISTS (
+          SELECT 1 FROM public.stock_movements move
+          JOIN public.warehouses old ON old.id=move.from_warehouse_id AND old.name='C-03'
+          JOIN public.warehouses dest ON dest.id=move.to_warehouse_id AND dest.name='C-08'
+          JOIN public.products p ON p.name=move.product
+          WHERE old.id=central_warehouse_id AND dest.id=$2 AND p.sku=product_sku
+            AND move.reference='topmart-relocation:C-03:C-08' AND move.movement_type='TRANSFER'))
       ORDER BY production_label_id
       FOR SHARE`,
     [labels.map((label) => Number(label.id)), handoff.sourceWarehouseId],

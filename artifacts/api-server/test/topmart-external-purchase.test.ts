@@ -126,7 +126,7 @@ beforeAll(async () => {
      VALUES ('External',100000,'dona',1,'EXT-1')`,
   );
   ({ rows: [{ id: c03Id }] } = await pool.query(
-    `INSERT INTO warehouses(name,active,purpose) VALUES ('C-03',TRUE,'finished') RETURNING id`,
+    `INSERT INTO warehouses(name,active,purpose) VALUES ('C-08',TRUE,'finished') RETURNING id`,
   ));
   const { topmartExternalPurchaseRouter } = await import("../src/routes/topmart");
   const { requireAuthOrWarehouseBotKey } = await import("../src/middleware/requireAuthOrWarehouseBotKey");
@@ -178,7 +178,7 @@ describe("Top Mart external purchase receipts", () => {
     expect(response.json[0].unitType).toBe("dona");
   });
 
-  it("credits canonical C-03 and writes exactly one auditable IN", async () => {
+  it("credits canonical C-08 and writes exactly one auditable IN", async () => {
     const response = await request("/topmart/external-purchases", "POST", payload("INV-1"), {
       ...warehouseHeaders,
     });
@@ -278,7 +278,7 @@ describe("Top Mart external purchase receipts", () => {
     expect(receipts.rows[0].count).toBe(1);
   });
 
-  it("rejects ineligible products and rolls back when C-03 is inactive", async () => {
+  it("rejects ineligible products and rolls back when C-08 is inactive", async () => {
     const badProduct = await request("/topmart/external-purchases", "POST", {
       ...payload("INV-ineligible"), productId: ineligibleId,
     }, warehouseHeaders);

@@ -182,19 +182,30 @@ export async function listReturns(client: PoolClient): Promise<{ vehicleId: numb
   return { vehicleId: pilot.vehicleId, returns: await Promise.all(rows.map((r) => mapReturn(client, r))) };
 }
 
+// Keep the immutable handoff source. Only the documented C-03 relocation
+// follows Top Mart to C-08, including claims loaded before the move.
+const returnDestination = `COALESCE((SELECT dest.id FROM public.warehouses old
+  JOIN public.warehouses dest ON dest.name='C-08'
+  JOIN distribution.topmart_config cfg ON cfg.id=1 AND cfg.central_warehouse_id=dest.id
+  WHERE old.id=h.source_warehouse_id AND old.name='C-03'
+    AND EXISTS(SELECT 1 FROM public.stock_movements m
+      WHERE m.from_warehouse_id=old.id AND m.to_warehouse_id=dest.id
+        AND m.reference='topmart-relocation:C-03:C-08' AND m.movement_type='TRANSFER')),
+  h.source_warehouse_id)`;
+
 export async function listReturnableLabels(client: PoolClient, search?: string) {
   const pilot = await resolvePilot(client);
   const q = search?.trim() || null;
   const { rows } = await client.query(
     `SELECT c.id label_claim_id,c.production_label_id,c.barcode,c.handoff_id,c.handoff_item_id,
              c.mahsulot_id,c.sku,c.unit_weight_kg,c.pieces_in_label,
-             c.remaining_quantity,h.source_warehouse_id destination_warehouse_id,
+             c.remaining_quantity,${returnDestination} destination_warehouse_id,
             p.id public_product_id,p.name product_name,p.unit_type,
             ${CLAIM_REMAINING_WEIGHT_SQL} remaining_weight_kg
        FROM distribution.vehicle_label_claims c
        JOIN distribution.vehicle_handoffs h ON h.id=c.handoff_id
        JOIN distribution.mahsulotlar d ON d.id=c.mahsulot_id AND d.faol=1 AND d.sku=c.sku
-       JOIN public.warehouses w ON w.id=h.source_warehouse_id
+       JOIN public.warehouses w ON w.id=${returnDestination}
        JOIN public.products p ON p.sku=c.sku AND p.active=TRUE
       WHERE c.vehicle_id=$1 AND c.status='loaded'
         AND h.status='stock_transferred' AND h.vehicle_id=$1
@@ -231,7 +242,7 @@ export async function createReturnInTx(
     throw new ReturnValidationError("barcodes must be nonempty and unique");
   const prePilot = await resolvePilot(client);
   const pre = await client.query(
-    `SELECT DISTINCT h.source_warehouse_id
+    `SELECT DISTINCT ${returnDestination} AS source_warehouse_id
        FROM distribution.vehicle_label_claims c
        JOIN distribution.vehicle_handoffs h ON h.id=c.handoff_id
       WHERE c.barcode=ANY($1::text[])`,
@@ -253,12 +264,12 @@ export async function createReturnInTx(
   const { rows: claims } = await client.query(
     `SELECT c.id,c.vehicle_id,c.production_label_id,c.barcode,c.handoff_id,c.handoff_item_id,
              c.mahsulot_id,c.sku,c.unit_weight_kg,c.pieces_in_label,
-             c.remaining_quantity,c.status,h.source_warehouse_id,
+             c.remaining_quantity,c.status,${returnDestination} AS source_warehouse_id,
             h.status handoff_status,w.active,w.purpose,COALESCE(w.location_type,'general') location_type
        FROM distribution.vehicle_label_claims c
        JOIN distribution.vehicle_handoffs h ON h.id=c.handoff_id
        JOIN distribution.mahsulotlar d ON d.id=c.mahsulot_id AND d.faol=1 AND d.sku=c.sku
-       JOIN public.warehouses w ON w.id=h.source_warehouse_id
+       JOIN public.warehouses w ON w.id=${returnDestination}
       WHERE c.barcode=ANY($1::text[]) ORDER BY c.id FOR UPDATE OF c`,
     [input.barcodes],
   );

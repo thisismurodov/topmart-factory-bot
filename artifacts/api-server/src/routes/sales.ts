@@ -363,7 +363,7 @@ router.post("/sales", async (req, res): Promise<void> => {
           WHERE id=$1 AND active=TRUE
             AND COALESCE(location_type,'general') <> 'vehicle'
             AND purpose='finished'
-            AND UPPER(TRIM(name))='C-03'
+            AND UPPER(TRIM(name))='C-08'
           FOR SHARE`,
         [topmartConfig!.central_warehouse_id],
       );
@@ -440,7 +440,7 @@ router.post("/sales", async (req, res): Promise<void> => {
               WHERE i.product = $1
                 AND COALESCE(i.weight_kg, 0) > 0
                 AND COALESCE(w.location_type,'general') != 'vehicle'
-                AND UPPER(TRIM(w.name)) <> 'C-03'
+                AND UPPER(TRIM(w.name)) NOT IN ('C-03','C-08')
                 AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
                  AND ($2::int IS NULL OR i.warehouse_id <> $2)
               ORDER BY i.warehouse_id`,
@@ -459,7 +459,7 @@ router.post("/sales", async (req, res): Promise<void> => {
               WHERE i.product = $1
                 AND COALESCE(i.weight_kg, 0) > 0
                 AND COALESCE(w.location_type,'general') != 'vehicle'
-                AND UPPER(TRIM(w.name)) <> 'C-03'
+                AND UPPER(TRIM(w.name)) NOT IN ('C-03','C-08')
                 AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
                 AND i.warehouse_id = ANY($2::int[])
                  AND ($3::int IS NULL OR i.warehouse_id <> $3)
@@ -478,7 +478,7 @@ router.post("/sales", async (req, res): Promise<void> => {
                     SELECT 1 FROM warehouses w
                      WHERE w.id = i.warehouse_id
                        AND COALESCE(w.location_type,'general') != 'vehicle'
-                       AND UPPER(TRIM(w.name)) <> 'C-03'
+                       AND UPPER(TRIM(w.name)) NOT IN ('C-03','C-08')
                        AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
                   )`,
               [takeKg, it.productName, row.warehouse_id],
@@ -500,7 +500,7 @@ router.post("/sales", async (req, res): Promise<void> => {
               `SELECT id FROM warehouses
                 WHERE active=TRUE
                   AND COALESCE(location_type,'general') != 'vehicle'
-                  AND UPPER(TRIM(name)) <> 'C-03'
+                  AND UPPER(TRIM(name)) NOT IN ('C-03','C-08')
                   AND COALESCE(to_jsonb(warehouses) ->> 'kind', 'storage') <> 'department'
                  AND ($1::int IS NULL OR id <> $1)
                 ORDER BY id LIMIT 1 FOR UPDATE`,
@@ -539,7 +539,7 @@ router.post("/sales", async (req, res): Promise<void> => {
              JOIN warehouses w ON w.id = i.warehouse_id
             WHERE i.product = $1 AND i.quantity > 0
               AND COALESCE(w.location_type,'general') != 'vehicle'
-              AND UPPER(TRIM(w.name)) <> 'C-03'
+              AND UPPER(TRIM(w.name)) NOT IN ('C-03','C-08')
               AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
                AND ($2::int IS NULL OR i.warehouse_id <> $2)
             ORDER BY i.warehouse_id`,
@@ -557,7 +557,7 @@ router.post("/sales", async (req, res): Promise<void> => {
              JOIN warehouses w ON w.id = i.warehouse_id
             WHERE i.product = $1 AND i.quantity > 0
               AND COALESCE(w.location_type,'general') != 'vehicle'
-              AND UPPER(TRIM(w.name)) <> 'C-03'
+              AND UPPER(TRIM(w.name)) NOT IN ('C-03','C-08')
               AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
               AND i.warehouse_id = ANY($2::int[])
                AND ($3::int IS NULL OR i.warehouse_id <> $3)
@@ -581,7 +581,7 @@ router.post("/sales", async (req, res): Promise<void> => {
                   SELECT 1 FROM warehouses w
                    WHERE w.id = i.warehouse_id
                      AND COALESCE(w.location_type,'general') != 'vehicle'
-                     AND UPPER(TRIM(w.name)) <> 'C-03'
+                     AND UPPER(TRIM(w.name)) NOT IN ('C-03','C-08')
                      AND COALESCE(to_jsonb(w) ->> 'kind', 'storage') <> 'department'
                 )`,
             [take, takeW, it.productName, row.warehouse_id],
@@ -604,7 +604,7 @@ router.post("/sales", async (req, res): Promise<void> => {
             `SELECT id FROM warehouses
               WHERE active=TRUE
                 AND COALESCE(location_type,'general') != 'vehicle'
-                AND UPPER(TRIM(name)) <> 'C-03'
+                AND UPPER(TRIM(name)) NOT IN ('C-03','C-08')
                 AND COALESCE(to_jsonb(warehouses) ->> 'kind', 'storage') <> 'department'
                AND ($1::int IS NULL OR id <> $1)
               ORDER BY id LIMIT 1 FOR UPDATE`,

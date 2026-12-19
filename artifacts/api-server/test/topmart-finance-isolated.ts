@@ -136,6 +136,15 @@ try {
   });
   await assert.rejects(client.query("UPDATE inventory SET quantity=0"),/read-only/);checks++;
   await client.query("ROLLBACK");
+  await client.query(`INSERT INTO warehouses VALUES (14,'C-08'); UPDATE inventory SET warehouse_id=14 WHERE warehouse_id=9; UPDATE distribution.topmart_config SET central_warehouse_id=14 WHERE id=1`);
+  const moved=await readTopmartFinance(client,"2026-10-19","2026-10-19");
+  check("prior Diyor debt, supplier receipts and loaded vehicles survive relocation",()=>{
+    for(const metric of moved.metrics) {
+      assert.deepEqual(metric.values,m(metric.id).values);
+      if(metric.id==="inventory")assert.deepEqual(metric.details.map(d=>d.label),["C-08 / A","DM-001 / A"]);
+      else assert.deepEqual(metric.details,m(metric.id).details);
+    }
+  });
   const {default:router}=await import("../src/routes/topmart-finance");
   const {pool}=await import("@workspace/db");appPool=pool;
   const app=express();

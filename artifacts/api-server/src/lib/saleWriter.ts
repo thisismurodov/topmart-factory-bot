@@ -10,14 +10,14 @@ import { RECEIPT_BRAND, RECEIPT_PHONES, receiptDate, receiptMoney, renderReceipt
 //   • narx serverda mahsulot ID bo'yicha: mos hajm bosqichi, bo'lmasa asosiy narx;
 //   • bitta savdo — bitta valyuta (UZS va USD aralashmaydi);
 //   • dona — butun son; kg — ko'pi bilan 3 kasr xona (sale_items numeric(12,3));
-//   • qoldiq yagona ledgerdan: ruxsat etilgan joylardan (C-03, mashina, bo'lim
+//   • qoldiq yagona ledgerdan: ruxsat etilgan joylardan (C-08, mashina, bo'lim
 //     joylari emas) eng katta qoldiqdan boshlab ledgerMove OUT; yetmasa — hech
 //     narsa yozilmaydi (409 INSUFFICIENT);
 //   • naqd / nasiya / aralash: to'langan va qarz serverda hisoblanadi;
 //   • operation_key + request_fingerprint: bir xil qayta yuborish asl savdoni
 //     qaytaradi, o'zgargan tarkib → 409 OPERATION_CONFLICT;
 //   • Top Mart mijozi: faqat nasiya; tovar chiqib ketmaydi — o'sha joylardan
-//     C-03 ga TRANSFER (sales.topmart_warehouse_id bilan, bitta tranzaksiyada).
+//     C-08 ga TRANSFER (sales.topmart_warehouse_id bilan, bitta tranzaksiyada).
 // Nasiya to'lovi bot add_debt_payment qoidalari bilan bir xil, operation_key bilan.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -85,7 +85,7 @@ const ELIGIBLE_WH_SQL = `
   w.active IS NOT FALSE
   AND COALESCE(w.location_type, 'general') NOT IN ('vehicle', 'department')
   AND COALESCE(w.kind, 'storage') <> 'department'
-  AND UPPER(BTRIM(w.name)) <> 'C-03'`;
+  AND UPPER(BTRIM(w.name)) NOT IN ('C-03','C-08')`;
 
 /** Mahsulot bo'yicha sotsa bo'ladigan qoldiq (dona soni yoki kg). */
 export async function sellableStock(db: Pick<PoolClient, "query"> = pool, productIds?: number[]) {
@@ -108,8 +108,8 @@ export async function topmartCustomerId(db: Pick<PoolClient, "query"> = pool): P
 }
 
 /**
- * Top Mart mijozi bo'lsa — sozlangan C-03 ombori ID (sozlama qatori FOR SHARE —
- * savdo davomida o'zgarmaydi; C-03 qatorini ledgerMove qulflaydi), aks holda null. Sozlama buzilgan bo'lsa — rad.
+ * Top Mart mijozi bo'lsa — sozlangan C-08 ombori ID (sozlama qatori FOR SHARE —
+ * savdo davomida o'zgarmaydi; C-08 qatorini ledgerMove qulflaydi), aks holda null. Sozlama buzilgan bo'lsa — rad.
  */
 async function topmartWarehouseFor(c: PoolClient, customerId: number): Promise<number | null> {
   const reg = await c.query(`SELECT to_regclass('distribution.topmart_config') IS NOT NULL AS ok`);
@@ -120,8 +120,8 @@ async function topmartWarehouseFor(c: PoolClient, customerId: number): Promise<n
   const w = await c.query(
     `SELECT id FROM warehouses
       WHERE id=$1 AND active IS NOT FALSE AND COALESCE(location_type,'general') <> 'vehicle'
-        AND UPPER(BTRIM(name))='C-03'`, [cfg.rows[0].central_warehouse_id]);
-  if (!w.rows.length) throw err("TOPMART_CONFIG", "Top Mart / C-03 sozlamasi mos emas — savdo yozilmadi", 409);
+        AND UPPER(BTRIM(name))='C-08'`, [cfg.rows[0].central_warehouse_id]);
+  if (!w.rows.length) throw err("TOPMART_CONFIG", "Top Mart / C-08 sozlamasi mos emas — savdo yozilmadi", 409);
   return Number(w.rows[0].id);
 }
 

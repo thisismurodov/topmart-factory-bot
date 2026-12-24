@@ -1,4 +1,4 @@
-from ..machines import options, validate_scan
+from ..machines import options, validate_scan, batch_machines, machine_title, manual_scan
 from telegram.ext import CommandHandler
 from datetime import date, datetime
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
@@ -41,7 +41,7 @@ MONTHS_UZ = {
 }
 
 
-QR_PRODUCT, QR_WORKER, QR_CONFIRM = range(11, 14)
+QR_PRODUCT, QR_WORKER, QR_CONFIRM, MACHINE_PICK = range(11, 15)
 
 
 def qr_choices(data, field):
@@ -67,8 +67,7 @@ async def start_scan(update, context):
     except ValueError as exc:
         await update.message.reply_text(str(exc))
         return ConversationHandler.END
-    building, floor, _ = m['zone'].split('-')
-    title = f"{building} · {floor}-qavat · {m['name']}\n{m['kind']} №{m['number']:02d}"
+    title = machine_title(m)
     data.update(scan=dict(token=token, revision=m['revision'], zone=m['zone'], actor=actor,
                           products=products, workers=workers, title=title, start=update.message.message_id),
                 line_id=m['line_id'], line_name=m['name'], items=[], batch_operation_key=str(uuid.uuid4()))
@@ -140,7 +139,7 @@ async def start_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
         kb = workers_inline_keyboard()
     # Yangi sessiya — savatni tozalaymiz
     context.user_data["items"] = []
-    for key in ("line_id", "line_name", "dept_members", "credit_quote", "pending_credit_quote", "credit_operation_key", "batch_operation_key",
+    for key in ("machine_menu", "qr_confirmed", "line_id", "line_name", "dept_members", "credit_quote", "pending_credit_quote", "credit_operation_key", "batch_operation_key",
                 "allow_negative_stock", "warehouse_id", "warehouse_name"):
         context.user_data.pop(key, None)
     # Admin/omborchi: avval bo'lim (xomashyo o'sha bo'limdan yechiladi, maosh o'sha bo'limga).
@@ -671,6 +670,49 @@ async def confirm_credit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     return await _finalize(update, context)
 
 
+async def pick_machine(update, context):
+    q, data = update.callback_query, context.user_data
+    menu = data.get('machine_menu')
+    _, nonce, index = q.data.split(':')
+    if (not menu or nonce != menu['nonce'] or int(index) >= len(menu['choices']) or
+            update.effective_user.id != menu['actor'] or update.effective_chat.id != menu['actor']):
+        await q.answer('Tanlov eskirgan.')
+        return None
+    await q.answer()
+    data.pop('machine_menu')
+    try:
+        with get_conn() as (_, cur):
+            data['scan'] = manual_scan(cur, menu['actor'], menu['line'], menu['choices'][int(index)],
+                                       data['worker'], data['items'], menu['start'])
+    except ValueError as exc:
+        data.clear()
+        await q.edit_message_text('Saqlanmadi: ' + str(exc))
+        return ConversationHandler.END
+    await q.edit_message_text(data['scan']['title'])
+    return await _finalize(update, context)
+
+
+async def _prepare_machine(update, data):
+    actor = update.effective_user.id
+    if actor != update.effective_chat.id:
+        raise ValueError('Botning shaxsiy chatida oching.')
+    message = update.effective_message
+    with get_conn() as (_, cur):
+        line, choices = batch_machines(cur, data['worker'], data['items'], data.get('line_id'))
+        if not choices:  # Department without registered equipment
+            return None
+        if len(choices) == 1:
+            data['scan'] = manual_scan(cur, actor, line, choices[0], data['worker'], data['items'], message.message_id)
+            return None
+    nonce = uuid.uuid4().hex[:12]
+    data['machine_menu'] = dict(nonce=nonce, choices=choices, line=line, actor=actor, start=message.message_id)
+    rows = [[InlineKeyboardButton(f"{m['kind']} №{m['number']:02d} · {m['zone'] or 'Joy belgilanmagan'}",
+                                  callback_data=f'mach:{nonce}:{i}')] for i, m in enumerate(choices)]
+    rows.append([InlineKeyboardButton('Bekor qilish', callback_data='cancel')])
+    await message.reply_text('Partiya qaysi uskunada ishlab chiqarildi?', reply_markup=InlineKeyboardMarkup(rows))
+    return MACHINE_PICK
+
+
 async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     message = update.effective_message
     worker  = context.user_data.get("worker")
@@ -689,9 +731,18 @@ async def _finalize(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         return ConversationHandler.END
 
     data = context.user_data
+    if not data.get('scan'):
+        try:
+            state = await _prepare_machine(update, data)
+        except ValueError as exc:
+            data.clear()
+            await message.reply_text('Saqlanmadi: ' + str(exc), reply_markup=kb)
+            return ConversationHandler.END
+        if state is not None:
+            return state
     if data.get('scan') and not data.pop('qr_confirmed', False):
         data['qr_save'] = uuid.uuid4().hex[:16]
-        lines = '\n'.join(f"{it['product']} · {it['quantity']} dona · {it['weight_kg']:g} kg" for it in items)
+        lines = '\n'.join(f"{it['product']} · {_item_detail(it)}" for it in items)
         await message.reply_text(f"{data['scan']['title']}\nIshlab chiqaruvchi: {worker}\n{lines}\n"
                                  f"Ombor: {data.get('warehouse_name', 'Avtomatik')}",
                                  reply_markup=InlineKeyboardMarkup([
@@ -1014,6 +1065,8 @@ def build_conversation_handler() -> ConversationHandler:
             MessageHandler(filters.Regex(r"^🏭 Tovar kiritish$"), start_input),
         ],
         states={
+            MACHINE_PICK: [CallbackQueryHandler(pick_machine, pattern=r'^mach:[a-f0-9]+:\d+$'),
+                           CallbackQueryHandler(cancel_callback, pattern='^cancel$')],
             QR_PRODUCT: [CallbackQueryHandler(guarded(qr_pick), pattern=r'^pick:[a-f0-9]+:\d+$'), CallbackQueryHandler(guarded(cancel_callback), pattern='^cancel$')],
             QR_WORKER: [CallbackQueryHandler(guarded(qr_pick), pattern=r'^pick:[a-f0-9]+:\d+$'), CallbackQueryHandler(guarded(cancel_callback), pattern='^cancel$')],
             QR_CONFIRM: [CallbackQueryHandler(guarded(confirm_scan), pattern='^save:'), CallbackQueryHandler(guarded(cancel_callback), pattern='^cancel$')],

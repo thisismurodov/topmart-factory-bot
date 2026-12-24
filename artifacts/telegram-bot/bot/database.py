@@ -2136,6 +2136,8 @@ def create_batch_session(
             if method == "ROLE_BASED_KG" and prod_line_id is not None:
                 role_line_ids.add(int(prod_line_id))
 
+        if scan is not None and any(lid != machine['line_id'] for _, lid in resolved_payroll):
+            raise ValueError('Uskuna bo‘limi o‘zgardi. Partiyani qayta kiriting.')
         if role_line_ids:
             cur.execute("SELECT (NOW() AT TIME ZONE 'Asia/Tashkent')::date AS d")
             work_date = cur.fetchone()["d"]
